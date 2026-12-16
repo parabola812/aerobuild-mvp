@@ -3,52 +3,213 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AeroBuild v1.0 - 기본 드론 부품 견적기 (1차 프로토타입)</title>
+  <title>AeroBuild — 맞춤형 드론 견적 · 호환성 검증 · 조립 주문 플랫폼</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
-        <strong>AeroBuild</strong>
-        <span class="badge-v1">1차 프로토타입 (v1.0)</span>
+      <div class="brand-group">
+        <div class="brand">
+          <span class="brand-mark">◈</span>
+          <strong>AeroBuild</strong>
+          <span class="badge-v2">v2.0 MVP</span>
+        </div>
+        <nav class="main-nav" aria-label="주요 화면 전환">
+          <button id="nav-builder" class="nav-tab active" type="button">견적 · 조립 시뮬레이터</button>
+          <button id="nav-intro" class="nav-tab" type="button">서비스 소개</button>
+        </nav>
       </div>
-      <div class="top-note">맞춤형 드론 부품 기본 견적기 — 6개 카테고리 선택 및 단순 합산</div>
+
+      <div id="builder-controls" class="header-controls">
+        <div class="purpose-toggle" role="group" aria-label="운용 목적 선택">
+          <button id="purpose-nonprofit" class="purpose-btn active" type="button">비영리 · 연구용</button>
+          <button id="purpose-commercial" class="purpose-btn" type="button">영리 · 사업용</button>
+        </div>
+
+        <div class="preset-group">
+          <button class="preset-btn" data-preset="starter" type="button">입문 촬영용</button>
+          <button class="preset-btn" data-preset="industrial" type="button">산업·점검용</button>
+          <button class="preset-btn" data-preset="barebone" type="button">연구용 베어본</button>
+          <button class="preset-btn preset-danger" data-preset="conflict" type="button">충돌 테스트</button>
+          <button id="btn-reset" class="preset-btn preset-ghost" type="button">초기화</button>
+        </div>
+      </div>
     </div>
   </header>
 
-  <main class="container">
-    <section class="parts-panel">
-      <h1>드론 부품 선택</h1>
-      <p class="panel-desc">6개 필수 카테고리의 부품을 하나씩 선택하면 가격과 무게를 자동으로 합산합니다.</p>
-      <div id="category-list" class="category-list"></div>
+  <!-- 핵심 기능 화면: 3-Column 견적·조립 대시보드 -->
+  <main id="view-builder" class="dashboard">
+    <!-- 좌측 패널: 부품 선택 및 연구용 제외 토글 -->
+    <section class="panel panel-left">
+      <div class="panel-head">
+        <h2>부품 구성 선택</h2>
+        <span class="panel-sub">조립 PC UX · 연구용 부품 제외 지원</span>
+      </div>
+      <div id="category-list" class="category-accordion"></div>
+
+      <div class="custom-payload-box">
+        <div class="cp-header">
+          <label for="custom-payload-input"><strong>커스텀 페이로드 / 자체 장비 무게</strong></label>
+          <span id="custom-payload-badge" class="cp-badge">0 g</span>
+        </div>
+        <p class="cp-desc">자체 보유 센서(Jetson, LiDAR, 열화상 등) 무게를 입력하면 TWR·비행시간·법규에 즉시 반영됩니다.</p>
+        <div class="cp-inputs">
+          <input id="custom-payload-range" type="range" min="0" max="2000" step="10" value="0" />
+          <div class="cp-num-wrap">
+            <input id="custom-payload-input" type="number" min="0" max="10000" step="10" value="0" />
+            <span>g</span>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <aside class="summary-panel">
-      <h2>견적 요약</h2>
-      <div id="selected-table" class="selected-table"></div>
-
-      <div class="totals-box">
-        <div class="total-row">
-          <span>총 부품 중량</span>
-          <strong id="total-weight">0 g</strong>
+    <!-- 중앙 패널: 2D 실시간 조립 SVG 뷰어 -->
+    <section class="panel panel-center">
+      <div class="panel-head">
+        <div>
+          <h2>2D 실시간 조립 설계도</h2>
+          <span class="panel-sub">부품 결합 상태 · 기구 간섭 · 자체 장착 슬롯 실시간 시각화</span>
         </div>
-        <div class="total-row price-row">
-          <span>예상 견적 합계</span>
-          <strong id="total-price">0 원</strong>
+        <button id="btn-toggle-spin" class="spin-toggle" type="button">프로펠러 회전 ON</button>
+      </div>
+
+      <div id="svg-stage" class="svg-stage"></div>
+
+      <div class="legend-bar">
+        <span><i class="dot dot-ok"></i>정상 결합</span>
+        <span><i class="dot dot-custom"></i>연구용 자체 슬롯</span>
+        <span><i class="dot dot-warn"></i>주의(어댑터 필요)</span>
+        <span><i class="dot dot-err"></i>간섭·전압 충돌</span>
+      </div>
+
+      <div id="alert-feed" class="alert-feed"></div>
+    </section>
+
+    <!-- 우측 고정 패널: 성능 · 호환성 · 법규 · 견적 요약 -->
+    <aside class="panel panel-right">
+      <div id="status-banner" class="status-banner"></div>
+
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <span class="metric-label">총 이륙중량 (MTOW)</span>
+          <strong id="metric-weight" class="metric-value">0 g</strong>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">추력 대 중량비 (TWR)</span>
+          <strong id="metric-twr" class="metric-value">-</strong>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">예상 호버링 (80%기준)</span>
+          <strong id="metric-hover" class="metric-value">-</strong>
+        </div>
+        <div class="metric-card">
+          <span class="metric-label">추가 페이로드 여유</span>
+          <strong id="metric-headroom" class="metric-value">-</strong>
         </div>
       </div>
 
-      <div id="status-box" class="status-box"></div>
+      <div class="reg-card">
+        <div class="reg-head">
+          <strong>국내 드론 법규 자동 판별</strong>
+          <span id="reg-tier-badge" class="reg-tier"></span>
+        </div>
+        <ul id="reg-list" class="reg-list"></ul>
+        <div id="reg-tip" class="reg-tip hidden"></div>
+      </div>
 
-      <div class="actions">
-        <button id="btn-quote" class="btn-primary" type="button">견적 확인</button>
-        <button id="btn-reset" class="btn-secondary" type="button">초기화</button>
+      <div class="labor-card">
+        <h3>조립 · 출고 옵션</h3>
+        <div id="labor-options" class="labor-options"></div>
+      </div>
+
+      <div class="quote-footer">
+        <div class="price-summary">
+          <div class="price-sub-row">
+            <span>부품 합계</span>
+            <span id="parts-price">0원</span>
+          </div>
+          <div class="price-sub-row">
+            <span>조립 공임</span>
+            <span id="labor-price">0원</span>
+          </div>
+          <div class="price-total-row">
+            <span>최종 예상 견적</span>
+            <strong id="total-price">0원</strong>
+          </div>
+        </div>
+        <button id="btn-open-quote" class="btn-primary-lg" type="button">조립 견적서 발행</button>
       </div>
     </aside>
   </main>
 
+  <!-- 서비스 소개 페이지 (기말고사 가이드 요건 반영) -->
+  <section id="view-intro" class="intro-page hidden">
+    <div class="intro-hero">
+      <span class="hero-pill">TRACK 01 · 창업 아이템 MVP (2026. 12. 17. 신규 구상)</span>
+      <h1>조립 PC처럼 쉽고 정확한<br />맞춤형 드론 견적·호환성 검증 플랫폼</h1>
+      <p>
+        국내 드론 사업체의 <strong>89.6%는 기체를 직접 만들지 않는 활용·서비스 업체</strong>입니다.
+        AeroBuild는 분절되어 있던 부품 조사, 추력·비행시간 계산(eCalc), 국내 항공안전법 확인,
+        연구용 반조립(Barebone) 주문을 단 하나의 화면으로 통합합니다.
+      </p>
+      <div class="hero-cta">
+        <button id="btn-go-builder" class="btn-primary-lg" type="button">지금 바로 드론 설계 시작하기 →</button>
+      </div>
+    </div>
+
+    <div class="intro-stats">
+      <div class="stat-box">
+        <span class="stat-num">1조 1,077억 원</span>
+        <span class="stat-label">2025 국내 드론 시장 매출 규모 (국토교통부 실태조사)</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-num">89.6% vs 10.4%</span>
+        <span class="stat-label">활용 업체(5,815개사) vs 제작·부품 업체(678개사)</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-num">3시간 → 3분</span>
+        <span class="stat-label">부품 선정·호환성 검증·법규 확인 소요 시간 단축</span>
+      </div>
+    </div>
+
+    <div class="intro-grid">
+      <article class="intro-card">
+        <h3>A. 입문자 · 소상공인</h3>
+        <p>촬영·시설물 점검·방제 목적별 <strong>원클릭 프리셋</strong>과 <strong>완조립(RTF)</strong> 옵션으로 전문 지식 없이 바로 비행 가능한 기체를 주문합니다.</p>
+      </article>
+      <article class="intro-card">
+        <h3>B. 대학 연구실 · R&D 스타트업</h3>
+        <p>자체 개발한 FC(Pixhawk/Jetson)나 센서 탑재를 위해 <strong>FC·GPS '미포함' 토글</strong>과 <strong>연구용 반조립(Barebone)</strong> 주문을 지원합니다.</p>
+      </article>
+      <article class="intro-card">
+        <h3>C. 국내 항공안전법 자동 판별</h3>
+        <p>250g / 2kg / 7kg / 25kg 기준과 비영리·영리 목적을 실시간 반영해 <strong>1~4종 자격증, 기체신고, 의무보험</strong> 리스크를 사전에 차단합니다.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 가상 조립 견적서 모달 -->
+  <div id="quote-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="modal-title">AeroBuild 가상 조립 견적서</h2>
+          <p id="modal-meta" class="modal-meta"></p>
+        </div>
+        <button id="btn-close-modal" class="modal-close" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div class="modal-foot">
+        <button id="btn-copy-quote" class="btn-outline" type="button">견적 내용 복사</button>
+        <button id="btn-print-quote" class="btn-primary-sm" type="button">인쇄 / PDF 저장</button>
+      </div>
+    </div>
+  </div>
+
   <script src="data/parts.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/svgViewer.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -2,17 +2,21 @@
   const data = window.AEROBUILD_DATA;
   const engine = window.AEROBUILD_ENGINE;
   const svgViewer = window.AEROBUILD_SVG;
+  const aiAdvisor = window.AEROBUILD_AI;
 
   const state = {
     view: "builder",
-    activePreset: "starter",
+    mode: "guide", // 'guide' | 'expert'
+    aiExpanded: true,
+    aiResult: null,
+    activePreset: "ai_deadcat",
     purpose: "nonprofit",
     labor: "rtf",
     customPayloadG: 0,
     spin: true,
     openCategory: "frame",
-    selected: { ...data.presets.starter.selected },
-    excluded: { ...data.presets.starter.excluded }
+    selected: { ...data.presets.ai_deadcat.selected },
+    excluded: { ...data.presets.ai_deadcat.excluded }
   };
 
   function loadPreset(presetKey) {
@@ -24,6 +28,24 @@
     state.customPayloadG = preset.customPayloadG;
     state.selected = { ...preset.selected };
     state.excluded = { ...preset.excluded };
+    state.mode = presetKey === "conflict_v3" ? "expert" : "guide";
+  }
+
+  function applyAiResult(res, promptText) {
+    state.aiResult = {
+      source: res.source,
+      model: res.model,
+      spec: res.spec,
+      prompt: promptText
+    };
+    state.activePreset = null;
+    state.purpose = res.build.purpose;
+    state.labor = res.build.labor;
+    state.customPayloadG = res.build.customPayloadG;
+    state.selected = { ...res.build.selected };
+    state.excluded = { ...res.build.excluded };
+    state.mode = "guide";
+    state.openCategory = "frame";
   }
 
   function applyQueryScene() {
@@ -35,15 +57,26 @@
       return false;
     }
     if (scene === "quote") {
-      loadPreset("barebone");
+      loadPreset("rd_barebone");
       return true;
+    }
+    if (scene === "ai_deadcat") {
+      const prompt = data.examplePrompts[0].text;
+      document.getElementById("ai-prompt-input").value = prompt;
+      const spec = aiAdvisor.parsePromptLocally(prompt, {});
+      applyAiResult({ source: "local", model: "내장 도메인 파서", spec, build: aiAdvisor.synthesizeBuildFromSpec(spec) }, prompt);
+      return false;
     }
     if (data.presets[scene]) {
       loadPreset(scene);
-      if (scene === "conflict") {
+      if (scene === "conflict_v3") {
         state.openCategory = "prop";
-      } else if (scene === "barebone") {
-        state.openCategory = "fcEsc";
+        state.aiExpanded = false;
+      } else if (scene === "rd_barebone") {
+        state.openCategory = "fc";
+        state.aiExpanded = false;
+      } else {
+        state.aiExpanded = false;
       }
     }
     return false;
@@ -54,22 +87,52 @@
     const isBuilder = viewName === "builder";
     document.getElementById("view-builder").classList.toggle("hidden", !isBuilder);
     document.getElementById("builder-controls").classList.toggle("hidden", !isBuilder);
+    document.getElementById("ai-bar").classList.toggle("hidden", !isBuilder);
     document.getElementById("view-intro").classList.toggle("hidden", isBuilder);
     document.getElementById("nav-builder").classList.toggle("active", isBuilder);
     document.getElementById("nav-intro").classList.toggle("active", !isBuilder);
   }
 
+  function renderAiBar() {
+    const body = document.getElementById("ai-body");
+    const toggleBtn = document.getElementById("btn-toggle-ai");
+    body.classList.toggle("hidden", !state.aiExpanded);
+    toggleBtn.textContent = state.aiExpanded ? "접기 ▲" : "펼치기 ▼";
+
+    const box = document.getElementById("ai-result-box");
+    if (!state.aiResult) {
+      box.classList.add("hidden");
+      return;
+    }
+    box.classList.remove("hidden");
+    const { spec, source, model } = state.aiResult;
+    const pointsHtml = (spec.designPoints || []).map((pt) => `<li>${pt}</li>`).join("");
+    const sourceBadge =
+      source === "gemini" ? `Gemini API (${model})` : `내장 도메인 파서 (Vercel 키 연동 시 Gemini 전환)`;
+    box.innerHTML = `
+      <div class="ai-res-top">
+        <span class="ai-res-title">◈ ${spec.summaryTitle}</span>
+        <span class="ai-source-pill">${sourceBadge}</span>
+      </div>
+      <div class="ai-res-rationale">${spec.rationale}</div>
+      <ul class="ai-res-points">${pointsHtml}</ul>
+    `;
+  }
+
   function renderHeaderState() {
-    document
-      .getElementById("purpose-nonprofit")
-      .classList.toggle("active", state.purpose === "nonprofit");
-    document
-      .getElementById("purpose-commercial")
-      .classList.toggle("active", state.purpose === "commercial");
+    document.getElementById("purpose-nonprofit").classList.toggle("active", state.purpose === "nonprofit");
+    document.getElementById("purpose-commercial").classList.toggle("active", state.purpose === "commercial");
 
     document.querySelectorAll(".preset-btn[data-preset]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.preset === state.activePreset);
     });
+
+    document.getElementById("mode-guide").classList.toggle("active", state.mode === "guide");
+    document.getElementById("mode-expert").classList.toggle("active", state.mode === "expert");
+    document.getElementById("filter-hint").textContent =
+      state.mode === "guide"
+        ? "가이드 모드: 호환 범위 내 부품만 표시"
+        : "전문가 모드: 전체 부품 표시 (비호환 검증 가능)";
 
     const spinBtn = document.getElementById("btn-toggle-spin");
     spinBtn.classList.toggle("active", state.spin);
@@ -83,6 +146,7 @@
     data.categories.forEach((cat) => {
       const isExcluded = cat.skippable && state.excluded[cat.id];
       const chosenPart = evalResult.selectedParts[cat.id];
+      const lineTotal = evalResult.lineTotals[cat.id];
       const isCollapsed = state.openCategory !== cat.id;
 
       const card = document.createElement("div");
@@ -101,16 +165,16 @@
 
       const title = document.createElement("span");
       title.className = "cat-title";
-      title.textContent = cat.label;
+      const qtySuffix = lineTotal && lineTotal.qty > 1 ? ` (×${lineTotal.qty})` : "";
+      title.textContent = cat.label + qtySuffix;
 
       const chosen = document.createElement("span");
       chosen.className =
-        "cat-chosen" +
-        (isExcluded ? " is-excluded" : !chosenPart ? " is-missing" : "");
+        "cat-chosen" + (isExcluded ? " is-excluded" : !chosenPart ? " is-missing" : "");
       chosen.textContent = isExcluded
         ? "자체 보유 / 미포함 (0원)"
         : chosenPart
-        ? `${chosenPart.name} · ${chosenPart.weightG}g`
+        ? `${chosenPart.name} · ${lineTotal.weightG}g`
         : "미선택";
 
       titleWrap.appendChild(title);
@@ -123,7 +187,7 @@
         const skipBtn = document.createElement("button");
         skipBtn.type = "button";
         skipBtn.className = "skip-toggle" + (isExcluded ? " active" : "");
-        skipBtn.textContent = isExcluded ? "미포함 중" : "자체 보유(제외)";
+        skipBtn.textContent = isExcluded ? "미포함" : "자체보유";
         skipBtn.addEventListener("click", () => {
           state.excluded[cat.id] = !state.excluded[cat.id];
           state.activePreset = null;
@@ -133,7 +197,7 @@
       }
 
       const chevron = document.createElement("span");
-      chevron.style.fontSize = "11px";
+      chevron.style.fontSize = "10px";
       chevron.style.color = "#64748b";
       chevron.textContent = isCollapsed ? "▼" : "▲";
       actions.appendChild(chevron);
@@ -149,13 +213,25 @@
         const notice = document.createElement("div");
         notice.className = "excluded-notice";
         notice.innerHTML =
-          "<strong>연구용 자체 보유 모드 활성:</strong> 해당 부품을 견적에서 제외(0원)하고 중앙 2D 설계도에 자체 장착 슬롯으로 표시합니다.";
+          "<strong>연구용 자체 보유 활성화:</strong> 0원/0g 처리되며 중앙 2D 설계도에 자체 장착 슬롯으로 반영됩니다.";
         body.appendChild(notice);
       } else {
-        data.parts[cat.id].forEach((part) => {
+        const allParts = data.parts[cat.id];
+        let hiddenCount = 0;
+
+        allParts.forEach((part) => {
           const isSel = state.selected[cat.id] === part.id;
+          const compat = engine.checkPartCompatibility(data, state, cat.id, part);
+
+          if (state.mode === "guide" && !compat.compatible && !isSel) {
+            hiddenCount++;
+            return;
+          }
+
+          const lt = engine.getQtyAndUnit(cat.id, part, evalResult.motorCount);
           const item = document.createElement("div");
-          item.className = "part-item" + (isSel ? " selected" : "");
+          item.className =
+            "part-item" + (isSel ? " selected" : "") + (!compat.compatible ? " incompat" : "");
           item.addEventListener("click", () => {
             state.selected[cat.id] = part.id;
             state.activePreset = null;
@@ -165,19 +241,30 @@
           const badgesHtml = (part.badges || [])
             .map((b) => `<span class="mini-badge">${b}</span>`)
             .join("");
+          const compatBadge = !compat.compatible
+            ? `<span class="mini-badge bad">⛔ ${compat.reason}</span>`
+            : "";
 
           item.innerHTML = `
             <div class="part-top">
-              <span>${part.name}</span>
-              <span class="part-price">${part.price.toLocaleString()}원</span>
+              <span>${part.name}${lt.qty > 1 ? ` ×${lt.qty}` : ""}</span>
+              <span class="part-price">${lt.price.toLocaleString()}원</span>
             </div>
             <div class="part-badges">
-              <span class="mini-badge">${part.weightG}g</span>
+              <span class="mini-badge">${lt.weightG}g</span>
               ${badgesHtml}
+              ${compatBadge}
             </div>
           `;
           body.appendChild(item);
         });
+
+        if (state.mode === "guide" && hiddenCount > 0) {
+          const note = document.createElement("div");
+          note.className = "filter-note";
+          note.textContent = `※ 규격이 맞지 않는 ${hiddenCount}종 부품은 가이드 모드에서 자동 숨김 처리됨`;
+          body.appendChild(note);
+        }
       }
 
       card.appendChild(body);
@@ -186,7 +273,7 @@
 
     document.getElementById("custom-payload-badge").textContent = `${state.customPayloadG} g`;
     document.getElementById("custom-payload-input").value = state.customPayloadG;
-    document.getElementById("custom-payload-range").value = Math.min(2000, state.customPayloadG);
+    document.getElementById("custom-payload-range").value = Math.min(3000, state.customPayloadG);
   }
 
   function renderAlerts(evalResult) {
@@ -221,7 +308,7 @@
     ) {
       const div = document.createElement("div");
       div.className = "alert-item alert-ok";
-      div.textContent = "✓ 모든 기구적 간섭, 전기적 전압·전류 및 추력 여유 기준을 통과했습니다.";
+      div.textContent = "✓ 프레임·모터-프롭·ESC·파워보드·FC·배터리 9모듈 호환성을 모두 통과했습니다.";
       feed.appendChild(div);
     }
   }
@@ -231,6 +318,12 @@
     banner.className = "status-banner " + evalResult.overallStatus;
     const iconMap = { ok: "●", research: "◈", warn: "▲", error: "✕" };
     banner.textContent = `${iconMap[evalResult.overallStatus]} ${evalResult.overallLabel}`;
+
+    const frame = evalResult.selectedParts.frame;
+    if (frame) {
+      document.getElementById("layout-subtitle").textContent =
+        data.layoutLabels[frame.layoutType] || frame.name;
+    }
 
     document.getElementById("metric-weight").textContent = `${evalResult.totalWeightG.toLocaleString()} g`;
 
@@ -267,8 +360,7 @@
     regTier.textContent = reg.tier;
     regTier.className = "reg-tier " + reg.badgeLevel;
 
-    const regList = document.getElementById("reg-list");
-    regList.innerHTML = `
+    document.getElementById("reg-list").innerHTML = `
       <li><strong>조종자격:</strong> ${reg.license}</li>
       <li><strong>기체신고:</strong> ${reg.registration}</li>
       <li><strong>의무보험:</strong> ${reg.insurance}</li>
@@ -330,6 +422,7 @@
     data.categories.forEach((cat) => {
       const isEx = cat.skippable && state.excluded[cat.id];
       const part = evalResult.selectedParts[cat.id];
+      const lt = evalResult.lineTotals[cat.id];
       if (isEx) {
         rowsHtml += `
           <tr>
@@ -343,18 +436,9 @@
         rowsHtml += `
           <tr>
             <td>${cat.label}</td>
-            <td>${part.name}</td>
-            <td class="num">${part.weightG} g</td>
-            <td class="num">${part.price.toLocaleString()}원</td>
-          </tr>
-        `;
-      } else {
-        rowsHtml += `
-          <tr>
-            <td>${cat.label}</td>
-            <td style="color:#dc2626">미선택</td>
-            <td class="num">-</td>
-            <td class="num">-</td>
+            <td>${part.name}${lt.qty > 1 ? ` (×${lt.qty})` : ""}</td>
+            <td class="num">${lt.weightG} g</td>
+            <td class="num">${lt.price.toLocaleString()}원</td>
           </tr>
         `;
       }
@@ -364,7 +448,7 @@
       rowsHtml += `
         <tr>
           <td>자체 임무장비</td>
-          <td>사용자 보유 커스텀 페이로드 (계산 반영)</td>
+          <td>사용자 보유 커스텀 페이로드</td>
           <td class="num">${evalResult.customPayloadG} g</td>
           <td class="num">0원</td>
         </tr>
@@ -387,12 +471,7 @@
     document.getElementById("modal-body").innerHTML = `
       <table class="quote-table">
         <thead>
-          <tr>
-            <th>구분</th>
-            <th>선택 부품 및 사양</th>
-            <th class="num">중량</th>
-            <th class="num">금액</th>
-          </tr>
+          <tr><th>구분</th><th>선택 부품 및 수량</th><th class="num">중량</th><th class="num">금액</th></tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
         <tfoot>
@@ -403,14 +482,12 @@
           </tr>
         </tfoot>
       </table>
-
       <div class="quote-summary-grid">
         <div class="quote-box">
           <h4>예상 비행 성능 요약</h4>
           <div>• 총 이륙중량: <strong>${evalResult.totalWeightG.toLocaleString()} g</strong></div>
-          <div>• 추력 대 중량비(TWR): <strong>${twrStr}</strong></div>
+          <div>• 유효 추력 / TWR: <strong>${evalResult.totalThrustG ?? 0}g / ${twrStr}</strong></div>
           <div>• 예상 호버링(80% 방전): <strong>${hoverStr}</strong></div>
-          <div>• 추가 페이로드 여유: <strong>+${evalResult.payloadHeadroomG ?? 0} g</strong></div>
         </div>
         <div class="quote-box">
           <h4>국내 항공안전법 체크리스트</h4>
@@ -421,23 +498,72 @@
         </div>
       </div>
     `;
-
     document.getElementById("quote-modal").classList.remove("hidden");
+  }
+
+  function renderExampleChips() {
+    const wrap = document.getElementById("ai-example-chips");
+    wrap.innerHTML = "";
+    data.examplePrompts.forEach((ex) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ex-chip";
+      btn.textContent = ex.label;
+      btn.addEventListener("click", () => {
+        document.getElementById("ai-prompt-input").value = ex.text;
+        runAiFlow();
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  async function runAiFlow() {
+    const inputEl = document.getElementById("ai-prompt-input");
+    const btn = document.getElementById("btn-ai-design");
+    const text = inputEl.value.trim() || data.examplePrompts[0].text;
+    if (!inputEl.value.trim()) inputEl.value = text;
+
+    const toggles = {
+      fcExcluded: document.getElementById("ai-tog-fc").checked,
+      indoorNoGps: document.getElementById("ai-tog-indoor").checked,
+      purpose: document.getElementById("ai-tog-commercial").checked ? "commercial" : "nonprofit",
+      customPayloadG: state.customPayloadG
+    };
+
+    btn.disabled = true;
+    btn.textContent = "AI 설계 분석 중...";
+    try {
+      const res = await aiAdvisor.requestAiDesign(text, toggles);
+      applyAiResult(res, text);
+      render();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "AI로 초기 기체 설계";
+    }
   }
 
   function render() {
     setView(state.view);
+    renderAiBar();
     renderHeaderState();
     const evalResult = engine.evaluateBuild(data, state);
     renderCategories(evalResult);
-    svgViewer.renderDroneSvg(document.getElementById("svg-stage"), evalResult, {
-      spin: state.spin
-    });
+    svgViewer.renderDroneSvg(document.getElementById("svg-stage"), evalResult, { spin: state.spin });
     renderAlerts(evalResult);
     renderRightPanel(evalResult);
   }
 
   // Event bindings
+  renderExampleChips();
+  document.getElementById("btn-toggle-ai").addEventListener("click", () => {
+    state.aiExpanded = !state.aiExpanded;
+    renderAiBar();
+  });
+  document.getElementById("btn-ai-design").addEventListener("click", runAiFlow);
+  document.getElementById("ai-prompt-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") runAiFlow();
+  });
+
   document.getElementById("nav-builder").addEventListener("click", () => setView("builder"));
   document.getElementById("nav-intro").addEventListener("click", () => setView("intro"));
   document.getElementById("btn-go-builder").addEventListener("click", () => setView("builder"));
@@ -451,6 +577,15 @@
     render();
   });
 
+  document.getElementById("mode-guide").addEventListener("click", () => {
+    state.mode = "guide";
+    render();
+  });
+  document.getElementById("mode-expert").addEventListener("click", () => {
+    state.mode = "expert";
+    render();
+  });
+
   document.querySelectorAll(".preset-btn[data-preset]").forEach((btn) => {
     btn.addEventListener("click", () => {
       loadPreset(btn.dataset.preset);
@@ -460,15 +595,12 @@
 
   document.getElementById("btn-reset").addEventListener("click", () => {
     state.activePreset = null;
+    state.aiResult = null;
     state.customPayloadG = 0;
-    state.excluded = { fcEsc: false, payload: false };
+    state.excluded = { esc: false, power: false, fc: false, nav: false, payload: false };
     state.selected = {
-      frame: null,
-      motor: null,
-      prop: null,
-      fcEsc: null,
-      battery: null,
-      payload: null
+      frame: null, motor: null, prop: null, esc: null, power: null,
+      fc: null, battery: null, nav: null, payload: null
     };
     state.openCategory = "frame";
     render();
@@ -497,15 +629,11 @@
       document.getElementById("quote-modal").classList.add("hidden");
     }
   });
-
-  document.getElementById("btn-print-quote").addEventListener("click", () => {
-    window.print();
-  });
-
+  document.getElementById("btn-print-quote").addEventListener("click", () => window.print());
   document.getElementById("btn-copy-quote").addEventListener("click", () => {
     const evalResult = engine.evaluateBuild(data, state);
     const lines = [
-      "[AeroBuild 가상 조립 견적서]",
+      "[AeroBuild v3 가상 조립 견적서]",
       `상태: ${evalResult.overallLabel}`,
       `총 중량(MTOW): ${evalResult.totalWeightG}g / TWR: ${evalResult.twr ? evalResult.twr.toFixed(2) : "-"}`,
       `법규 구간: ${evalResult.regulation.tier} (${evalResult.regulation.license})`,

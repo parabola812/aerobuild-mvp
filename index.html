@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AeroBuild — 맞춤형 드론 견적 · 호환성 검증 · 조립 주문 플랫폼</title>
+  <title>AeroBuild v3.0 — AI 요구사항 기반 맞춤형 드론 설계·호환성 검증 플랫폼</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -13,10 +13,10 @@
         <div class="brand">
           <span class="brand-mark">◈</span>
           <strong>AeroBuild</strong>
-          <span class="badge-v2">v2.0 MVP</span>
+          <span class="badge-v2">v3.0 AI</span>
         </div>
         <nav class="main-nav" aria-label="주요 화면 전환">
-          <button id="nav-builder" class="nav-tab active" type="button">견적 · 조립 시뮬레이터</button>
+          <button id="nav-builder" class="nav-tab active" type="button">AI 설계 · 시뮬레이터</button>
           <button id="nav-intro" class="nav-tab" type="button">서비스 소개</button>
         </nav>
       </div>
@@ -28,24 +28,67 @@
         </div>
 
         <div class="preset-group">
-          <button class="preset-btn" data-preset="starter" type="button">입문 촬영용</button>
-          <button class="preset-btn" data-preset="industrial" type="button">산업·점검용</button>
-          <button class="preset-btn" data-preset="barebone" type="button">연구용 베어본</button>
-          <button class="preset-btn preset-danger" data-preset="conflict" type="button">충돌 테스트</button>
+          <button class="preset-btn" data-preset="ai_deadcat" type="button">데드캣 촬영</button>
+          <button class="preset-btn" data-preset="hexa_industrial" type="button">헥사 점검</button>
+          <button class="preset-btn" data-preset="coax_x8" type="button">동축 X8</button>
+          <button class="preset-btn" data-preset="rd_barebone" type="button">연구 베어본</button>
+          <button class="preset-btn preset-danger" data-preset="conflict_v3" type="button">충돌 테스트</button>
           <button id="btn-reset" class="preset-btn preset-ghost" type="button">초기화</button>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- 핵심 기능 화면: 3-Column 견적·조립 대시보드 -->
+  <!-- AI 초기 요구사항 구체화 바 -->
+  <section id="ai-bar" class="ai-assistant-wrap">
+    <div class="ai-assistant-card">
+      <div class="ai-head">
+        <div>
+          <strong>AI 맞춤 드론 초기 설계 어시스턴트</strong>
+          <span class="ai-sub">부품명을 몰라도 용도·환경·규제 목표를 글이나 토글로 적으면 호환되는 9모듈 기체를 자동 구성합니다.</span>
+        </div>
+        <button id="btn-toggle-ai" class="ai-collapse-btn" type="button">접기 ▲</button>
+      </div>
+
+      <div id="ai-body" class="ai-body">
+        <div class="ai-input-row">
+          <input
+            id="ai-prompt-input"
+            type="text"
+            placeholder="예) 바닷가 바람 부는 곳에서 열화상 달고 안전하게 시설 점검할 사업용 드론 짜줘 / 연구실 실내라 GPS 빼고 450g Jetson 올릴래"
+          />
+          <button id="btn-ai-design" class="btn-ai-run" type="button">AI로 초기 기체 설계</button>
+        </div>
+
+        <div class="ai-toggles-row">
+          <div id="ai-example-chips" class="chip-group"></div>
+          <div class="quick-toggles">
+            <label><input id="ai-tog-fc" type="checkbox" /> FC 자체보유</label>
+            <label><input id="ai-tog-indoor" type="checkbox" /> 실내(GPS 제외)</label>
+            <label><input id="ai-tog-commercial" type="checkbox" /> 영리·사업용</label>
+          </div>
+        </div>
+
+        <div id="ai-result-box" class="ai-result-box hidden"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 핵심 기능 화면: 3-Column 대시보드 -->
   <main id="view-builder" class="dashboard">
-    <!-- 좌측 패널: 부품 선택 및 연구용 제외 토글 -->
+    <!-- 좌측 패널: 9모듈 부품 선택 + 가이드/전문가 모드 -->
     <section class="panel panel-left">
       <div class="panel-head">
-        <h2>부품 구성 선택</h2>
-        <span class="panel-sub">조립 PC UX · 연구용 부품 제외 지원</span>
+        <div>
+          <h2>9모듈 부품 구성</h2>
+          <span id="filter-hint" class="panel-sub">현재 구조와 호환되는 부품만 표시 중</span>
+        </div>
+        <div class="mode-switch" role="group" aria-label="부품 선택 모드">
+          <button id="mode-guide" class="mode-btn active" type="button">가이드</button>
+          <button id="mode-expert" class="mode-btn" type="button">전문가</button>
+        </div>
       </div>
+
       <div id="category-list" class="category-accordion"></div>
 
       <div class="custom-payload-box">
@@ -53,23 +96,23 @@
           <label for="custom-payload-input"><strong>커스텀 페이로드 / 자체 장비 무게</strong></label>
           <span id="custom-payload-badge" class="cp-badge">0 g</span>
         </div>
-        <p class="cp-desc">자체 보유 센서(Jetson, LiDAR, 열화상 등) 무게를 입력하면 TWR·비행시간·법규에 즉시 반영됩니다.</p>
+        <p class="cp-desc">자체 보유 센서(Jetson, LiDAR, 열화상 등) 무게 입력 시 MTOW·TWR·법규에 즉시 반영됩니다.</p>
         <div class="cp-inputs">
-          <input id="custom-payload-range" type="range" min="0" max="2000" step="10" value="0" />
+          <input id="custom-payload-range" type="range" min="0" max="3000" step="10" value="0" />
           <div class="cp-num-wrap">
-            <input id="custom-payload-input" type="number" min="0" max="10000" step="10" value="0" />
+            <input id="custom-payload-input" type="number" min="0" max="15000" step="10" value="0" />
             <span>g</span>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 중앙 패널: 2D 실시간 조립 SVG 뷰어 -->
+    <!-- 중앙 패널: 다중 기체 구조 2D 실시간 SVG 뷰어 -->
     <section class="panel panel-center">
       <div class="panel-head">
         <div>
           <h2>2D 실시간 조립 설계도</h2>
-          <span class="panel-sub">부품 결합 상태 · 기구 간섭 · 자체 장착 슬롯 실시간 시각화</span>
+          <span id="layout-subtitle" class="panel-sub">True-X · 데드캣 · 헥사 · 옥타 · 동축반전 실시간 시각화</span>
         </div>
         <button id="btn-toggle-spin" class="spin-toggle" type="button">프로펠러 회전 ON</button>
       </div>
@@ -79,14 +122,14 @@
       <div class="legend-bar">
         <span><i class="dot dot-ok"></i>정상 결합</span>
         <span><i class="dot dot-custom"></i>연구용 자체 슬롯</span>
-        <span><i class="dot dot-warn"></i>주의(어댑터 필요)</span>
-        <span><i class="dot dot-err"></i>간섭·전압 충돌</span>
+        <span><i class="dot dot-coax"></i>동축 이중로터</span>
+        <span><i class="dot dot-err"></i>규격·전장 충돌</span>
       </div>
 
       <div id="alert-feed" class="alert-feed"></div>
     </section>
 
-    <!-- 우측 고정 패널: 성능 · 호환성 · 법규 · 견적 요약 -->
+    <!-- 우측 고정 패널: 성능 · 호환성 · 법규 · 견적 -->
     <aside class="panel panel-right">
       <div id="status-banner" class="status-banner"></div>
 
@@ -143,49 +186,34 @@
     </aside>
   </main>
 
-  <!-- 서비스 소개 페이지 (기말고사 가이드 요건 반영) -->
+  <!-- 서비스 소개 페이지 -->
   <section id="view-intro" class="intro-page hidden">
     <div class="intro-hero">
-      <span class="hero-pill">TRACK 01 · 창업 아이템 MVP (2026. 12. 17. 신규 구상)</span>
-      <h1>조립 PC처럼 쉽고 정확한<br />맞춤형 드론 견적·호환성 검증 플랫폼</h1>
+      <span class="hero-pill">TRACK 01 · AI 요구사항 기반 드론 커머스 MVP</span>
+      <h1>용도만 말하면 AI가 구조를 설계하고,<br />공학 엔진이 호환성을 100% 검증합니다</h1>
       <p>
-        국내 드론 사업체의 <strong>89.6%는 기체를 직접 만들지 않는 활용·서비스 업체</strong>입니다.
-        AeroBuild는 분절되어 있던 부품 조사, 추력·비행시간 계산(eCalc), 국내 항공안전법 확인,
-        연구용 반조립(Barebone) 주문을 단 하나의 화면으로 통합합니다.
+        국내 드론 사업체의 <strong>89.6%는 기체를 직접 설계하지 않는 활용 업체</strong>입니다.
+        AeroBuild v3는 Gemini AI 기반 요구사항 구체화로 입문자도 데드캣·헥사·동축 X8 등
+        목적별 기체를 10초 만에 세팅하고, 호환 범주 내에서 9개 전장 부품을 안전하게 조정할 수 있습니다.
       </p>
       <div class="hero-cta">
-        <button id="btn-go-builder" class="btn-primary-lg" type="button">지금 바로 드론 설계 시작하기 →</button>
+        <button id="btn-go-builder" class="btn-primary-lg" type="button">AI로 내 드론 설계 시작하기 →</button>
       </div>
     </div>
 
     <div class="intro-stats">
       <div class="stat-box">
         <span class="stat-num">1조 1,077억 원</span>
-        <span class="stat-label">2025 국내 드론 시장 매출 규모 (국토교통부 실태조사)</span>
+        <span class="stat-label">2025 국내 드론 시장 매출 규모 (활용 89.6% vs 제작 10.4%)</span>
       </div>
       <div class="stat-box">
-        <span class="stat-num">89.6% vs 10.4%</span>
-        <span class="stat-label">활용 업체(5,815개사) vs 제작·부품 업체(678개사)</span>
+        <span class="stat-num">6종 구조 · 9모듈</span>
+        <span class="stat-label">True-X · 데드캣 · 헥사 · 옥타 · 동축 Y6/X8 및 ESC/PDB/FC 분리</span>
       </div>
       <div class="stat-box">
-        <span class="stat-num">3시간 → 3분</span>
-        <span class="stat-label">부품 선정·호환성 검증·법규 확인 소요 시간 단축</span>
+        <span class="stat-num">Gemini AI + 공학검증</span>
+        <span class="stat-label">자연어 요구사항 → 환각 없는 호환 부품·국내 항공안전법 매칭</span>
       </div>
-    </div>
-
-    <div class="intro-grid">
-      <article class="intro-card">
-        <h3>A. 입문자 · 소상공인</h3>
-        <p>촬영·시설물 점검·방제 목적별 <strong>원클릭 프리셋</strong>과 <strong>완조립(RTF)</strong> 옵션으로 전문 지식 없이 바로 비행 가능한 기체를 주문합니다.</p>
-      </article>
-      <article class="intro-card">
-        <h3>B. 대학 연구실 · R&D 스타트업</h3>
-        <p>자체 개발한 FC(Pixhawk/Jetson)나 센서 탑재를 위해 <strong>FC·GPS '미포함' 토글</strong>과 <strong>연구용 반조립(Barebone)</strong> 주문을 지원합니다.</p>
-      </article>
-      <article class="intro-card">
-        <h3>C. 국내 항공안전법 자동 판별</h3>
-        <p>250g / 2kg / 7kg / 25kg 기준과 비영리·영리 목적을 실시간 반영해 <strong>1~4종 자격증, 기체신고, 의무보험</strong> 리스크를 사전에 차단합니다.</p>
-      </article>
     </div>
   </section>
 
@@ -209,6 +237,7 @@
 
   <script src="data/parts.js"></script>
   <script src="js/engine.js"></script>
+  <script src="js/aiAdvisor.js"></script>
   <script src="js/svgViewer.js"></script>
   <script src="js/app.js"></script>
 </body>

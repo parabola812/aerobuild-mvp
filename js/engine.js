@@ -1,7 +1,30 @@
 (function (root) {
   function getPart(data, catId, partId) {
-    if (!partId) return null;
+    if (!partId || !data.parts[catId]) return null;
     return data.parts[catId].find((p) => p.id === partId) || null;
+  }
+
+  function getQtyAndUnit(catId, part, motorCount) {
+    if (!part) return { qty: 0, price: 0, weightG: 0 };
+    if (catId === "motor" || catId === "prop") {
+      return {
+        qty: motorCount,
+        price: part.unitPrice * motorCount,
+        weightG: part.unitWeightG * motorCount
+      };
+    }
+    if (catId === "esc" && part.escType === "individual") {
+      return {
+        qty: motorCount,
+        price: part.unitPrice * motorCount,
+        weightG: part.unitWeightG * motorCount
+      };
+    }
+    return {
+      qty: 1,
+      price: part.price,
+      weightG: part.weightG
+    };
   }
 
   function evaluateRegulation(totalWeightG, purpose) {
@@ -12,13 +35,13 @@
         tier: "250g 이하 (초경량)",
         license: "자격증 불필요 (면제)",
         registration: isCommercial
-          ? "중량 기준 면제 (단, 사업자·비행목적별 지침 확인 필요)"
+          ? "중량 기준 면제 (단, 사업자·비행목적별 지침 확인)"
           : "기체신고 면제",
         certification: "안전성인증 면제",
         insurance: isCommercial
           ? "초경량비행장치사용사업 등록 시 의무보험 확인 권장"
           : "가입 의무 없음 (비영리)",
-        flightApproval: "제한공역(관제권·비행금지구역·150m 이상) 외 자유 비행",
+        flightApproval: "제한공역(관제권·비행금지·150m↑) 외 자유 비행",
         boundaryTip: null,
         badgeLevel: "safe"
       };
@@ -33,12 +56,12 @@
           : "기체신고 면제 (비영리 취미·연구용)",
         certification: "안전성인증 면제",
         insurance: isCommercial
-          ? "의무보험 가입 필수 (대인 1.5억·대물 2천만 이상, 미가입 시 과태료 500만원↓)"
+          ? "의무보험 가입 필수 (대인 1.5억·대물 2천만↑, 미가입 시 과태료 500만원↓)"
           : "가입 의무 없음 (비영리)",
         flightApproval: "관제권·비행금지구역·고도 150m 이상 시 사전 비행승인 필수",
         boundaryTip:
           totalWeightG <= 320
-            ? `현재 ${totalWeightG}g으로 250g 기준을 ${totalWeightG - 250}g 초과했습니다. 초경량 부품 조합 시 4종 교육도 면제됩니다.`
+            ? `현재 ${totalWeightG}g으로 250g 기준을 ${totalWeightG - 250}g 초과했습니다. 경량 부품 선택 시 4종 교육도 면제됩니다.`
             : null,
         badgeLevel: isCommercial ? "warn" : "safe"
       };
@@ -51,12 +74,12 @@
         registration: "기체신고 필수 (비영리·영리 구분 없이 드론원스톱 등록)",
         certification: "안전성인증 면제 (25kg 이하)",
         insurance: isCommercial
-          ? "의무보험 가입 필수 (대인 1.5억·대물 2천만 이상, 미가입 시 과태료 500만원↓)"
-          : "비영리 가입 의무 없음 (단, 대외 안전보험 권장)",
+          ? "의무보험 가입 필수 (대인 1.5억·대물 2천만↑, 미가입 시 과태료 500만원↓)"
+          : "비영리 가입 의무 없음 (안전보험 권장)",
         flightApproval: "관제권·비행금지구역·고도 150m 이상 시 사전 비행승인 필수",
         boundaryTip:
           totalWeightG <= 2400
-            ? `현재 ${(totalWeightG / 1000).toFixed(2)}kg으로 2kg 기준을 ${totalWeightG - 2000}g 초과해 3종 자격증·기체신고 대상입니다. 배터리·페이로드를 ${totalWeightG - 2000}g 줄이면 4종(2kg 이하)으로 운용 가능합니다.`
+            ? `현재 ${(totalWeightG / 1000).toFixed(2)}kg으로 2kg 기준을 ${totalWeightG - 2000}g 초과해 3종·기체신고 대상입니다. 배터리·페이로드를 ${totalWeightG - 2000}g 줄이면 4종(2kg 이하)으로 운용 가능합니다.`
             : null,
         badgeLevel: "warn"
       };
@@ -69,7 +92,7 @@
         registration: "기체신고 필수 (드론원스톱 등록)",
         certification: "안전성인증 면제 (25kg 이하)",
         insurance: isCommercial
-          ? "의무보험 가입 필수 (대인 1.5억·대물 2천만 이상)"
+          ? "의무보험 가입 필수 (대인 1.5억·대물 2천만↑)"
           : "비영리 가입 의무 없음 (안전보험 권장)",
         flightApproval: "관제권·비행금지구역·고도 150m 이상 시 사전 비행승인 필수",
         boundaryTip: null,
@@ -81,9 +104,9 @@
       tier: "25kg 초과 (대형 기체)",
       license: "1종 무인멀티콥터 (필기 + 비행경력 20시간 + 실기시험)",
       registration: "기체신고 필수 (드론원스톱 등록)",
-      certification: "안전성인증 필수 (항공안전기술원 검사, 미인증 시 과태료 500만원↓)",
+      certification: "안전성인증 필수 (항공안전기술원 검사, 미인증 과태료 500만원↓)",
       insurance: isCommercial
-        ? "의무보험 가입 필수 (대인 1.5억·대물 2천만 이상)"
+        ? "의무보험 가입 필수 (대인 1.5억·대물 2천만↑)"
         : "비영리 가입 의무 없음 (고위험 기체 보험 강력 권장)",
       flightApproval: "공역 무관 모든 비행 전 사전 비행승인 필수 (항공안전법 제127조)",
       boundaryTip: null,
@@ -92,7 +115,13 @@
   }
 
   function evaluateBuild(data, state) {
+    const rawFrame = getPart(data, "frame", state.selected.frame);
+    const motorCount = rawFrame ? rawFrame.motorCount : 4;
+    const coaxFactor = rawFrame && rawFrame.coaxial ? rawFrame.coaxialEffFactor || 0.8 : 1.0;
+
     const selectedParts = {};
+    const quantities = {};
+    const lineTotals = {};
     let partsPrice = 0;
     let partsWeightG = 0;
     const missing = [];
@@ -101,20 +130,27 @@
       const isExcluded = cat.skippable && state.excluded && state.excluded[cat.id];
       if (isExcluded) {
         selectedParts[cat.id] = null;
+        quantities[cat.id] = 0;
+        lineTotals[cat.id] = { qty: 0, price: 0, weightG: 0 };
         return;
       }
       const part = getPart(data, cat.id, state.selected[cat.id]);
       selectedParts[cat.id] = part;
       if (part) {
-        partsPrice += part.price;
-        partsWeightG += part.weightG;
+        const lt = getQtyAndUnit(cat.id, part, motorCount);
+        quantities[cat.id] = lt.qty;
+        lineTotals[cat.id] = lt;
+        partsPrice += lt.price;
+        partsWeightG += lt.weightG;
       } else {
+        quantities[cat.id] = 0;
+        lineTotals[cat.id] = { qty: 0, price: 0, weightG: 0 };
         missing.push(cat.label);
       }
     });
 
     const customPayloadG = Math.max(0, Number(state.customPayloadG) || 0);
-    const totalWeightG = partsWeightG + customPayloadG;
+    const totalWeightG = Math.round(partsWeightG + customPayloadG);
 
     const laborOption =
       data.laborOptions.find((l) => l.id === state.labor) || data.laborOptions[0];
@@ -126,32 +162,104 @@
 
     const flags = {
       propCollision: false,
+      propMotorMismatch: false,
+      motorMountMismatch: false,
+      stackMountMismatch: false,
+      escChannelMismatch: false,
       voltageMismatch: false,
       currentOverload: false,
-      mountMismatch: false,
+      powerMissing: false,
+      fcChannelShortage: false,
       lowTwr: false,
-      fcExcluded: Boolean(state.excluded && state.excluded.fcEsc),
+      escExcluded: Boolean(state.excluded && state.excluded.esc),
+      powerExcluded: Boolean(state.excluded && state.excluded.power),
+      fcExcluded: Boolean(state.excluded && state.excluded.fc),
+      navExcluded: Boolean(state.excluded && state.excluded.nav),
       payloadExcluded: Boolean(state.excluded && state.excluded.payload)
     };
 
-    const { frame, motor, prop, fcEsc, battery } = selectedParts;
+    const { frame, motor, prop, esc, power, fc, battery, nav } = selectedParts;
 
-    // 1. 기구적 간섭 검사
+    // 1. 프레임 ↔ 프로펠러 기구 간섭
     if (frame && prop && prop.diameterInch > frame.maxPropInch) {
       flags.propCollision = true;
       errors.push(
-        `프로펠러 기구 간섭: 선택한 ${prop.diameterInch}인치 프로펠러가 ${frame.name} 최대 허용 크기(${frame.maxPropInch}인치)를 초과합니다.`
+        `프로펠러 기구 간섭: ${prop.diameterInch}인치 프롭이 ${frame.name} 최대 허용 직경(${frame.maxPropInch}인치)을 초과합니다.`
       );
     }
 
-    if (frame && fcEsc && !frame.mountSizesMm.includes(fcEsc.mountSizeMm)) {
-      flags.mountMismatch = true;
-      warnings.push(
-        `마운트 홀 규격 주의: ${fcEsc.name}(${fcEsc.mountSizeMm}mm)은 프레임 지원 규격(${frame.mountSizesMm.join("/")}mm)과 달라 변환 브라켓이 필요합니다.`
+    // 2. 프레임 ↔ 모터 마운트 홀 매칭
+    if (frame && motor && !frame.motorMounts.includes(motor.mountPattern)) {
+      flags.motorMountMismatch = true;
+      errors.push(
+        `모터 마운트 불일치: ${motor.name}(${motor.mountPattern}mm 홀)은 ${frame.name} 암 마운트(${frame.motorMounts.join("/")}mm)에 장착 불가합니다.`
       );
     }
 
-    // 2. 전기적 호환성 검사
+    // 3. 모터 ↔ 프로펠러 공력·엽수·허브 매칭 (문제 1 핵심 보완)
+    let propMatchFactor = 1.0;
+    if (motor && prop) {
+      if (prop.diameterInch < motor.minPropInch) {
+        flags.propMotorMismatch = true;
+        propMatchFactor = Math.max(0.25, Math.pow(prop.diameterInch / motor.minPropInch, 2));
+        errors.push(
+          `모터-프롭 체급 부적합(과소 프롭): ${motor.name} 권장 하한(${motor.minPropInch}인치)보다 작은 ${prop.diameterInch}인치 프롭 선택으로 유효 추력이 ${Math.round(
+            propMatchFactor * 100
+          )}% 수준으로 급감합니다.`
+        );
+      } else if (prop.diameterInch > motor.maxPropInch) {
+        flags.propMotorMismatch = true;
+        errors.push(
+          `모터-프롭 체급 부적합(과대 프롭): ${prop.diameterInch}인치 프롭이 ${motor.name} 허용 상한(${motor.maxPropInch}인치)을 초과해 모터 과열·소손 위험이 큽니다.`
+        );
+      }
+
+      if (!motor.allowedBlades.includes(prop.blades)) {
+        flags.propMotorMismatch = true;
+        errors.push(
+          `프로펠러 엽수 부적합: ${motor.name}은 ${motor.allowedBlades.join("/")}엽만 권장하지만 ${prop.blades}엽이 선택되었습니다.`
+        );
+      }
+
+      if (motor.shaftType !== prop.hubType) {
+        flags.propMotorMismatch = true;
+        errors.push(
+          `샤프트-허브 규격 불일치: 모터(${motor.shaftType})와 프로펠러(${prop.hubType}) 체결 방식이 맞지 않습니다.`
+        );
+      }
+    }
+
+    // 4. ESC 채널·전압·전류·스택 마운트 검증 (문제 3 핵심 보완)
+    if (esc) {
+      if (esc.escType === "4in1" && motorCount > esc.channels) {
+        flags.escChannelMismatch = true;
+        errors.push(
+          `ESC 채널 부족: ${motorCount}모터 구조(${frame ? frame.name : ""})에는 4-in-1 ESC(${esc.channels}채널)를 쓸 수 없습니다. 개별 ESC를 선택하세요.`
+        );
+      }
+      if (esc.mountSizeMm && frame && !frame.stackMounts.includes(esc.mountSizeMm)) {
+        flags.stackMountMismatch = true;
+        warnings.push(
+          `ESC 스택 마운트 주의: ${esc.name}(${esc.mountSizeMm}mm)은 프레임(${frame.stackMounts.join("/")}mm)과 달라 변환 어댑터가 필요합니다.`
+        );
+      }
+      if (battery && (battery.cells < esc.minCells || battery.cells > esc.maxCells)) {
+        flags.voltageMismatch = true;
+        errors.push(
+          `전압 불일치(ESC 손상 위험): ${battery.cells}S 배터리는 ${esc.name} 지원 범위(${esc.minCells}S~${esc.maxCells}S)를 벗어납니다.`
+        );
+      }
+      if (motor && motor.maxCurrentA > esc.maxCurrentA) {
+        flags.currentOverload = true;
+        errors.push(
+          `ESC 정격 전류 초과: 모터 최대 전류(${motor.maxCurrentA}A)가 ESC 정격(${esc.maxCurrentA}A)보다 큽니다.`
+        );
+      }
+    } else if (flags.escExcluded) {
+      notices.push("연구용 자체 보유: ESC를 제외하여 변속기 전압·전류 검증은 사용자 자체 검증으로 전환됩니다.");
+    }
+
+    // 5. 배터리 ↔ 모터 전압 검증
     if (battery && motor) {
       if (battery.cells < motor.minCells || battery.cells > motor.maxCells) {
         flags.voltageMismatch = true;
@@ -161,42 +269,81 @@
       }
     }
 
-    if (fcEsc) {
-      if (battery && (battery.cells < fcEsc.minCells || battery.cells > fcEsc.maxCells)) {
+    // 6. 파워보드(PDB/PMU·BEC) 검증
+    const totalMotorPeakA = motor ? motor.maxCurrentA * motorCount : 0;
+    if (power) {
+      if (battery && (battery.cells < power.minCells || battery.cells > power.maxCells)) {
         flags.voltageMismatch = true;
         errors.push(
-          `전압 불일치(ESC 손상 위험): ${battery.cells}S 배터리는 ${fcEsc.name} 지원 범위(${fcEsc.minCells}S~${fcEsc.maxCells}S)를 벗어납니다.`
+          `전압 불일치(파워보드 손상): ${battery.cells}S 배터리는 ${power.name} 지원(${power.minCells}S~${power.maxCells}S)을 벗어납니다.`
         );
       }
-      if (motor && motor.maxCurrentA > fcEsc.maxCurrentA) {
+      if (motor && totalMotorPeakA > power.maxTotalCurrentA) {
         flags.currentOverload = true;
         errors.push(
-          `정격 전류 초과: 모터 최대 전류(${motor.maxCurrentA}A)가 ESC 허용 전류(${fcEsc.maxCurrentA}A)를 초과합니다.`
+          `파워보드 총 전류 초과: ${motorCount}모터 합산 피크(${totalMotorPeakA}A)가 ${power.name} 허용치(${power.maxTotalCurrentA}A)를 초과합니다.`
+        );
+      }
+      if (fc && fc.requiresPmu && !power.forPixhawk) {
+        warnings.push(
+          `Pixhawk 전원 모듈 권장: ${fc.name}은 정밀 전압·전류 센싱을 지원하는 PMU 일체형 파워보드(PM02D 이상) 사용을 권장합니다.`
+        );
+      }
+    } else if (flags.powerExcluded) {
+      if (fc && fc.requiresPmu) {
+        flags.powerMissing = true;
+        errors.push(
+          `필수 전원부 누락: ${fc.name} 운용을 위해서는 PMU/BEC 파워보드가 필수입니다.`
+        );
+      } else {
+        notices.push("연구용 자체 보유: 파워보드(PDB/BEC)가 제외되었습니다. 자체 전원 분배 보드를 연결하세요.");
+      }
+    }
+
+    // 7. FC 채널·마운트 검증
+    if (fc) {
+      if (fc.maxMotorChannels < motorCount) {
+        flags.fcChannelShortage = true;
+        errors.push(
+          `FC 모터 출력 채널 부족: ${motorCount}모터 기체에는 ${fc.maxMotorChannels}채널 FC를 사용할 수 없습니다.`
+        );
+      }
+      if (frame && !frame.stackMounts.includes(fc.mountSizeMm)) {
+        flags.stackMountMismatch = true;
+        warnings.push(
+          `FC 마운트 규격 주의: ${fc.name}(${fc.mountSizeMm}mm)은 프레임(${frame.stackMounts.join("/")}mm)용 어댑터가 필요합니다.`
         );
       }
     } else if (flags.fcExcluded) {
-      notices.push(
-        "연구용 부분 구성: FC·ESC 스택이 [자체 보유/미포함]으로 설정되어 제어기 전압·전류 호환성은 사용자 자체 검증 대상으로 전환됩니다."
-      );
+      notices.push("연구용 부분 구성: FC(비행제어기)가 [자체 보유/미포함] 상태입니다. 중앙 FC 슬롯이 개방됩니다.");
+    }
+
+    // 8. 항법/GPS & 페이로드 안내
+    if (flags.navExcluded) {
+      notices.push("항법·수신기 미포함: 실내 모션캡처 또는 자체 수신기/비행컴퓨터 제어 구성으로 처리됩니다.");
+    } else if (nav && !nav.hasGps && state.purpose === "commercial") {
+      warnings.push("GPS 미탑재 주의: 영리·야외 임무에서는 자동귀환(RTH) 및 위치 고정을 위해 M10/RTK GPS 구성을 권장합니다.");
     }
 
     if (flags.payloadExcluded) {
       notices.push(
         customPayloadG > 0
-          ? `연구용 자체 임무장비(${customPayloadG}g)가 탑재 중량 및 추력 계산에 반영되었습니다.`
-          : "GPS·임무장비가 [자체 보유/미포함] 상태입니다. 자체 센서 탑재 시 좌측 하단에서 예상 무게(g)를 입력하세요."
+          ? `연구용 자체 임무장비(${customPayloadG}g)가 MTOW 및 추력·호버링 계산에 반영되었습니다.`
+          : "임무장비가 [자체 보유/미포함] 상태입니다. 탑재할 센서 무게(g)를 입력할 수 있습니다."
       );
     }
 
-    // 3. 추력 대 중량비(TWR) 및 호버링 비행시간(80% 방전 원칙)
+    // 9. 동축반전 효율 + 모터-프롭 매칭 계수를 반영한 추력 대 중량비(TWR) & 호버링 시간
     let totalThrustG = null;
+    let rawThrustG = null;
     let twr = null;
     let twrStatus = "unknown";
     let hoverTimeMin = null;
     let payloadHeadroomG = null;
 
     if (motor && totalWeightG > 0) {
-      totalThrustG = motor.maxThrustG * 4;
+      rawThrustG = motor.maxThrustG * motorCount;
+      totalThrustG = Math.round(rawThrustG * coaxFactor * propMatchFactor);
       twr = totalThrustG / totalWeightG;
       payloadHeadroomG = Math.max(0, Math.round(totalThrustG / 2.0 - totalWeightG));
 
@@ -204,7 +351,7 @@
         flags.lowTwr = true;
         twrStatus = "danger";
         errors.push(
-          `추력 부족(TWR ${twr.toFixed(2)}): 안정적 이륙을 위한 최소 기준(1.80) 미만입니다. 모터를 상향하거나 중량을 줄이세요.`
+          `추력 부족(TWR ${twr.toFixed(2)}): 안정 이륙 최소 기준(1.80) 미만입니다. 모터·프롭을 조정하거나 중량을 줄이세요.`
         );
       } else if (twr < 2.5) {
         twrStatus = "adequate";
@@ -214,23 +361,34 @@
 
       if (battery && twr > 0) {
         const usableAh = (battery.capacityMah * 0.8) / 1000;
-        const avionicsA = flags.fcExcluded ? 0.5 : 1.0;
-        const iHover = motor.maxCurrentA * 4 * Math.pow(1 / twr, 1.2) + avionicsA;
+        const avionicsA = flags.fcExcluded ? 0.6 : motorCount >= 6 ? 1.4 : 1.0;
+        const iHover = (motor.maxCurrentA * motorCount) * Math.pow(1 / twr, 1.2) + avionicsA;
         hoverTimeMin = (usableAh / iHover) * 60;
       }
+    }
+
+    if (rawFrame && rawFrame.coaxial) {
+      notices.push(
+        `동축반전(${rawFrame.layoutType === "coax_x8" ? "X8" : "Y6"}) 공력 보정: 상·하 로터 후류 간섭 손실(-20%, 효율 0.80)이 추력에 반영되었습니다.`
+      );
     }
 
     if (missing.length > 0) {
       errors.unshift(`미선택 항목 있음: ${missing.join(", ")}`);
     }
 
-    // 종합 신호등 상태
     let overallStatus = "ok";
     let overallLabel = "정상 호환 (비행 적합)";
     if (errors.length > 0) {
       overallStatus = "error";
       overallLabel = `비호환 · 수정 필요 (${errors.length}건)`;
-    } else if (flags.fcExcluded || flags.payloadExcluded) {
+    } else if (
+      flags.fcExcluded ||
+      flags.escExcluded ||
+      flags.powerExcluded ||
+      flags.navExcluded ||
+      flags.payloadExcluded
+    ) {
       overallStatus = "research";
       overallLabel =
         warnings.length > 0
@@ -245,13 +403,19 @@
 
     return {
       selectedParts,
+      quantities,
+      lineTotals,
+      motorCount,
+      coaxFactor,
+      propMatchFactor,
       missing,
       partsPrice,
-      partsWeightG,
+      partsWeightG: Math.round(partsWeightG),
       customPayloadG,
       totalWeightG,
       laborOption,
       totalPrice,
+      rawThrustG,
       totalThrustG,
       twr,
       twrStatus,
@@ -267,7 +431,98 @@
     };
   }
 
-  const exported = { evaluateBuild, evaluateRegulation };
+  /**
+   * 가이드 모드용 개별 부품 호환성 판별 (현재 선택된 상위 부품 범주 내에서 안전한지 검사)
+   */
+  function checkPartCompatibility(data, state, catId, candidate) {
+    const frame = getPart(data, "frame", state.selected.frame);
+    const motor = getPart(data, "motor", state.selected.motor);
+    const prop = getPart(data, "prop", state.selected.prop);
+    const esc = state.excluded && state.excluded.esc ? null : getPart(data, "esc", state.selected.esc);
+    const fc = state.excluded && state.excluded.fc ? null : getPart(data, "fc", state.selected.fc);
+    const battery = getPart(data, "battery", state.selected.battery);
+    const motorCount = frame ? frame.motorCount : 4;
+
+    if (catId === "motor" && frame) {
+      if (!frame.motorMounts.includes(candidate.mountPattern)) {
+        return { compatible: false, reason: `마운트 ${candidate.mountPattern}mm 불일치` };
+      }
+      if (candidate.minPropInch > frame.maxPropInch) {
+        return { compatible: false, reason: `프레임 최대(${frame.maxPropInch}") 초과` };
+      }
+    }
+
+    if (catId === "prop") {
+      if (frame && candidate.diameterInch > frame.maxPropInch) {
+        return { compatible: false, reason: `프레임(${frame.maxPropInch}") 간섭` };
+      }
+      if (motor) {
+        if (candidate.diameterInch < motor.minPropInch || candidate.diameterInch > motor.maxPropInch) {
+          return {
+            compatible: false,
+            reason: `모터 권장(${motor.minPropInch}~${motor.maxPropInch}") 범위 외`
+          };
+        }
+        if (!motor.allowedBlades.includes(candidate.blades)) {
+          return { compatible: false, reason: `${candidate.blades}엽 미지원` };
+        }
+        if (motor.shaftType !== candidate.hubType) {
+          return { compatible: false, reason: `허브(${candidate.hubType}) 불일치` };
+        }
+      }
+    }
+
+    if (catId === "esc") {
+      if (candidate.escType === "4in1" && motorCount > candidate.channels) {
+        return { compatible: false, reason: `${motorCount}모터에 4ch 불가` };
+      }
+      if (motor && motor.maxCurrentA > candidate.maxCurrentA) {
+        return { compatible: false, reason: `전류 부족(${motor.maxCurrentA}A 필요)` };
+      }
+      if (battery && (battery.cells < candidate.minCells || battery.cells > candidate.maxCells)) {
+        return { compatible: false, reason: `${battery.cells}S 전압 미지원` };
+      }
+    }
+
+    if (catId === "power") {
+      if (battery && (battery.cells < candidate.minCells || battery.cells > candidate.maxCells)) {
+        return { compatible: false, reason: `${battery.cells}S 전압 미지원` };
+      }
+      if (motor && motor.maxCurrentA * motorCount > candidate.maxTotalCurrentA) {
+        return { compatible: false, reason: `합산 전류(${motor.maxCurrentA * motorCount}A) 초과` };
+      }
+      if (fc && fc.requiresPmu && !candidate.forPixhawk) {
+        return { compatible: false, reason: "Pixhawk PMU 미지원" };
+      }
+    }
+
+    if (catId === "fc") {
+      if (candidate.maxMotorChannels < motorCount) {
+        return { compatible: false, reason: `${motorCount}모터 채널 부족` };
+      }
+      if (frame && !frame.stackMounts.includes(candidate.mountSizeMm)) {
+        return { compatible: false, reason: `${candidate.mountSizeMm}mm 홀 어댑터 필요` };
+      }
+    }
+
+    if (catId === "battery") {
+      if (motor && (candidate.cells < motor.minCells || candidate.cells > motor.maxCells)) {
+        return { compatible: false, reason: `모터(${motor.minCells}~${motor.maxCells}S) 불일치` };
+      }
+      if (esc && (candidate.cells < esc.minCells || candidate.cells > esc.maxCells)) {
+        return { compatible: false, reason: `ESC(${esc.minCells}~${esc.maxCells}S) 불일치` };
+      }
+    }
+
+    return { compatible: true, reason: "호환 적합" };
+  }
+
+  const exported = {
+    evaluateBuild,
+    evaluateRegulation,
+    checkPartCompatibility,
+    getQtyAndUnit
+  };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = exported;
   }

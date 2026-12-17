@@ -11,6 +11,8 @@
     messages: [],
     pendingQuestions: [],
     pickedOptions: {},
+    lastEngineSource: null,
+    lastEngineInfo: "",
     scopeMode: "narrow", // 'narrow' | 'all'
     allowedScope: null,
     aiMeta: null,
@@ -41,6 +43,8 @@
     state.turnCount = 0;
     state.pendingQuestions = [];
     state.pickedOptions = {};
+    state.lastEngineSource = null;
+    state.lastEngineInfo = "";
     state.messages = [
       {
         role: "assistant",
@@ -84,6 +88,12 @@
 
     try {
       const res = await aiAdvisor.runInterviewTurn(state.messages, state.turnCount);
+      state.lastEngineSource = res.source;
+      state.lastEngineInfo =
+        res.source === "gemini"
+          ? `Gemini API 실시간 응답 (${res.model})`
+          : `로컬 문맥 엔진 (${res.fallbackReason || "오프라인"})`;
+
       if (res.status === "clarify" && state.turnCount < 3) {
         state.messages.push({
           role: "assistant",
@@ -121,6 +131,18 @@
       s1.classList.add("done");
       s2.classList.add("done");
       s3.classList.add("active");
+    }
+
+    const engPill = document.getElementById("engine-status-pill");
+    if (!state.lastEngineSource) {
+      engPill.className = "engine-pill";
+      engPill.textContent = "✦ Gemini API / 동적 문맥 엔진 대기 중";
+    } else if (state.lastEngineSource === "gemini") {
+      engPill.className = "engine-pill gemini";
+      engPill.textContent = "✦ " + state.lastEngineInfo;
+    } else {
+      engPill.className = "engine-pill local";
+      engPill.textContent = "⚙ " + state.lastEngineInfo;
     }
 
     const log = document.getElementById("chat-log");
@@ -630,6 +652,20 @@
     if (scene === "interview_step2") {
       state.messages.push({ role: "user", text: "여행이나 야외 풍경 찍을 촬영용 드론 맞추고 싶어" });
       state.turnCount = 1;
+      const r1 = aiAdvisor.runLocalInterviewTurn(state.messages, 1);
+      state.messages.push({ role: "assistant", stageTitle: r1.stageTitle, text: r1.assistantMessage });
+      state.pendingQuestions = r1.questions;
+      return;
+    }
+
+    if (scene === "chase_interview") {
+      state.messages.push({
+        role: "user",
+        text: "영화 촬영용 드론을 맞추고 싶은데, 액션 영화라 차를 따라갈 수가 있어야 해"
+      });
+      state.turnCount = 1;
+      state.lastEngineSource = "local";
+      state.lastEngineInfo = "로컬 문맥 엔진 (동적 분기 미리보기)";
       const r1 = aiAdvisor.runLocalInterviewTurn(state.messages, 1);
       state.messages.push({ role: "assistant", stageTitle: r1.stageTitle, text: r1.assistantMessage });
       state.pendingQuestions = r1.questions;

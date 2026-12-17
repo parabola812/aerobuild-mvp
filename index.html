@@ -35,13 +35,16 @@
         </p>
       </div>
 
-      <!-- 3단계 진행 바 -->
-      <div class="step-progress">
-        <div id="step-dot-1" class="step-pill active">1. 임무 · 풍량 환경</div>
-        <div class="step-line"></div>
-        <div id="step-dot-2" class="step-pill">2. 비행시간 · 페이로드</div>
-        <div class="step-line"></div>
-        <div id="step-dot-3" class="step-pill">3. 동력계 · 구조 확정</div>
+      <!-- 3단계 진행 바 + 엔진 상태 배지 -->
+      <div class="step-bar-wrap">
+        <div class="step-progress">
+          <div id="step-dot-1" class="step-pill active">1. 임무 · 환경</div>
+          <div class="step-line"></div>
+          <div id="step-dot-2" class="step-pill">2. 세부 조건 · 화각</div>
+          <div class="step-line"></div>
+          <div id="step-dot-3" class="step-pill">3. 기체 · 동력 확정</div>
+        </div>
+        <div id="engine-status-pill" class="engine-pill">✦ Gemini API / 문맥 엔진 대기 중</div>
       </div>
 
       <!-- 대화 로그 -->
@@ -156,10 +159,11 @@
           <div class="wind-head">
             <strong>비행 풍량 조건 (적정 TWR 연동)</strong>
           </div>
-          <div class="wind-tabs" role="group" aria-label="풍량 조건">
+          <div class="wind-tabs" role="group" aria-label="풍량 및 비행 조건">
             <button class="wind-btn" data-wind="calm" type="button">약풍·실내</button>
             <button class="wind-btn active" data-wind="moderate" type="button">보통 야외</button>
             <button class="wind-btn" data-wind="strong" type="button">강풍·해안</button>
+            <button class="wind-btn" data-wind="chase" type="button">고속 추격</button>
           </div>
           <div id="wind-desc" class="wind-desc"></div>
         </div>

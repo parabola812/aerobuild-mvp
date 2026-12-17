@@ -26,6 +26,15 @@ window.AEROBUILD_DATA = {
       optMaxTwr: 4.2,
       warnMaxTwr: 5.0,
       desc: "강풍 환경: 자세 복원력과 측풍 저항을 위해 TWR 2.5~4.2 여유가 필요합니다."
+    },
+    chase: {
+      id: "chase",
+      label: "고속 추격 · 기동 (차량·액션)",
+      shortLabel: "고속 추격",
+      minTwr: 3.0,
+      optMaxTwr: 5.5,
+      warnMaxTwr: 6.5,
+      desc: "차량 추격·액션 촬영·고속 기동: 급가속과 고속 순항을 위해 TWR 3.0~5.5의 고출력이 적합합니다."
     }
   },
   categories: [
@@ -422,7 +431,7 @@ window.AEROBUILD_DATA = {
         unitWeightG: 48,
         minCells: 4,
         maxCells: 6,
-        maxThrustG: 950,
+        maxThrustG: 1050,
         maxCurrentA: 24,
         minPropInch: 6,
         maxPropInch: 7.5,
@@ -434,9 +443,9 @@ window.AEROBUILD_DATA = {
           useCase: "7인치 롱레인지 산악·해안 촬영, 장시간 크루징",
           pros: "6S 전압에서 7인치 2엽 프롭과 조합 시 최고의 순항 효율(g/W) 발휘",
           caution: "19mm 마운트 홀 프레임 필요 (5인치 전용 16mm 프레임 장착 불가)",
-          dims: "19×19mm 마운트 · M5 샤프트 · 개당 최대추력 950g"
+          dims: "19×19mm 마운트 · M5 샤프트 · 개당 최대추력 1,050g"
         },
-        badges: ["19mm홀", "M5", "6~7.5\"프롭", "4~6S", "950g/개"]
+        badges: ["19mm홀", "M5", "6~7.5\"프롭", "4~6S", "1,050g/개"]
       },
       {
         id: "motor_3508",

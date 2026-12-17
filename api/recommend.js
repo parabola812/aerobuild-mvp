@@ -6,14 +6,12 @@ function scoreModelName(id) {
   let score = 0;
   const verMatch = id.match(/^gemini-(\d+(?:\.\d+)?)/);
   if (verMatch) {
-    score += parseFloat(verMatch[1]) * 100;
+    score += parseFloat(verMatch[1]) * 40;
   }
-  if (id === "gemini-flash-latest") score += 280;
-  if (id.includes("flash")) score += 50;
-  if (id.includes("neon")) score += 45;
-  if (id.includes("hydrogen")) score += 40;
-  if (id.includes("lite")) score -= 8;
-  if (id.includes("pro")) score -= 12;
+  if (id === "gemini-flash-latest") score += 260;
+  if (id.includes("flash")) score += 160;
+  if (id.includes("lite")) score -= 5;
+  if (id.includes("pro")) score -= 30;
   if (id.includes("preview") || id.includes("exp")) score -= 25;
   return score;
 }

@@ -684,7 +684,7 @@
     if (canCallApi) {
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 9500);
+        const timer = setTimeout(() => controller.abort(), 22000);
         const res = await fetch("/api/recommend", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

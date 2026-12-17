@@ -3,7 +3,7 @@
     if (/250g|초경량|무자격|면제/.test(text)) return "ultra_light";
     if (/연구|실험|베어본|jetson|pixhawk|모션캡처|자율비행|보유\s*중인/.test(text)) return "research";
     if (/액션|추격|따라가|차량|자동차|드리프트|레이싱|고속|스포츠|질주|시속/.test(text)) return "action_chase";
-    if (/점검|열화상|측량|라이다|lidar|방제|매핑|송전선|교량|구조물/.test(text)) return "industrial";
+    if (/점검|열화상|측량|라이다|lidar|방제|매핑|송전선|교량|구조물|풍력|터빈|발전기|태양광|검사|진단|외벽|배관|플랜트|감시/.test(text)) return "industrial";
     if (/촬영|영화|영상|시네마|풍경|여행|카메라|짐벌/.test(text)) return "cinematic";
     return "general";
   }
@@ -34,7 +34,7 @@
 
     let windLevel = "moderate";
     if (domain === "action_chase") windLevel = "chase";
-    else if (/강풍|해안|바닷가|산악|바람\s*부/.test(text)) windLevel = "strong";
+    else if (/강풍|해안|바닷가|산악|바람\s*부|풍력|터빈|고층|교량/.test(text)) windLevel = "strong";
     else if (/약풍|실내|무풍/.test(text)) windLevel = "calm";
 
     const preferDeadcat =
@@ -152,7 +152,7 @@
       designPoints.push("4S 4500mAh + 4K 2축 짐벌 (전선류 포함 867g · 4종)");
     }
 
-    const hasWindOrSpeed = /강풍|바람|해안|산악|약풍|실내|보통|야외|시속|km|고속|저속/.test(text);
+    const hasWindOrSpeed = /강풍|바람|해안|산악|약풍|실내|보통|야외|시속|km|고속|저속|풍력|터빈|고층|교량/.test(text);
     const hasWeightOrTime =
       /250g|2kg|4종|3종|고중량|장시간|단시간|표준|10분|15분|20분|롱레인지|장거리|7인치/.test(text) ||
       customPayloadG > 0 ||
@@ -252,23 +252,33 @@
 
     if (domain === "industrial") {
       if (turnCount === 1) {
+        const qList = [];
+        if (!completeness.hasWindOrSpeed) {
+          qList.push({
+            id: "ind_wind",
+            label: "현장 바람 환경",
+            options: ["보통 야외 (4~8 m/s)", "강풍 · 해안 · 고층 구조물 (8 m/s↑)"]
+          });
+        }
+        qList.push({
+          id: "ind_sensor",
+          label: "탑재할 임무 장비",
+          options: ["열화상·30배 광학 듀얼 짐벌 (420g)", "3D LiDAR 매핑 센서 (980g)"]
+        });
+        if (completeness.hasWindOrSpeed) {
+          qList.push({
+            id: "ind_layout",
+            label: "기체 안전성 · 공간 구조",
+            options: ["6모터 헥사 (강풍·고장 대비)", "좁은 공간용 동축 X8 (8로터)"]
+          });
+        }
         return {
           status: "clarify",
-          stageTitle: "1단계 / 3 · 점검 현장 풍량 및 탑재 센서 확인",
-          assistantMessage:
-            "산업 점검·측량용이시군요! 현장 바람 세기와 장착할 임무 센서 종류를 선택해 주세요.",
-          questions: [
-            {
-              id: "ind_wind",
-              label: "현장 바람 환경",
-              options: ["보통 야외 (4~8 m/s)", "강풍 · 해안 · 고층 구조물 (8 m/s↑)"]
-            },
-            {
-              id: "ind_sensor",
-              label: "탑재할 임무 장비",
-              options: ["열화상·30배 광학 듀얼 짐벌 (420g)", "3D LiDAR 매핑 센서 (980g)"]
-            }
-          ]
+          stageTitle: "1단계 / 3 · 점검 임무 장비 및 환경 확인",
+          assistantMessage: completeness.hasWindOrSpeed
+            ? "강풍 환경 점검용이시군요! 탑재할 점검 장비와 선호하시는 안전 기체 구조를 선택해 주세요."
+            : "산업 점검·측량용이시군요! 현장 바람 세기와 장착할 임무 센서 종류를 선택해 주세요.",
+          questions: qList
         };
       }
       return {

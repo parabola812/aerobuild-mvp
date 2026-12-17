@@ -3,229 +3,275 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AeroBuild v3.0 — AI 요구사항 기반 맞춤형 드론 설계·호환성 검증 플랫폼</title>
+  <title>AeroBuild v4 — AI 대화형 맞춤 드론 설계 · 3D 검증 플랫폼</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
+  <!-- 초깔끔 헤더: 로고 + 새로 설계하기 + ? 서비스 안내 -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand-group">
-        <div class="brand">
-          <span class="brand-mark">◈</span>
-          <strong>AeroBuild</strong>
-          <span class="badge-v2">v3.0 AI</span>
-        </div>
-        <nav class="main-nav" aria-label="주요 화면 전환">
-          <button id="nav-builder" class="nav-tab active" type="button">AI 설계 · 시뮬레이터</button>
-          <button id="nav-intro" class="nav-tab" type="button">서비스 소개</button>
-        </nav>
+      <div class="brand">
+        <span class="brand-mark">◈</span>
+        <strong>AeroBuild</strong>
+        <span class="badge-v4">v4.0 AI · 3D</span>
       </div>
 
-      <div id="builder-controls" class="header-controls">
-        <div class="purpose-toggle" role="group" aria-label="운용 목적 선택">
-          <button id="purpose-nonprofit" class="purpose-btn active" type="button">비영리 · 연구용</button>
-          <button id="purpose-commercial" class="purpose-btn" type="button">영리 · 사업용</button>
-        </div>
-
-        <div class="preset-group">
-          <button class="preset-btn" data-preset="ai_deadcat" type="button">데드캣 촬영</button>
-          <button class="preset-btn" data-preset="hexa_industrial" type="button">헥사 점검</button>
-          <button class="preset-btn" data-preset="coax_x8" type="button">동축 X8</button>
-          <button class="preset-btn" data-preset="rd_barebone" type="button">연구 베어본</button>
-          <button class="preset-btn preset-danger" data-preset="conflict_v3" type="button">충돌 테스트</button>
-          <button id="btn-reset" class="preset-btn preset-ghost" type="button">초기화</button>
-        </div>
+      <div class="header-actions">
+        <button id="btn-new-design" class="hdr-btn" type="button">↺ 새로 설계하기</button>
+        <button id="btn-open-about" class="hdr-btn hdr-ghost" type="button">? 서비스 안내</button>
       </div>
     </div>
   </header>
 
-  <!-- AI 초기 요구사항 구체화 바 -->
-  <section id="ai-bar" class="ai-assistant-wrap">
-    <div class="ai-assistant-card">
-      <div class="ai-head">
-        <div>
-          <strong>AI 맞춤 드론 초기 설계 어시스턴트</strong>
-          <span class="ai-sub">부품명을 몰라도 용도·환경·규제 목표를 글이나 토글로 적으면 호환되는 9모듈 기체를 자동 구성합니다.</span>
-        </div>
-        <button id="btn-toggle-ai" class="ai-collapse-btn" type="button">접기 ▲</button>
+  <!-- 1단계: AI 맞춤 설계 멀티턴 인터뷰 화면 (첫 화면) -->
+  <main id="stage-interview" class="interview-stage">
+    <section class="interview-card">
+      <div class="interview-intro">
+        <span class="intro-pill">TRACK 01 · AI 요구사항 구체화 &amp; 3D 호환 검증</span>
+        <h1>어떤 드론을 만들고 싶으신가요?</h1>
+        <p>
+          부품명을 몰라도 괜찮습니다. 용도나 환경을 말씀해 주시면 AI가 <strong>최대 3단계 질문(임무·풍량 → 비행시간·페이로드 → 동력계·구조)</strong>으로
+          사양을 구체화한 뒤, 비교할 부품만 좁혀서 3D 설계도로 보여드립니다.
+        </p>
       </div>
 
-      <div id="ai-body" class="ai-body">
-        <div class="ai-input-row">
-          <input
-            id="ai-prompt-input"
-            type="text"
-            placeholder="예) 바닷가 바람 부는 곳에서 열화상 달고 안전하게 시설 점검할 사업용 드론 짜줘 / 연구실 실내라 GPS 빼고 450g Jetson 올릴래"
-          />
-          <button id="btn-ai-design" class="btn-ai-run" type="button">AI로 초기 기체 설계</button>
-        </div>
-
-        <div class="ai-toggles-row">
-          <div id="ai-example-chips" class="chip-group"></div>
-          <div class="quick-toggles">
-            <label><input id="ai-tog-fc" type="checkbox" /> FC 자체보유</label>
-            <label><input id="ai-tog-indoor" type="checkbox" /> 실내(GPS 제외)</label>
-            <label><input id="ai-tog-commercial" type="checkbox" /> 영리·사업용</label>
-          </div>
-        </div>
-
-        <div id="ai-result-box" class="ai-result-box hidden"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 핵심 기능 화면: 3-Column 대시보드 -->
-  <main id="view-builder" class="dashboard">
-    <!-- 좌측 패널: 9모듈 부품 선택 + 가이드/전문가 모드 -->
-    <section class="panel panel-left">
-      <div class="panel-head">
-        <div>
-          <h2>9모듈 부품 구성</h2>
-          <span id="filter-hint" class="panel-sub">현재 구조와 호환되는 부품만 표시 중</span>
-        </div>
-        <div class="mode-switch" role="group" aria-label="부품 선택 모드">
-          <button id="mode-guide" class="mode-btn active" type="button">가이드</button>
-          <button id="mode-expert" class="mode-btn" type="button">전문가</button>
-        </div>
+      <!-- 3단계 진행 바 -->
+      <div class="step-progress">
+        <div id="step-dot-1" class="step-pill active">1. 임무 · 풍량 환경</div>
+        <div class="step-line"></div>
+        <div id="step-dot-2" class="step-pill">2. 비행시간 · 페이로드</div>
+        <div class="step-line"></div>
+        <div id="step-dot-3" class="step-pill">3. 동력계 · 구조 확정</div>
       </div>
 
-      <div id="category-list" class="category-accordion"></div>
+      <!-- 대화 로그 -->
+      <div id="chat-log" class="chat-log"></div>
 
-      <div class="custom-payload-box">
-        <div class="cp-header">
-          <label for="custom-payload-input"><strong>커스텀 페이로드 / 자체 장비 무게</strong></label>
-          <span id="custom-payload-badge" class="cp-badge">0 g</span>
-        </div>
-        <p class="cp-desc">자체 보유 센서(Jetson, LiDAR, 열화상 등) 무게 입력 시 MTOW·TWR·법규에 즉시 반영됩니다.</p>
-        <div class="cp-inputs">
-          <input id="custom-payload-range" type="range" min="0" max="3000" step="10" value="0" />
-          <div class="cp-num-wrap">
-            <input id="custom-payload-input" type="number" min="0" max="15000" step="10" value="0" />
-            <span>g</span>
-          </div>
-        </div>
+      <!-- 빠른 선택 질문 칩 -->
+      <div id="clarify-area" class="clarify-area hidden"></div>
+
+      <!-- 입력창 -->
+      <div class="chat-input-row">
+        <input
+          id="chat-input"
+          type="text"
+          placeholder="예) 여행 풍경 촬영용 드론 맞추고 싶어 / 바닷가 강풍용 열화상 점검 드론 짜줘"
+        />
+        <button id="btn-chat-send" class="btn-ai-send" type="button">전송</button>
+      </div>
+
+      <!-- 예시 시작 칩 & 우회 링크 -->
+      <div class="starter-footer">
+        <div id="starter-chips" class="starter-chips"></div>
+        <button id="btn-skip-to-3d" class="link-skip" type="button">
+          이미 부품을 아시나요? 바로 3D 컨피규레이터 열기 →
+        </button>
       </div>
     </section>
-
-    <!-- 중앙 패널: 다중 기체 구조 2D 실시간 SVG 뷰어 -->
-    <section class="panel panel-center">
-      <div class="panel-head">
-        <div>
-          <h2>2D 실시간 조립 설계도</h2>
-          <span id="layout-subtitle" class="panel-sub">True-X · 데드캣 · 헥사 · 옥타 · 동축반전 실시간 시각화</span>
-        </div>
-        <button id="btn-toggle-spin" class="spin-toggle" type="button">프로펠러 회전 ON</button>
-      </div>
-
-      <div id="svg-stage" class="svg-stage"></div>
-
-      <div class="legend-bar">
-        <span><i class="dot dot-ok"></i>정상 결합</span>
-        <span><i class="dot dot-custom"></i>연구용 자체 슬롯</span>
-        <span><i class="dot dot-coax"></i>동축 이중로터</span>
-        <span><i class="dot dot-err"></i>규격·전장 충돌</span>
-      </div>
-
-      <div id="alert-feed" class="alert-feed"></div>
-    </section>
-
-    <!-- 우측 고정 패널: 성능 · 호환성 · 법규 · 견적 -->
-    <aside class="panel panel-right">
-      <div id="status-banner" class="status-banner"></div>
-
-      <div class="metrics-grid">
-        <div class="metric-card">
-          <span class="metric-label">총 이륙중량 (MTOW)</span>
-          <strong id="metric-weight" class="metric-value">0 g</strong>
-        </div>
-        <div class="metric-card">
-          <span class="metric-label">추력 대 중량비 (TWR)</span>
-          <strong id="metric-twr" class="metric-value">-</strong>
-        </div>
-        <div class="metric-card">
-          <span class="metric-label">예상 호버링 (80%기준)</span>
-          <strong id="metric-hover" class="metric-value">-</strong>
-        </div>
-        <div class="metric-card">
-          <span class="metric-label">추가 페이로드 여유</span>
-          <strong id="metric-headroom" class="metric-value">-</strong>
-        </div>
-      </div>
-
-      <div class="reg-card">
-        <div class="reg-head">
-          <strong>국내 드론 법규 자동 판별</strong>
-          <span id="reg-tier-badge" class="reg-tier"></span>
-        </div>
-        <ul id="reg-list" class="reg-list"></ul>
-        <div id="reg-tip" class="reg-tip hidden"></div>
-      </div>
-
-      <div class="labor-card">
-        <h3>조립 · 출고 옵션</h3>
-        <div id="labor-options" class="labor-options"></div>
-      </div>
-
-      <div class="quote-footer">
-        <div class="price-summary">
-          <div class="price-sub-row">
-            <span>부품 합계</span>
-            <span id="parts-price">0원</span>
-          </div>
-          <div class="price-sub-row">
-            <span>조립 공임</span>
-            <span id="labor-price">0원</span>
-          </div>
-          <div class="price-total-row">
-            <span>최종 예상 견적</span>
-            <strong id="total-price">0원</strong>
-          </div>
-        </div>
-        <button id="btn-open-quote" class="btn-primary-lg" type="button">조립 견적서 발행</button>
-      </div>
-    </aside>
   </main>
 
-  <!-- 서비스 소개 페이지 -->
-  <section id="view-intro" class="intro-page hidden">
-    <div class="intro-hero">
-      <span class="hero-pill">TRACK 01 · AI 요구사항 기반 드론 커머스 MVP</span>
-      <h1>용도만 말하면 AI가 구조를 설계하고,<br />공학 엔진이 호환성을 100% 검증합니다</h1>
-      <p>
-        국내 드론 사업체의 <strong>89.6%는 기체를 직접 설계하지 않는 활용 업체</strong>입니다.
-        AeroBuild v3는 Gemini AI 기반 요구사항 구체화로 입문자도 데드캣·헥사·동축 X8 등
-        목적별 기체를 10초 만에 세팅하고, 호환 범주 내에서 9개 전장 부품을 안전하게 조정할 수 있습니다.
-      </p>
-      <div class="hero-cta">
-        <button id="btn-go-builder" class="btn-primary-lg" type="button">AI로 내 드론 설계 시작하기 →</button>
+  <!-- 2단계: 3D 컨피규레이터 & 좁혀진 바운더리 비교 화면 -->
+  <main id="stage-builder" class="builder-wrap hidden">
+    <!-- 상단 AI 요약 바 -->
+    <section id="ai-summary-bar" class="ai-summary-bar">
+      <div class="ai-sum-left">
+        <div class="ai-sum-title-row">
+          <strong id="ai-sum-title">맞춤형 드론 설계 결과</strong>
+          <span id="ai-sum-source" class="ai-source-pill"></span>
+        </div>
+        <p id="ai-sum-rationale" class="ai-sum-rationale"></p>
+        <ul id="ai-sum-points" class="ai-sum-points"></ul>
       </div>
-    </div>
+      <div class="ai-sum-actions">
+        <button id="btn-reinterview" class="btn-outline-sm" type="button">AI 다시 질문하기</button>
+      </div>
+    </section>
 
-    <div class="intro-stats">
-      <div class="stat-box">
-        <span class="stat-num">1조 1,077억 원</span>
-        <span class="stat-label">2025 국내 드론 시장 매출 규모 (활용 89.6% vs 제작 10.4%)</span>
+    <!-- 3-Column 대시보드 -->
+    <div class="dashboard">
+      <!-- 좌측: AI가 좁혀준 추천 바운더리 비교 + 상세 카드 -->
+      <section class="panel panel-left">
+        <div class="panel-head">
+          <div>
+            <h2>추천 부품 비교 (9모듈)</h2>
+            <span id="scope-subtitle" class="panel-sub">AI가 좁혀준 호환 후보만 표시 중</span>
+          </div>
+          <div class="mode-switch" role="group" aria-label="범주 모드">
+            <button id="scope-narrow" class="mode-btn active" type="button">추천 범주</button>
+            <button id="scope-all" class="mode-btn" type="button">전체 보기</button>
+          </div>
+        </div>
+
+        <div id="category-list" class="category-accordion"></div>
+
+        <div class="custom-payload-box">
+          <div class="cp-header">
+            <label for="custom-payload-input"><strong>자체 보유 페이로드 무게</strong></label>
+            <span id="custom-payload-badge" class="cp-badge">0 g</span>
+          </div>
+          <p class="cp-desc">Jetson·LiDAR 등 자체 장비 무게 입력 시 전선류 포함 총중량·TWR에 즉시 반영됩니다.</p>
+          <div class="cp-inputs">
+            <input id="custom-payload-range" type="range" min="0" max="3000" step="10" value="0" />
+            <div class="cp-num-wrap">
+              <input id="custom-payload-input" type="number" min="0" max="15000" step="10" value="0" />
+              <span>g</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 중앙: Three.js 3D 인터랙티브 뷰어 -->
+      <section class="panel panel-center">
+        <div class="panel-head">
+          <div>
+            <h2>3D 실시간 입체 설계도</h2>
+            <span id="layout-subtitle" class="panel-sub">드래그로 360° 회전 · 스크롤로 확대/축소</span>
+          </div>
+          <div class="cam-controls">
+            <button class="cam-btn active" data-cam="iso" type="button">3D 뷰</button>
+            <button class="cam-btn" data-cam="top" type="button">상면</button>
+            <button class="cam-btn" data-cam="side" type="button">측면</button>
+            <button id="btn-toggle-spin" class="spin-toggle active" type="button">회전 ON</button>
+          </div>
+        </div>
+
+        <div id="viewer-stage" class="viewer-stage"></div>
+
+        <div class="legend-bar">
+          <span><i class="dot dot-ok"></i>FC/정상</span>
+          <span><i class="dot dot-esc"></i>ESC/전원</span>
+          <span><i class="dot dot-custom"></i>연구용 자체 슬롯</span>
+          <span><i class="dot dot-coax"></i>동축 하부로터</span>
+          <span><i class="dot dot-err"></i>충돌·과추력</span>
+        </div>
+
+        <div id="alert-feed" class="alert-feed"></div>
+      </section>
+
+      <!-- 우측: 풍량별 TWR · 전선중량 · 법규 · 견적 -->
+      <aside class="panel panel-right">
+        <div id="status-banner" class="status-banner"></div>
+
+        <div class="wind-box">
+          <div class="wind-head">
+            <strong>비행 풍량 조건 (적정 TWR 연동)</strong>
+          </div>
+          <div class="wind-tabs" role="group" aria-label="풍량 조건">
+            <button class="wind-btn" data-wind="calm" type="button">약풍·실내</button>
+            <button class="wind-btn active" data-wind="moderate" type="button">보통 야외</button>
+            <button class="wind-btn" data-wind="strong" type="button">강풍·해안</button>
+          </div>
+          <div id="wind-desc" class="wind-desc"></div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span class="metric-label" id="label-weight-misc">총 이륙중량 (전선 포함)</span>
+            <strong id="metric-weight" class="metric-value">0 g</strong>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">추중비(TWR) · 호버 스로틀</span>
+            <strong id="metric-twr" class="metric-value">-</strong>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">예상 호버링 (80%기준)</span>
+            <strong id="metric-hover" class="metric-value">-</strong>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">추가 페이로드 여유</span>
+            <strong id="metric-headroom" class="metric-value">-</strong>
+          </div>
+        </div>
+
+        <div class="reg-card">
+          <div class="reg-head">
+            <div class="reg-title-col">
+              <strong>국내 드론 법규 자동 판별</strong>
+              <span id="reg-tier-badge" class="reg-tier"></span>
+            </div>
+            <div class="purpose-mini">
+              <button id="purpose-nonprofit" class="pm-btn active" type="button">비영리</button>
+              <button id="purpose-commercial" class="pm-btn" type="button">영리</button>
+            </div>
+          </div>
+          <ul id="reg-list" class="reg-list"></ul>
+          <div id="reg-tip" class="reg-tip hidden"></div>
+        </div>
+
+        <div class="labor-card">
+          <h3>조립 · 출고 옵션</h3>
+          <div id="labor-options" class="labor-options"></div>
+        </div>
+
+        <div class="quote-footer">
+          <div class="price-summary">
+            <div class="price-sub-row">
+              <span>부품 합계</span>
+              <span id="parts-price">0원</span>
+            </div>
+            <div class="price-sub-row">
+              <span>조립 공임</span>
+              <span id="labor-price">0원</span>
+            </div>
+            <div class="price-total-row">
+              <span>최종 예상 견적</span>
+              <strong id="total-price">0원</strong>
+            </div>
+          </div>
+          <button id="btn-open-quote" class="btn-primary-lg" type="button">조립 견적서 발행</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- 부품 세부설명 모달 -->
+  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <div>
+          <h2 id="detail-title">부품 상세 정보</h2>
+          <p id="detail-cat" class="modal-meta"></p>
+        </div>
+        <button id="btn-close-detail" class="modal-close" type="button">✕</button>
       </div>
-      <div class="stat-box">
-        <span class="stat-num">6종 구조 · 9모듈</span>
-        <span class="stat-label">True-X · 데드캣 · 헥사 · 옥타 · 동축 Y6/X8 및 ESC/PDB/FC 분리</span>
-      </div>
-      <div class="stat-box">
-        <span class="stat-num">Gemini AI + 공학검증</span>
-        <span class="stat-label">자연어 요구사항 → 환각 없는 호환 부품·국내 항공안전법 매칭</span>
+      <div id="detail-body" class="modal-body"></div>
+      <div class="modal-foot">
+        <button id="btn-select-from-detail" class="btn-primary-sm" type="button">이 부품 선택하기</button>
       </div>
     </div>
-  </section>
+  </div>
+
+  <!-- ? 서비스 안내 모달 (기말고사 가이드 소개 요건 충족) -->
+  <div id="about-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <div>
+          <h2>AeroBuild 서비스 안내</h2>
+          <p class="modal-meta">TRACK 01 · 생성형 AI 활용 맞춤형 드론 커머스 MVP</p>
+        </div>
+        <button id="btn-close-about" class="modal-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>왜 만들었나요?</strong><br />국토교통부 2025 드론 실태조사 기준 국내 사업체의 <strong>89.6%가 활용·서비스 업체</strong>이지만, 완제품은 비싸고 부품몰은 전문 용어·호환성·법규 장벽이 높습니다.</p>
+        <p><strong>핵심 해결 방식</strong></p>
+        <ul class="about-list">
+          <li><strong>3턴 AI 인터뷰:</strong> 임무·풍량 → 비행시간·페이로드 → 동력계·구조를 구체화하고 비교 후보만 좁혀줍니다.</li>
+          <li><strong>실시간 3D 입체 검증:</strong> True-X·데드캣·헥사·동축 Y6/X8·옥타의 적층 및 간섭을 3D로 확인합니다.</li>
+          <li><strong>풍량별 TWR · 전선중량 반영:</strong> 약풍/보통/강풍 기준 과추력까지 판별하고 전선·커넥터 중량을 합산합니다.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
 
   <!-- 가상 조립 견적서 모달 -->
-  <div id="quote-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div id="quote-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2 id="modal-title">AeroBuild 가상 조립 견적서</h2>
+          <h2>AeroBuild 가상 조립 견적서</h2>
           <p id="modal-meta" class="modal-meta"></p>
         </div>
-        <button id="btn-close-modal" class="modal-close" type="button" aria-label="닫기">✕</button>
+        <button id="btn-close-modal" class="modal-close" type="button">✕</button>
       </div>
       <div id="modal-body" class="modal-body"></div>
       <div class="modal-foot">
@@ -235,10 +281,13 @@
     </div>
   </div>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="data/parts.js"></script>
+  <script src="js/partThumbs.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/aiAdvisor.js"></script>
   <script src="js/svgViewer.js"></script>
+  <script src="js/viewer3d.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

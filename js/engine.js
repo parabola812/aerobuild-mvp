@@ -118,6 +118,23 @@
     const rawFrame = getPart(data, "frame", state.selected.frame);
     const motorCount = rawFrame ? rawFrame.motorCount : 4;
     const coaxFactor = rawFrame && rawFrame.coaxial ? rawFrame.coaxialEffFactor || 0.8 : 1.0;
+    const miscWeightG = rawFrame ? Number(rawFrame.miscWeightG || 0) : 0;
+
+    const windProfiles = data.windProfiles || {};
+    const windLevel = windProfiles[state.windLevel] ? state.windLevel : "moderate";
+    const baseWind = windProfiles[windLevel] || {
+      id: "moderate",
+      label: "보통 야외 (4~8 m/s)",
+      minTwr: 2.0,
+      optMaxTwr: 3.2,
+      warnMaxTwr: 4.0
+    };
+    const isMicroFrame = rawFrame && rawFrame.id === "frame_m180_whoop";
+    const windProfile = {
+      ...baseWind,
+      optMaxTwr: isMicroFrame ? baseWind.optMaxTwr + 0.6 : baseWind.optMaxTwr,
+      warnMaxTwr: isMicroFrame ? baseWind.warnMaxTwr + 0.8 : baseWind.warnMaxTwr
+    };
 
     const selectedParts = {};
     const quantities = {};
@@ -150,7 +167,7 @@
     });
 
     const customPayloadG = Math.max(0, Number(state.customPayloadG) || 0);
-    const totalWeightG = Math.round(partsWeightG + customPayloadG);
+    const totalWeightG = Math.round(partsWeightG + miscWeightG + customPayloadG);
 
     const laborOption =
       data.laborOptions.find((l) => l.id === state.labor) || data.laborOptions[0];
@@ -171,6 +188,7 @@
       powerMissing: false,
       fcChannelShortage: false,
       lowTwr: false,
+      overpoweredTwr: false,
       escExcluded: Boolean(state.excluded && state.excluded.esc),
       powerExcluded: Boolean(state.excluded && state.excluded.power),
       fcExcluded: Boolean(state.excluded && state.excluded.fc),
@@ -196,7 +214,7 @@
       );
     }
 
-    // 3. 모터 ↔ 프로펠러 공력·엽수·허브 매칭 (문제 1 핵심 보완)
+    // 3. 모터 ↔ 프로펠러 공력·엽수·허브 매칭
     let propMatchFactor = 1.0;
     if (motor && prop) {
       if (prop.diameterInch < motor.minPropInch) {
@@ -229,7 +247,7 @@
       }
     }
 
-    // 4. ESC 채널·전압·전류·스택 마운트 검증 (문제 3 핵심 보완)
+    // 4. ESC 검증
     if (esc) {
       if (esc.escType === "4in1" && motorCount > esc.channels) {
         flags.escChannelMismatch = true;
@@ -300,7 +318,7 @@
       }
     }
 
-    // 7. FC 채널·마운트 검증
+    // 7. FC 검증
     if (fc) {
       if (fc.maxMotorChannels < motorCount) {
         flags.fcChannelShortage = true;
@@ -318,7 +336,7 @@
       notices.push("연구용 부분 구성: FC(비행제어기)가 [자체 보유/미포함] 상태입니다. 중앙 FC 슬롯이 개방됩니다.");
     }
 
-    // 8. 항법/GPS & 페이로드 안내
+    // 8. 항법/GPS & 페이로드
     if (flags.navExcluded) {
       notices.push("항법·수신기 미포함: 실내 모션캡처 또는 자체 수신기/비행컴퓨터 제어 구성으로 처리됩니다.");
     } else if (nav && !nav.hasGps && state.purpose === "commercial") {
@@ -333,11 +351,12 @@
       );
     }
 
-    // 9. 동축반전 효율 + 모터-프롭 매칭 계수를 반영한 추력 대 중량비(TWR) & 호버링 시간
+    // 9. 풍량 조건별 TWR 상/하한 + 호버 스로틀 + 호버링 시간
     let totalThrustG = null;
     let rawThrustG = null;
     let twr = null;
     let twrStatus = "unknown";
+    let hoverThrottlePct = null;
     let hoverTimeMin = null;
     let payloadHeadroomG = null;
 
@@ -345,31 +364,56 @@
       rawThrustG = motor.maxThrustG * motorCount;
       totalThrustG = Math.round(rawThrustG * coaxFactor * propMatchFactor);
       twr = totalThrustG / totalWeightG;
-      payloadHeadroomG = Math.max(0, Math.round(totalThrustG / 2.0 - totalWeightG));
+      hoverThrottlePct = Math.min(99, Math.max(5, Math.round(100 / twr)));
+      payloadHeadroomG = Math.max(0, Math.round(totalThrustG / windProfile.minTwr - totalWeightG));
 
-      if (twr < 1.8) {
+      if (twr < windProfile.minTwr) {
         flags.lowTwr = true;
         twrStatus = "danger";
         errors.push(
-          `추력 부족(TWR ${twr.toFixed(2)}): 안정 이륙 최소 기준(1.80) 미만입니다. 모터·프롭을 조정하거나 중량을 줄이세요.`
+          `추력 부족(TWR ${twr.toFixed(2)}): ${windProfile.label} 최소 기준(${windProfile.minTwr.toFixed(
+            1
+          )}) 미만입니다. 모터를 상향하거나 중량을 줄이세요.`
         );
-      } else if (twr < 2.5) {
-        twrStatus = "adequate";
+      } else if (twr <= windProfile.optMaxTwr) {
+        twrStatus = "optimal";
+      } else if (twr <= windProfile.warnMaxTwr) {
+        twrStatus = "high";
+        warnings.push(
+          `고출력·여유 과다(TWR ${twr.toFixed(2)}, 호버 ${hoverThrottlePct}%): ${
+            windProfile.label
+          } 최적 상한(${windProfile.optMaxTwr.toFixed(
+            1
+          )})을 넘었습니다. 추가 페이로드 탑재 예정이 없다면 모터 사양을 낮춰 효율을 높일 수 있습니다.`
+        );
       } else {
-        twrStatus = "excellent";
+        flags.overpoweredTwr = true;
+        twrStatus = "overpowered";
+        errors.push(
+          `과추력 부적합(TWR ${twr.toFixed(2)}, 호버 ${hoverThrottlePct}%): ${
+            windProfile.label
+          } 권장 상한(${windProfile.warnMaxTwr.toFixed(
+            1
+          )})을 초과해 저스로틀 고도 제어가 예민하고 무게·비용이 비효율적입니다.`
+        );
       }
 
       if (battery && twr > 0) {
         const usableAh = (battery.capacityMah * 0.8) / 1000;
         const avionicsA = flags.fcExcluded ? 0.6 : motorCount >= 6 ? 1.4 : 1.0;
-        const iHover = (motor.maxCurrentA * motorCount) * Math.pow(1 / twr, 1.2) + avionicsA;
+        const iHover = motor.maxCurrentA * motorCount * Math.pow(1 / twr, 1.2) + avionicsA;
         hoverTimeMin = (usableAh / iHover) * 60;
       }
     }
 
+    if (rawFrame) {
+      notices.push(
+        `기타 전선·XT60/90 커넥터·볼트류 추정 중량(+${miscWeightG}g)이 총 이륙중량(MTOW)에 포함되었습니다.`
+      );
+    }
     if (rawFrame && rawFrame.coaxial) {
       notices.push(
-        `동축반전(${rawFrame.layoutType === "coax_x8" ? "X8" : "Y6"}) 공력 보정: 상·하 로터 후류 간섭 손실(-20%, 효율 0.80)이 추력에 반영되었습니다.`
+        `동축반전(${rawFrame.layoutType === "coax_x8" ? "X8" : "Y6"}) 공력 보정: 상·하 로터 후류 간섭 손실(-20%, 효율 0.80)이 반영되었습니다.`
       );
     }
 
@@ -378,10 +422,10 @@
     }
 
     let overallStatus = "ok";
-    let overallLabel = "정상 호환 (비행 적합)";
+    let overallLabel = "정상 호환 (최적 밸런스)";
     if (errors.length > 0) {
       overallStatus = "error";
-      overallLabel = `비호환 · 수정 필요 (${errors.length}건)`;
+      overallLabel = `부적합 · 수정 필요 (${errors.length}건)`;
     } else if (
       flags.fcExcluded ||
       flags.escExcluded ||
@@ -408,6 +452,9 @@
       motorCount,
       coaxFactor,
       propMatchFactor,
+      miscWeightG,
+      windLevel,
+      windProfile,
       missing,
       partsPrice,
       partsWeightG: Math.round(partsWeightG),
@@ -419,6 +466,7 @@
       totalThrustG,
       twr,
       twrStatus,
+      hoverThrottlePct,
       hoverTimeMin,
       payloadHeadroomG,
       errors,
@@ -431,13 +479,9 @@
     };
   }
 
-  /**
-   * 가이드 모드용 개별 부품 호환성 판별 (현재 선택된 상위 부품 범주 내에서 안전한지 검사)
-   */
   function checkPartCompatibility(data, state, catId, candidate) {
     const frame = getPart(data, "frame", state.selected.frame);
     const motor = getPart(data, "motor", state.selected.motor);
-    const prop = getPart(data, "prop", state.selected.prop);
     const esc = state.excluded && state.excluded.esc ? null : getPart(data, "esc", state.selected.esc);
     const fc = state.excluded && state.excluded.fc ? null : getPart(data, "fc", state.selected.fc);
     const battery = getPart(data, "battery", state.selected.battery);

@@ -6,12 +6,14 @@ function scoreModelName(id) {
   let score = 0;
   const verMatch = id.match(/^gemini-(\d+(?:\.\d+)?)/);
   if (verMatch) {
-    score += parseFloat(verMatch[1]) * 40;
+    score += parseFloat(verMatch[1]) * 50;
   }
-  if (id === "gemini-flash-latest") score += 260;
-  if (id.includes("flash")) score += 160;
-  if (id.includes("lite")) score -= 5;
-  if (id.includes("pro")) score -= 30;
+  if (id.includes("hydrogen")) score += 220;
+  if (id.includes("flash")) score += 180;
+  if (id === "gemini-flash-latest") score += 140;
+  if (id.includes("neon")) score += 60;
+  if (id.includes("lite")) score += 10;
+  if (id.includes("pro") || id.includes("carbon") || id.includes("argon")) score -= 25;
   if (id.includes("preview") || id.includes("exp")) score -= 25;
   return score;
 }
@@ -58,7 +60,12 @@ async function discoverModels(apiKey) {
     return Array.from(new Set([envModel, ...cachedModels].filter(Boolean)));
   }
 
-  const fallbackDefaults = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+  const fallbackDefaults = [
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
+    "gemini-3.8-flash",
+    "gemini-flash-latest"
+  ];
 
   try {
     const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
@@ -84,16 +91,26 @@ async function discoverModels(apiKey) {
 async function handler(req, res) {
   if (req.method === "OPTIONS") {
     res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
     return res.status(200).end();
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  // 안전한 진단용 GET 엔드포인트 (키 값은 노출하지 않음)
+  if (req.method === "GET") {
+    if (!apiKey) {
+      return res.status(200).json({ ok: false, hasKey: false, candidateModels: [] });
+    }
+    const models = (await discoverModels(apiKey)).slice(0, 8);
+    return res.status(200).json({ ok: true, hasKey: true, candidateModels: models });
   }
 
   if (req.method !== "POST") {
     return res.status(405).json({ ok: false, error: "Method Not Allowed" });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return res.status(200).json({
       ok: false,
@@ -140,23 +157,35 @@ async function handler(req, res) {
         model
       )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-      const apiRes = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: systemInstruction }] },
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: `현재 턴: ${turnCount}/3\n\n대화 내역:\n${transcript}` }]
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 9000);
+      let apiRes;
+      try {
+        apiRes = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: ac.signal,
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemInstruction }] },
+            contents: [
+              {
+                role: "user",
+                parts: [{ text: `현재 턴: ${turnCount}/3\n\n대화 내역:\n${transcript}` }]
+              }
+            ],
+            generationConfig: {
+              temperature: 0.25,
+              maxOutputTokens: 700,
+              responseMimeType: "application/json"
             }
-          ],
-          generationConfig: {
-            temperature: 0.25,
-            responseMimeType: "application/json"
-          }
-        })
-      });
+          })
+        });
+      } catch (fetchErr) {
+        clearTimeout(timer);
+        errorReasons.push(`${model} ${fetchErr.name === "AbortError" ? "응답지연(9s)" : "네트워크 오류"}`);
+        continue;
+      }
+      clearTimeout(timer);
 
       if (!apiRes.ok) {
         const errText = await apiRes.text();

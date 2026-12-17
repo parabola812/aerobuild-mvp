@@ -306,7 +306,7 @@ window.AEROBUILD_DATA = {
       },
       {
         id: "frame_o900_octa",
-        name: "Aero-O900 대형 방제·물류 옥타콥터 프레임",
+        name: "Aero-O900 중대형 옥타콥터 프레임",
         price: 450000,
         weightG: 1380,
         miscWeightG: 160,
@@ -321,14 +321,66 @@ window.AEROBUILD_DATA = {
         motorMounts: [25],
         stackMounts: [30.5],
         svgScale: 1.2,
-        summary: "8개 독립 암으로 후류 손실 없이 초대형 페이로드를 운반하는 900급 옥타 플랫폼",
+        summary: "8개 독립 암으로 1~5kg대 측량·LiDAR 임무를 수행하는 900급 옥타 플랫폼",
         detail: {
-          useCase: "초고중량 물류 운송, 대형 측량·방제, 12S 고전압 산업 기체",
-          pros: "동축 손실 없는 최대 순수 추력 + 최고 수준의 모터 고장 안전성",
-          caution: "기체 직경이 매우 크고 고중량(7kg↑)으로 2종 이상 자격 필요",
+          useCase: "중대형 정사영상·LiDAR 측량, 산업용 다중 센서 플랫폼",
+          pros: "동축 손실 없는 8로터 순수 추력 + 높은 모터 고장 안전성",
+          caution: "10kg 이상 화물·방제 임무에는 1200/1500급 초대형 프레임 권장",
           dims: "대각 900mm · 8암 방사형 · 기타 전선 추정 +160g"
         },
-        badges: ["옥타 8모터", "초고중량", "최대 18.5\"", "전선+160g"]
+        badges: ["옥타 8모터", "중대형", "최대 18.5\"", "전선+160g"]
+      },
+      {
+        id: "frame_x1200_coax8",
+        name: "Aero-X1200 동축반전 X8 중량 물류 프레임",
+        price: 890000,
+        weightG: 3400,
+        miscWeightG: 320,
+        layoutType: "coax_x8",
+        armCount: 4,
+        motorCount: 8,
+        coaxial: true,
+        coaxialEffFactor: 0.8,
+        redundancy: true,
+        wheelbaseMm: 1200,
+        maxPropInch: 28,
+        motorMounts: [25, 32],
+        stackMounts: [30.5],
+        svgScale: 1.26,
+        summary: "15kg급 화물·윈치 배송을 위해 32mm 대형 모터를 상하 동축 탑재하는 1종 물류 X8",
+        detail: {
+          useCase: "도서·산간 15kg 물류 배송, 산업용 고중량 리프트 (1종 25kg↑)",
+          pros: "1500급 옥타 대비 좁은 착륙면적에 12S 8로터 고추력 구현",
+          caution: "총중량 25kg 초과 1종 기체로 안전성인증·사전 비행승인 필수",
+          dims: "대각 1200mm · 4암 동축(8모터) · 기타 전선 추정 +320g"
+        },
+        badges: ["1종 물류 X8", "25kg↑", "최대 28\"", "전선+320g"]
+      },
+      {
+        id: "frame_o1500_cargo",
+        name: "Aero-O1500 초대형 방제·카고 옥타콥터",
+        price: 1350000,
+        weightG: 4800,
+        miscWeightG: 420,
+        layoutType: "octa_8",
+        armCount: 8,
+        motorCount: 8,
+        coaxial: false,
+        coaxialEffFactor: 1.0,
+        redundancy: true,
+        wheelbaseMm: 1500,
+        maxPropInch: 34,
+        motorMounts: [32, 40],
+        stackMounts: [30.5],
+        svgScale: 1.32,
+        summary: "20L 농업 방제 탱크 및 20kg급 초대형 화물 운반을 위한 1500급 카본 옥타 프레임",
+        detail: {
+          useCase: "20L 이상 대규모 농업 방제, 산림·재난 구호품 운송 (1종)",
+          pros: "32인치 초대형 프롭 8개로 총 150kg급 이상 추력 수용 가능",
+          caution: "항공안전법 제124·127조 안전성인증 및 전 공역 사전 비행승인 필수",
+          dims: "대각 1500mm · 8암 접이식 · 기타 전선 추정 +420g"
+        },
+        badges: ["1종 방제·카고", "옥타 8모터", "최대 34\"", "전선+420g"]
       }
     ],
     motor: [
@@ -507,14 +559,60 @@ window.AEROBUILD_DATA = {
         allowedBlades: [2],
         mountPattern: 25,
         shaftType: "bolton",
-        summary: "12S 고전압과 18인치 폴딩 프롭을 구동하는 대형 옥타·방제·물류용 모터",
+        summary: "12S 고전압과 18인치 폴딩 프롭을 구동하는 중대형 옥타·측량용 모터",
         detail: {
-          useCase: "900급 옥타콥터, 초고중량 화물·방제·장시간 체공 플랫폼",
+          useCase: "900급 옥타콥터, 1~5kg대 측량·LiDAR 플랫폼",
           pros: "6S~12S 광대역 전압 대응 및 개당 2.9kg의 묵직한 리프트 성능",
-          caution: "소형 프레임 장착 시 기구 간섭 및 중량 초과 주의",
+          caution: "10kg 이상 초대형 방제·물류에는 8110/10010급 모터 권장",
           dims: "25×25mm 마운트 · 볼트온 허브 · 개당 최대추력 2,900g"
         },
         badges: ["25mm홀", "볼트온(2엽)", "14~18.5\"프롭", "6~12S", "2,900g/개"]
+      },
+      {
+        id: "motor_8110",
+        name: "Cargo 8110 110KV 대형 물류·리프트 모터",
+        unitPrice: 280000,
+        unitWeightG: 620,
+        minCells: 12,
+        maxCells: 12,
+        maxThrustG: 13000,
+        maxCurrentA: 65,
+        minPropInch: 22,
+        maxPropInch: 30,
+        allowedBlades: [2],
+        mountPattern: 32,
+        shaftType: "bolton",
+        summary: "개당 13kg 추력을 내며 15kg 물류·카고 X8(1종 30kg급)을 구동하는 산업 모터",
+        detail: {
+          useCase: "1200급 동축 X8 물류 배송, 25~35kg급 1종 산업 드론",
+          pros: "110KV 초고토크로 26인치 대형 카본 프롭을 안정적으로 회전",
+          caution: "12S 고전압 전용이며 120A급 개별 ESC 및 32mm 암 마운트 필수",
+          dims: "32×32mm 마운트 · 볼트온 · 12S · 개당 최대추력 13,000g"
+        },
+        badges: ["32mm홀", "볼트온(2엽)", "22~30\"프롭", "12S전용", "13kg/개"]
+      },
+      {
+        id: "motor_10010",
+        name: "Titan 10010 80KV 초대형 방제·카고 모터",
+        unitPrice: 430000,
+        unitWeightG: 980,
+        minCells: 12,
+        maxCells: 14,
+        maxThrustG: 19500,
+        maxCurrentA: 95,
+        minPropInch: 28,
+        maxPropInch: 36,
+        allowedBlades: [2],
+        mountPattern: 40,
+        shaftType: "bolton",
+        summary: "개당 19.5kg의 압도적 추력으로 20L 방제·초중량 화물(40kg급+)을 띄우는 초대형 모터",
+        detail: {
+          useCase: "1500급 초대형 방제 옥타콥터, 20L 약제·20kg 화물 운송",
+          pros: "8모터 구성 시 총 추력 156kg 확보, 방진·방수 IP55 등급 대응",
+          caution: "95A 피크 전류에 대응하는 120A ESC와 14S 전원 버스바 필수",
+          dims: "40×40mm 마운트 · 볼트온 · 12~14S · 개당 최대추력 19,500g"
+        },
+        badges: ["40mm홀", "볼트온(2엽)", "28~36\"프롭", "12~14S", "19.5kg/개"]
       }
     ],
     prop: [
@@ -622,9 +720,33 @@ window.AEROBUILD_DATA = {
         diameterInch: 18,
         blades: 2,
         hubType: "bolton",
-        summary: "900급 옥타콥터 전용 초대형 고추력 폴딩 카본 프로펠러",
-        detail: { useCase: "900급 옥타 방제·물류", pros: "초대형 페이로드 양력 확보", caution: "5010급 이상 고토크 모터 전용", dims: "직경 18\" · 2엽 폴딩 · 볼트온" },
+        summary: "900급 옥타콥터 전용 중대형 고추력 폴딩 카본 프로펠러",
+        detail: { useCase: "900급 옥타 측량·LiDAR", pros: "고추력 양력 확보", caution: "5010급 모터 전용", dims: '직경 18" · 2엽 대형 · 볼트온' },
         badges: ["18인치", "2엽 대형", "볼트온"]
+      },
+      {
+        id: "prop_26_2b",
+        name: "26인치 물류용 폴딩 카본 2엽 프로펠러",
+        unitPrice: 78000,
+        unitWeightG: 115,
+        diameterInch: 26,
+        blades: 2,
+        hubType: "bolton",
+        summary: "1200급 동축 X8 물류 기체에서 15kg 화물을 들어올리는 초대형 카본 프롭",
+        detail: { useCase: "1200급 1종 물류 X8", pros: "낮은 회전수로 고효율 대형 양력 발생", caution: "8110급 이상 32mm 마운트 모터 전용", dims: '직경 26" · 2엽 폴딩 · 볼트온' },
+        badges: ["26인치", "2엽 물류", "볼트온"]
+      },
+      {
+        id: "prop_32_2b",
+        name: "32인치 초대형 방제·카고 폴딩 카본 프롭",
+        unitPrice: 128000,
+        unitWeightG: 210,
+        diameterInch: 32,
+        blades: 2,
+        hubType: "bolton",
+        summary: "1500급 20L 방제·초중량 화물 옥타콥터를 위한 32인치 하이브리드 카본 프롭",
+        detail: { useCase: "1500급 20L 농업 방제·대형 카고", pros: "강력한 하향풍으로 약제 침투력 및 부양력 극대화", caution: "10010급 모터 전용, 볼트 토크 수시 점검 필수", dims: '직경 32" · 2엽 초대형 · 볼트온' },
+        badges: ["32인치", "2엽 방제", "볼트온"]
       }
     ],
     esc: [
@@ -684,9 +806,24 @@ window.AEROBUILD_DATA = {
         maxCells: 12,
         maxCurrentA: 60,
         mountSizeMm: null,
-        summary: "12S 고전압·60A 대전류와 방수 코팅으로 대형 옥타·강풍 임무를 버티는 산업용 ESC",
-        detail: { useCase: "12S 옥타콥터·대형 고중량 플랫폼", pros: "고전압 방수·고방열 알루미늄 히트싱크", caution: "6S~12S 전용(4S 이하 저전압 사용 불가)", dims: "모터수 × 36g · 개별 방수 · 6~12S · 60A" },
+        summary: "12S 고전압·60A 대전류와 방수 코팅으로 중대형 옥타 임무를 버티는 산업용 ESC",
+        detail: { useCase: "12S 900급 옥타콥터", pros: "고전압 방수·고방열 알루미늄 히트싱크", caution: "6S~12S 전용(8110/10010급에는 120A 권장)", dims: "모터수 × 36g · 개별 방수 · 6~12S · 60A" },
         badges: ["개별 ESC(모터수 연동)", "6~12S", "60A", "고전압 방수"]
+      },
+      {
+        id: "esc_ind_120a",
+        name: "Titan HV 120A 14S 방수 FOC 개별 ESC",
+        escType: "individual",
+        channels: 1,
+        unitPrice: 92000,
+        unitWeightG: 95,
+        minCells: 6,
+        maxCells: 14,
+        maxCurrentA: 120,
+        mountSizeMm: null,
+        summary: "14S 고전압·120A 연속 전류를 견디며 FOC 정현파 구동으로 초대형 모터 발열을 잡는 ESC",
+        detail: { useCase: "1200급 물류 X8, 1500급 20L 방제 옥타 (8110/10010 모터)", pros: "14S 대응·IP67 방수·CAN 통신 실시간 RPM/온도 텔레메트리", caution: "개당 95g이므로 8모터 총 760g 중량 반영 필요", dims: "모터수 × 95g · FOC 방수 · 6~14S · 120A" },
+        badges: ["개별 ESC(모터수 연동)", "6~14S", "120A", "FOC·방수"]
       }
     ],
     power: [
@@ -742,9 +879,23 @@ window.AEROBUILD_DATA = {
         maxTotalCurrentA: 360,
         becOutputs: ["5V", "12V", "19V"],
         forPixhawk: true,
-        summary: "12S 360A 대전류와 온보드 PC(19V)·짐벌(12V)·FC(5V) 전원을 동시 공급하는 대형 버스바",
-        detail: { useCase: "900급 옥타콥터, 고출력 LiDAR·온보드 컴퓨터 기체", pros: "5V/12V/19V 3중 레귤레이터 + 이중 PMU 리던던시", caution: "무게 95g으로 소형 기체에는 과스펙", dims: "6~12S · 360A · 5/12/19V · 95g" },
+        summary: "12S 360A 대전류와 온보드 PC(19V)·짐벌(12V)·FC(5V) 전원을 동시 공급하는 버스바",
+        detail: { useCase: "900급 옥타콥터, 고출력 LiDAR·온보드 컴퓨터 기체", pros: "5V/12V/19V 3중 레귤레이터 + 이중 PMU 리던던시", caution: "총 피크 360A 초과 초대형 기체에는 800A 버스바 권장", dims: "6~12S · 360A · 5/12/19V · 95g" },
         badges: ["6~12S", "최대 360A", "19V PC전원"]
+      },
+      {
+        id: "pwr_titan_800a",
+        name: "Titan 800A 14S 초대형 산업 버스바 PDB + 이중 PMU",
+        price: 260000,
+        weightG: 240,
+        minCells: 6,
+        maxCells: 14,
+        maxTotalCurrentA: 800,
+        becOutputs: ["5V", "12V", "24V"],
+        forPixhawk: true,
+        summary: "14S 800A 연속 분배와 24V 방제펌프/서보 전원까지 일체형으로 공급하는 1종 전용 전원부",
+        detail: { useCase: "1200급 물류 X8, 1500급 20L 방제 옥타 (1종 초대형)", pros: "8모터 합산 760A+ 대전류 무발열 처리 + 24V 고출력 BEC", caution: "대형 기체 전용(AS150/QS8 스파크 방지 커넥터 사용)", dims: "6~14S · 800A · 5/12/24V · 240g" },
+        badges: ["6~14S", "최대 800A", "24V 펌프·윈치"]
       }
     ],
     fc: [
@@ -843,14 +994,36 @@ window.AEROBUILD_DATA = {
       },
       {
         id: "bat_12s_16000",
-        name: "LiPo 12S 44.4V 16000mAh 대형 산업 팩",
+        name: "LiPo 12S 44.4V 16000mAh 중대형 산업 팩",
         price: 580000,
         weightG: 2650,
         cells: 12,
         capacityMah: 16000,
-        summary: "900급 대형 옥타콥터 전용 44.4V 고전압·초고용량 파워 팩",
-        detail: { useCase: "900급 옥타 물류·방제·대형 측량", pros: "초대형 기체의 전류 부하를 절반으로 낮추는 12S 구조", caution: "6S 이하 전장 부품에 연결 절대 금지", dims: "12S 44.4V · 16,000mAh · 2,650g" },
-        badges: ["12S (44.4V)", "16,000mAh", "대형 산업"]
+        summary: "900급 옥타콥터 전용 44.4V 고전압·고용량 파워 팩",
+        detail: { useCase: "900급 옥타 측량·LiDAR", pros: "전류 부하를 낮추는 12S 구조", caution: "6S 이하 전장 부품 연결 금지", dims: "12S 44.4V · 16,000mAh · 2,650g" },
+        badges: ["12S (44.4V)", "16,000mAh", "중대형"]
+      },
+      {
+        id: "bat_12s_28000",
+        name: "LiPo 12S 44.4V 28000mAh 물류·방제 스마트 팩",
+        price: 1180000,
+        weightG: 5400,
+        cells: 12,
+        capacityMah: 28000,
+        summary: "15kg 물류 X8 및 중량 운반 기체에서 15분 이상 비행시간을 보장하는 28Ah 12S 팩",
+        detail: { useCase: "1200급 15kg 물류 X8, 1종 산업 드론", pros: "대용량 고방전 셀 + 급속 충전·BMS 잔량 모니터링", caution: "5.4kg 중량이므로 8110급 이상 모터 필수", dims: "12S 44.4V · 28,000mAh · 5,400g" },
+        badges: ["12S (44.4V)", "28,000mAh", "1종 물류"]
+      },
+      {
+        id: "bat_14s_30000",
+        name: "LiPo 14S 51.8V 30000mAh 초대형 방제·카고 팩",
+        price: 1580000,
+        weightG: 6600,
+        cells: 14,
+        capacityMah: 30000,
+        summary: "51.8V 초고전압으로 20L 방제·40kg급 옥타콥터의 800A 부하를 안정 견인하는 팩",
+        detail: { useCase: "1500급 20L 농업 방제 옥타콥터", pros: "14S 고전압 효율 + IP65 방수·방진 하드케이스", caution: "14S 지원 ESC(120A) 및 10010급 모터 전용", dims: "14S 51.8V · 30,000mAh · 6,600g" },
+        badges: ["14S (51.8V)", "30,000mAh", "20L 방제"]
       }
     ],
     nav: [
@@ -921,9 +1094,27 @@ window.AEROBUILD_DATA = {
         name: "3D LiDAR + 정사영상 매핑 센서 모듈",
         price: 920000,
         weightG: 980,
-        summary: "산림·토목·구조물의 3차원 점군(Point Cloud) 데이터를 정밀 스캔하는 고중량 센서",
-        detail: { useCase: "3D 지형 측량, 디지털 트윈 매핑, 자율주행 SLAM", pros: "야간·수풀 아래 지형까지 투과 스캔 가능", caution: "980g 고중량으로 동축 X8 또는 옥타콥터 필수", dims: "3D LiDAR + IMU · 980g" },
-        badges: ["980g", "3D 측량", "고중량"]
+        summary: "산림·토목·구조물의 3차원 점군(Point Cloud) 데이터를 정밀 스캔하는 중량 센서",
+        detail: { useCase: "3D 지형 측량, 디지털 트윈 매핑, 자율주행 SLAM", pros: "야간·수풀 아래 지형까지 투과 스캔 가능", caution: "980g 중량이므로 동축 X8 또는 옥타콥터 권장", dims: "3D LiDAR + IMU · 980g" },
+        badges: ["980g", "3D 측량", "매핑"]
+      },
+      {
+        id: "pay_cargo_15kg",
+        name: "물류 배송 15kg 자동 투하 윈치 카고 박스",
+        price: 1250000,
+        weightG: 15800,
+        summary: "도서·산간·현장 보급용 15kg 화물을 수납하고 착륙 없이 윈치로 하강 투하하는 모듈",
+        detail: { useCase: "K-드론배송 15kg 물류 운송, 긴급 구호품 전달 (1종)", pros: "카고 박스 0.8kg + 최대 화물 15kg(총 15.8kg) 기준 자동 밸런스", caution: "반드시 X1200/O1500급 1종 기체 및 8110급 이상 모터 필요", dims: "모듈 800g + 화물 15kg = 15,800g · 24V 윈치" },
+        badges: ["만재 15.8kg", "물류 윈치", "1종 카고"]
+      },
+      {
+        id: "pay_agri_20l",
+        name: "농업 방제 20L 약제 탱크 + 원심 노즐 시스템",
+        price: 1650000,
+        weightG: 21500,
+        summary: "20L 약제 탱크(만재 21.5kg)와 정밀 유량 펌프·원심 노즐 4조를 포함한 방제 모듈",
+        detail: { useCase: "대규모 논·밭·과수원 농업 방제 (1종 40kg급)", pros: "입자 크기 조절 원심 노즐 + 잔량 수위 레이더 센서", caution: "만재 시 21.5kg으로 1500급 옥타 및 10010급 모터 필수", dims: "탱크/노즐 1.5kg + 약제 20L = 21,500g · 24V" },
+        badges: ["만재 21.5kg", "20L 방제", "1종 농업"]
       }
     ]
   }

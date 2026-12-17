@@ -381,9 +381,9 @@
       list.appendChild(card);
     });
 
-    document.getElementById("custom-payload-badge").textContent = `${state.customPayloadG} g`;
+    document.getElementById("custom-payload-badge").textContent = `${state.customPayloadG.toLocaleString()} g`;
     document.getElementById("custom-payload-input").value = state.customPayloadG;
-    document.getElementById("custom-payload-range").value = Math.min(3000, state.customPayloadG);
+    document.getElementById("custom-payload-range").value = Math.min(30000, state.customPayloadG);
   }
 
   function renderAlerts(evalResult) {

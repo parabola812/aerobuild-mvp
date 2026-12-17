@@ -60,6 +60,7 @@
     if (wantUltra) mission = "ultra_light";
     else if (isResearch) mission = "research";
     else if (domain === "action_chase") mission = "action_chase";
+    else if (/20l|15kg|20kg|30kg|40kg|1종|초대형|농업\s*방제|카고|화물\s*운송/.test(text)) mission = "ultra_heavy";
     else if (wantCoaxX8 || wantOcta || wantHeavy) mission = "heavy_lift";
     else if (wantHexa || domain === "industrial" || /열화상|점검/.test(text)) mission = "inspection";
     else if (wantLongRange) mission = "long_range";
@@ -495,6 +496,44 @@
         nav: ["nav_m10_elrs", "nav_elrs_only"],
         payload: ["pay_micro_hd"]
       };
+    } else if (s.mission === "ultra_heavy") {
+      const useCoaxCargo = s.layoutPreference === "coax_x8";
+      if (useCoaxCargo) {
+        selected = {
+          frame: "frame_x1200_coax8",
+          motor: "motor_8110",
+          prop: "prop_26_2b",
+          esc: "esc_ind_120a",
+          power: "pwr_titan_800a",
+          fc: "fc_pixhawk_6c",
+          battery: "bat_12s_28000",
+          nav: "nav_rtk_telem",
+          payload: "pay_cargo_15kg"
+        };
+      } else {
+        selected = {
+          frame: "frame_o1500_cargo",
+          motor: "motor_10010",
+          prop: "prop_32_2b",
+          esc: "esc_ind_120a",
+          power: "pwr_titan_800a",
+          fc: "fc_pixhawk_6c",
+          battery: "bat_14s_30000",
+          nav: "nav_rtk_telem",
+          payload: "pay_agri_20l"
+        };
+      }
+      scope = {
+        frame: ["frame_o1500_cargo", "frame_x1200_coax8", "frame_o900_octa"],
+        motor: ["motor_10010", "motor_8110", "motor_5010"],
+        prop: ["prop_32_2b", "prop_26_2b", "prop_18_2b"],
+        esc: ["esc_ind_120a", "esc_ind_60a"],
+        power: ["pwr_titan_800a", "pwr_heavy_pdb"],
+        fc: ["fc_pixhawk_6c"],
+        battery: ["bat_14s_30000", "bat_12s_28000", "bat_12s_16000"],
+        nav: ["nav_rtk_telem"],
+        payload: ["pay_agri_20l", "pay_cargo_15kg", "pay_lidar_map"]
+      };
     } else if (s.layoutPreference === "octa_8") {
       selected = {
         frame: "frame_o900_octa",
@@ -508,15 +547,15 @@
         payload: "pay_lidar_map"
       };
       scope = {
-        frame: ["frame_o900_octa", "frame_x650_coax8"],
-        motor: ["motor_5010"],
-        prop: ["prop_18_2b"],
-        esc: ["esc_ind_60a"],
-        power: ["pwr_heavy_pdb", "pwr_pm02d"],
+        frame: ["frame_o900_octa", "frame_x1200_coax8", "frame_o1500_cargo", "frame_x650_coax8"],
+        motor: ["motor_5010", "motor_8110", "motor_10010"],
+        prop: ["prop_18_2b", "prop_26_2b", "prop_32_2b"],
+        esc: ["esc_ind_60a", "esc_ind_120a"],
+        power: ["pwr_heavy_pdb", "pwr_titan_800a", "pwr_pm02d"],
         fc: ["fc_pixhawk_6c"],
-        battery: ["bat_12s_16000", "bat_6s_10000"],
+        battery: ["bat_12s_16000", "bat_12s_28000", "bat_14s_30000"],
         nav: ["nav_rtk_telem"],
-        payload: ["pay_lidar_map", "pay_thermal_dual"]
+        payload: ["pay_lidar_map", "pay_cargo_15kg", "pay_agri_20l", "pay_thermal_dual"]
       };
     } else if (s.layoutPreference === "coax_x8" || s.mission === "heavy_lift") {
       selected = {
@@ -684,7 +723,7 @@
     if (canCallApi) {
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 22000);
+        const timer = setTimeout(() => controller.abort(), 24000);
         const res = await fetch("/api/recommend", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

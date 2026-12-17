@@ -52,6 +52,19 @@ function selectModelsFromList(rawModels) {
   return ids;
 }
 
+function cleanAndParseJson(rawText) {
+  let cleaned = String(rawText || "").trim();
+  if (cleaned.startsWith("```")) {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
+  }
+  const firstBrace = cleaned.indexOf("{");
+  const lastBrace = cleaned.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+  }
+  return JSON.parse(cleaned);
+}
+
 async function discoverModels(apiKey) {
   const now = Date.now();
   const envModel = process.env.GEMINI_MODEL ? String(process.env.GEMINI_MODEL).trim() : null;
@@ -98,7 +111,6 @@ async function handler(req, res) {
 
   const apiKey = process.env.GEMINI_API_KEY;
 
-  // 안전한 진단용 GET 엔드포인트 (키 값은 노출하지 않음)
   if (req.method === "GET") {
     if (!apiKey) {
       return res.status(200).json({ ok: false, hasKey: false, candidateModels: [] });
@@ -134,15 +146,15 @@ async function handler(req, res) {
       "핵심 규칙:",
       "1. [문맥 맞춤형 동적 질문] 사용자의 직전 발화 맥락에만 100% 맞는 후속 질문과 선택지(options)를 매 턴 새로 생성하세요.",
       "   - 예: 영화·영상 촬영 사용자에게 '연구용 FC 자체 보유/제외' 같은 무관한 선택지를 절대 넣지 마세요.",
-      "   - 예: 액션 영화·차량 추격·스포츠 추적처럼 고속 비행이 필요한 경우 카메라 체급(액션캠 vs 시네마캠), 추격 속도대, 프로펠러 화각 간섭 여부(데드캣 vs 최고속 True-X), 비행시간을 묻고 최종 확정 시 mission='action_chase', windLevel='chase'로 지정하세요.",
-      "   - 연구실·자율비행·Jetson/Pixhawk 맥락일 때만 실내 GPS 제외, FC 자체 보유 여부를 물으세요.",
-      "2. 이미 첫 발화나 2턴 내에 임무·환경·체급·구조가 충분히 구체화되었다면 기다리지 말고 바로 status='ready'를 반환하세요.",
-      "3. 단, 현재 turnCount >= 3 이면 반드시 status='ready'를 반환해 설계를 확정해야 합니다.",
+      "   - 예: 액션 영화·차량 추격·스포츠 추적처럼 고속 비행이 필요한 경우 카메라 체급, 추격 속도대, 화각 간섭(데드캣 vs True-X), 비행시간을 묻고 확정 시 mission='action_chase', windLevel='chase'로 지정하세요.",
+      "   - 예: 10kg~25kg+ 농약 방제·물류 카고 같은 1종 대형 기체는 mission='ultra_heavy'로 지정하세요.",
+      "2. 이미 첫 발화나 2턴 내에 임무·환경·체급·구조가 충분히 구체화되었다면 바로 status='ready'를 반환하세요.",
+      "3. 단, 현재 turnCount >= 3 이면 반드시 status='ready'를 반환하세요. 응답 문자열은 간결하게 작성해 JSON이 잘리지 않도록 하세요.",
       "반드시 아래 JSON 중 하나만 출력하세요.",
       "Case A (재질문):",
       '{"status":"clarify","stageTitle":"string","assistantMessage":"string","questions":[{"id":"string","label":"string","options":["string"]}]}',
       "Case B (설계 확정):",
-      '{"status":"ready","spec":{"mission":"ultra_light|cinematic|action_chase|long_range|inspection|heavy_lift|research","layoutPreference":"auto|quad_x|quad_deadcat|hexa_6|coax_y6|coax_x8|octa_8","windLevel":"calm|moderate|strong|chase","flightTimeGoal":"short|standard|long","weightTarget":"under250g|under2kg|any","purpose":"nonprofit|commercial","redundancy":boolean,"preferDeadcat":boolean,"indoorNoGps":boolean,"customPayloadG":number,"exclude":{"fc":boolean,"esc":boolean,"power":boolean,"nav":boolean,"payload":boolean},"summaryTitle":"string","rationale":"string","designPoints":["string","string","string"]}}'
+      '{"status":"ready","spec":{"mission":"ultra_light|cinematic|action_chase|long_range|inspection|heavy_lift|ultra_heavy|research","layoutPreference":"auto|quad_x|quad_deadcat|hexa_6|coax_y6|coax_x8|octa_8","windLevel":"calm|moderate|strong|chase","flightTimeGoal":"short|standard|long","weightTarget":"under250g|under2kg|any","purpose":"nonprofit|commercial","redundancy":boolean,"preferDeadcat":boolean,"indoorNoGps":boolean,"customPayloadG":number,"exclude":{"fc":boolean,"esc":boolean,"power":boolean,"nav":boolean,"payload":boolean},"summaryTitle":"string","rationale":"string","designPoints":["string","string","string"]}}'
     ].join("\n");
 
     const transcript = messages
@@ -158,7 +170,7 @@ async function handler(req, res) {
       )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
       const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 9000);
+      const timer = setTimeout(() => ac.abort(), 16000);
       let apiRes;
       try {
         apiRes = await fetch(endpoint, {
@@ -174,15 +186,15 @@ async function handler(req, res) {
               }
             ],
             generationConfig: {
-              temperature: 0.25,
-              maxOutputTokens: 700,
+              temperature: 0.2,
+              maxOutputTokens: 4096,
               responseMimeType: "application/json"
             }
           })
         });
       } catch (fetchErr) {
         clearTimeout(timer);
-        errorReasons.push(`${model} ${fetchErr.name === "AbortError" ? "응답지연(9s)" : "네트워크 오류"}`);
+        errorReasons.push(`${model} ${fetchErr.name === "AbortError" ? "응답지연" : "네트워크 오류"}`);
         continue;
       }
       clearTimeout(timer);
@@ -200,7 +212,14 @@ async function handler(req, res) {
         continue;
       }
 
-      const parsed = JSON.parse(rawText);
+      let parsed;
+      try {
+        parsed = cleanAndParseJson(rawText);
+      } catch (parseErr) {
+        errorReasons.push(`${model} JSON 파싱 실패: ${parseErr.message.slice(0, 60)}`);
+        continue;
+      }
+
       if (turnCount >= 3 && parsed.status !== "ready") {
         errorReasons.push("3턴 상한 도달 — 로컬 확정 전환");
         break;
@@ -234,4 +253,5 @@ async function handler(req, res) {
 }
 
 handler._selectModelsFromList = selectModelsFromList;
+handler._cleanAndParseJson = cleanAndParseJson;
 module.exports = handler;

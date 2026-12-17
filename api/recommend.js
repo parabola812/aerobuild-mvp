@@ -81,10 +81,13 @@ async function discoverModels(apiKey) {
   ];
 
   try {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 4000);
     const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
       apiKey
     )}&pageSize=100`;
-    const listRes = await fetch(listUrl);
+    const listRes = await fetch(listUrl, { signal: ac.signal });
+    clearTimeout(timer);
     if (listRes.ok) {
       const data = await listRes.json();
       const sorted = selectModelsFromList(data.models);
@@ -95,10 +98,41 @@ async function discoverModels(apiKey) {
       }
     }
   } catch (_) {
-    // 목록 조회 실패 시 기본 후보로 폴백
+    // 목록 조회 지연/실패 시 기본 후보로 폴백
   }
 
   return Array.from(new Set([envModel, ...fallbackDefaults].filter(Boolean)));
+}
+
+async function callModelOnce(endpoint, systemInstruction, userPrompt, useZeroThinking) {
+  const generationConfig = {
+    temperature: 0.2,
+    maxOutputTokens: 4096,
+    responseMimeType: "application/json"
+  };
+  if (useZeroThinking) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 16000);
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ac.signal,
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: systemInstruction }] },
+        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+        generationConfig
+      })
+    });
+    clearTimeout(timer);
+    return res;
+  } catch (err) {
+    clearTimeout(timer);
+    throw err;
+  }
 }
 
 async function handler(req, res) {
@@ -127,6 +161,7 @@ async function handler(req, res) {
     return res.status(200).json({
       ok: false,
       mode: "fallback",
+      missingKey: true,
       reason: "Vercel 환경변수 GEMINI_API_KEY 미설정"
     });
   }
@@ -149,7 +184,7 @@ async function handler(req, res) {
       "   - 예: 액션 영화·차량 추격·스포츠 추적처럼 고속 비행이 필요한 경우 카메라 체급, 추격 속도대, 화각 간섭(데드캣 vs True-X), 비행시간을 묻고 확정 시 mission='action_chase', windLevel='chase'로 지정하세요.",
       "   - 예: 10kg~25kg+ 농약 방제·물류 카고 같은 1종 대형 기체는 mission='ultra_heavy'로 지정하세요.",
       "2. 이미 첫 발화나 2턴 내에 임무·환경·체급·구조가 충분히 구체화되었다면 바로 status='ready'를 반환하세요.",
-      "3. 단, 현재 turnCount >= 3 이면 반드시 status='ready'를 반환하세요. 응답 문자열은 간결하게 작성해 JSON이 잘리지 않도록 하세요.",
+      "3. 단, 현재 turnCount >= 3 이면 반드시 status='ready'를 반환하세요. JSON 문자열은 간결하게 작성하세요.",
       "반드시 아래 JSON 중 하나만 출력하세요.",
       "Case A (재질문):",
       '{"status":"clarify","stageTitle":"string","assistantMessage":"string","questions":[{"id":"string","label":"string","options":["string"]}]}',
@@ -160,6 +195,7 @@ async function handler(req, res) {
     const transcript = messages
       .map((m) => `${m.role === "user" ? "사용자" : "AI"}: ${m.text}`)
       .join("\n");
+    const userPrompt = `현재 턴: ${turnCount}/3\n\n대화 내역:\n${transcript}`;
 
     const candidateModels = (await discoverModels(apiKey)).slice(0, 4);
 
@@ -169,35 +205,17 @@ async function handler(req, res) {
         model
       )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 16000);
       let apiRes;
       try {
-        apiRes = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: ac.signal,
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemInstruction }] },
-            contents: [
-              {
-                role: "user",
-                parts: [{ text: `현재 턴: ${turnCount}/3\n\n대화 내역:\n${transcript}` }]
-              }
-            ],
-            generationConfig: {
-              temperature: 0.2,
-              maxOutputTokens: 4096,
-              responseMimeType: "application/json"
-            }
-          })
-        });
+        apiRes = await callModelOnce(endpoint, systemInstruction, userPrompt, true);
+        if (apiRes.status === 400) {
+          // 일부 모델이 thinkingConfig 필드를 미지원할 경우 제거 후 재시도
+          apiRes = await callModelOnce(endpoint, systemInstruction, userPrompt, false);
+        }
       } catch (fetchErr) {
-        clearTimeout(timer);
         errorReasons.push(`${model} ${fetchErr.name === "AbortError" ? "응답지연" : "네트워크 오류"}`);
         continue;
       }
-      clearTimeout(timer);
 
       if (!apiRes.ok) {
         const errText = await apiRes.text();
@@ -240,13 +258,13 @@ async function handler(req, res) {
 
     return res.status(200).json({
       ok: false,
-      mode: "fallback",
+      mode: "error",
       reason: summaryReason
     });
   } catch (err) {
     return res.status(200).json({
       ok: false,
-      mode: "fallback",
+      mode: "error",
       reason: `서버 호출 예외: ${err && err.message ? err.message : "unknown"}`
     });
   }

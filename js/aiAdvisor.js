@@ -1,6 +1,6 @@
 (function (root) {
   function detectDomain(text) {
-    if (/250g|초경량|무자격|면제/.test(text)) return "ultra_light";
+    if (/250g|초경량|무자격|면제|손바닥|한손|초소형|타이니|시네우프|whoop|미니\s*드론|작은\s*드론/.test(text)) return "ultra_light";
     if (/연구|실험|베어본|jetson|pixhawk|모션캡처|자율비행|보유\s*중인/.test(text)) return "research";
     if (/액션|추격|따라가|차량|자동차|드리프트|레이싱|고속|스포츠|질주|시속/.test(text)) return "action_chase";
     if (/점검|열화상|측량|라이다|lidar|방제|매핑|송전선|교량|구조물|풍력|터빈|발전기|태양광|검사|진단|외벽|배관|플랜트|감시/.test(text)) return "industrial";
@@ -712,9 +712,12 @@
     };
   }
 
-  async function runInterviewTurn(messages, turnCount) {
+  async function runInterviewTurn(messages, turnCount, options) {
+    const opts = options || {};
     let fallbackReason = "로컬 정적 실행 환경";
+    let shouldOfferRetry = false;
     const canCallApi =
+      !opts.forceLocal &&
       typeof fetch === "function" &&
       typeof window !== "undefined" &&
       window.location &&
@@ -723,7 +726,7 @@
     if (canCallApi) {
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 24000);
+        const timer = setTimeout(() => controller.abort(), 35000);
         const res = await fetch("/api/recommend", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -739,7 +742,7 @@
               const synth = synthesizeBuildAndScope(json.result.spec);
               return {
                 source: "gemini",
-                model: json.model || "gemini-2.5-flash",
+                model: json.model || "gemini-4-hydrogen",
                 status: "ready",
                 spec: json.result.spec,
                 ...synth
@@ -748,19 +751,35 @@
             if (json.result.status === "clarify") {
               return {
                 source: "gemini",
-                model: json.model || "gemini-2.5-flash",
+                model: json.model || "gemini-4-hydrogen",
                 ...json.result
               };
             }
-          } else if (json && json.reason) {
-            fallbackReason = json.reason;
+          } else if (json) {
+            fallbackReason = json.reason || "API 응답 형식 오류";
+            if (!json.missingKey) {
+              shouldOfferRetry = true;
+            }
           }
+        } else if (res.status === 404 || res.status === 501) {
+          fallbackReason = "정적 로컬 서버 환경 (/api 미탑재)";
         } else {
           fallbackReason = `/api/recommend HTTP ${res.status}`;
+          shouldOfferRetry = true;
         }
       } catch (err) {
-        fallbackReason = err && err.name === "AbortError" ? "API 응답 시간 초과" : "API 서버 연결 불가";
+        fallbackReason =
+          err && err.name === "AbortError" ? "API 응답 시간 초과 (35초)" : "API 서버 연결 지연";
+        shouldOfferRetry = true;
       }
+    }
+
+    if (shouldOfferRetry && !opts.allowFallback) {
+      return {
+        source: "error",
+        status: "error",
+        errorReason: fallbackReason
+      };
     }
 
     const localRes = runLocalInterviewTurn(messages, turnCount);

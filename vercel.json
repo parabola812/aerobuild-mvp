@@ -2,7 +2,7 @@
   "version": 2,
   "functions": {
     "api/recommend.js": {
-      "maxDuration": 25
+      "maxDuration": 60
     }
   }
 }

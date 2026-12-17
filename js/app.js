@@ -11,6 +11,8 @@
     messages: [],
     pendingQuestions: [],
     pickedOptions: {},
+    isThinking: false,
+    retryError: null,
     lastEngineSource: null,
     lastEngineInfo: "",
     scopeMode: "narrow", // 'narrow' | 'all'
@@ -43,6 +45,8 @@
     state.turnCount = 0;
     state.pendingQuestions = [];
     state.pickedOptions = {};
+    state.isThinking = false;
+    state.retryError = null;
     state.lastEngineSource = null;
     state.lastEngineInfo = "";
     state.messages = [
@@ -72,22 +76,29 @@
     state.openCategory = "frame";
   }
 
-  async function handleUserTurn(userText) {
-    const clean = String(userText || "").trim();
-    if (!clean) return;
-
-    state.messages.push({ role: "user", text: clean });
-    state.turnCount += 1;
-    state.pendingQuestions = [];
-    state.pickedOptions = {};
+  async function executeTurnRequest(options) {
+    state.isThinking = true;
+    state.retryError = null;
     renderInterview();
 
     const sendBtn = document.getElementById("btn-chat-send");
+    const chatInput = document.getElementById("chat-input");
     sendBtn.disabled = true;
-    sendBtn.textContent = "분석 중...";
+    chatInput.disabled = true;
+    sendBtn.textContent = "응답 준비 중...";
 
     try {
-      const res = await aiAdvisor.runInterviewTurn(state.messages, state.turnCount);
+      const res = await aiAdvisor.runInterviewTurn(state.messages, state.turnCount, options);
+      state.isThinking = false;
+
+      if (res.status === "error") {
+        state.lastEngineSource = "error";
+        state.lastEngineInfo = res.errorReason || "API 연결 지연";
+        state.retryError = res.errorReason || "일시적 응답 지연이 발생했습니다.";
+        renderInterview();
+        return;
+      }
+
       state.lastEngineSource = res.source;
       state.lastEngineInfo =
         res.source === "gemini"
@@ -107,9 +118,22 @@
         render();
       }
     } finally {
+      state.isThinking = false;
       sendBtn.disabled = false;
+      chatInput.disabled = false;
       sendBtn.textContent = "전송";
     }
+  }
+
+  async function handleUserTurn(userText) {
+    const clean = String(userText || "").trim();
+    if (!clean || state.isThinking) return;
+
+    state.messages.push({ role: "user", text: clean });
+    state.turnCount += 1;
+    state.pendingQuestions = [];
+    state.pickedOptions = {};
+    await executeTurnRequest({ allowFallback: false });
   }
 
   function renderInterview() {
@@ -140,6 +164,9 @@
     } else if (state.lastEngineSource === "gemini") {
       engPill.className = "engine-pill gemini";
       engPill.textContent = "✦ " + state.lastEngineInfo;
+    } else if (state.lastEngineSource === "error") {
+      engPill.className = "engine-pill error";
+      engPill.textContent = "⚠ " + state.lastEngineInfo;
     } else {
       engPill.className = "engine-pill local";
       engPill.textContent = "⚙ " + state.lastEngineInfo;
@@ -157,10 +184,48 @@
       row.appendChild(bubble);
       log.appendChild(row);
     });
+
+    if (state.isThinking) {
+      const tRow = document.createElement("div");
+      tRow.className = "msg-row assistant";
+      const tBubble = document.createElement("div");
+      tBubble.className = "msg-bubble typing-bubble";
+      const thinkingMsg =
+        state.turnCount >= 3
+          ? "최적 기체 구조와 9모듈 호환 부품을 설계하고 있습니다..."
+          : "AI가 요구사항을 분석해 맞춤 질문을 준비하고 있습니다...";
+      tBubble.innerHTML = `
+        <div class="typing-dots"><span></span><span></span><span></span></div>
+        <span class="typing-text">${thinkingMsg}</span>
+      `;
+      tRow.appendChild(tBubble);
+      log.appendChild(tRow);
+    }
+
     log.scrollTop = log.scrollHeight;
 
     const clarify = document.getElementById("clarify-area");
-    if (state.pendingQuestions.length === 0) {
+    if (state.retryError) {
+      clarify.classList.remove("hidden");
+      clarify.innerHTML = `
+        <div class="retry-card">
+          <div>
+            <strong>Gemini 응답 지연/오류 (${state.retryError})</strong><br />
+            <small>대화 맥락이 끊기지 않도록 로컬 엔진으로 자동 전환하지 않았습니다. 다시 요청하거나 로컬 엔진으로 이어갈 수 있습니다.</small>
+          </div>
+          <div class="retry-actions">
+            <button id="btn-retry-gemini" class="btn-retry-gemini" type="button">↺ Gemini로 다시 요청</button>
+            <button id="btn-retry-local" class="btn-retry-local" type="button">로컬 엔진으로 계속</button>
+          </div>
+        </div>
+      `;
+      clarify.querySelector("#btn-retry-gemini").addEventListener("click", () => {
+        executeTurnRequest({ allowFallback: false });
+      });
+      clarify.querySelector("#btn-retry-local").addEventListener("click", () => {
+        executeTurnRequest({ forceLocal: true, allowFallback: true });
+      });
+    } else if (state.pendingQuestions.length === 0) {
       clarify.classList.add("hidden");
     } else {
       clarify.classList.remove("hidden");
@@ -655,6 +720,13 @@
       const r1 = aiAdvisor.runLocalInterviewTurn(state.messages, 1);
       state.messages.push({ role: "assistant", stageTitle: r1.stageTitle, text: r1.assistantMessage });
       state.pendingQuestions = r1.questions;
+      return;
+    }
+
+    if (scene === "typing_demo") {
+      state.messages.push({ role: "user", text: "손바닥 크기 실내 촬영용 드론 추천해줘" });
+      state.turnCount = 1;
+      state.isThinking = true;
       return;
     }
 

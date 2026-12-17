@@ -1,4 +1,89 @@
-module.exports = async function handler(req, res) {
+let cachedModels = null;
+let cacheTimestamp = 0;
+const CACHE_TTL_MS = 10 * 60 * 1000;
+
+function scoreModelName(id) {
+  let score = 0;
+  const verMatch = id.match(/^gemini-(\d+(?:\.\d+)?)/);
+  if (verMatch) {
+    score += parseFloat(verMatch[1]) * 100;
+  }
+  if (id === "gemini-flash-latest") score += 280;
+  if (id.includes("flash")) score += 50;
+  if (id.includes("neon")) score += 45;
+  if (id.includes("hydrogen")) score += 40;
+  if (id.includes("lite")) score -= 8;
+  if (id.includes("pro")) score -= 12;
+  if (id.includes("preview") || id.includes("exp")) score -= 25;
+  return score;
+}
+
+function selectModelsFromList(rawModels) {
+  const excludedTerms = [
+    "embedding",
+    "imagen",
+    "veo",
+    "tts",
+    "audio",
+    "aqa",
+    "robotics",
+    "gemma",
+    "learnlm",
+    "computer-use",
+    "deep-research",
+    "image"
+  ];
+
+  const ids = (rawModels || [])
+    .filter((m) => {
+      const methods = Array.isArray(m.supportedGenerationMethods)
+        ? m.supportedGenerationMethods
+        : [];
+      const name = String(m.name || "");
+      const id = name.replace(/^models\//, "");
+      if (!methods.includes("generateContent")) return false;
+      if (!id.startsWith("gemini-")) return false;
+      if (excludedTerms.some((term) => id.includes(term))) return false;
+      return true;
+    })
+    .map((m) => String(m.name).replace(/^models\//, ""));
+
+  ids.sort((a, b) => scoreModelName(b) - scoreModelName(a));
+  return ids;
+}
+
+async function discoverModels(apiKey) {
+  const now = Date.now();
+  const envModel = process.env.GEMINI_MODEL ? String(process.env.GEMINI_MODEL).trim() : null;
+
+  if (cachedModels && now - cacheTimestamp < CACHE_TTL_MS) {
+    return Array.from(new Set([envModel, ...cachedModels].filter(Boolean)));
+  }
+
+  const fallbackDefaults = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+
+  try {
+    const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
+      apiKey
+    )}&pageSize=100`;
+    const listRes = await fetch(listUrl);
+    if (listRes.ok) {
+      const data = await listRes.json();
+      const sorted = selectModelsFromList(data.models);
+      if (sorted.length > 0) {
+        cachedModels = sorted;
+        cacheTimestamp = now;
+        return Array.from(new Set([envModel, ...sorted].filter(Boolean)));
+      }
+    }
+  } catch (_) {
+    // 목록 조회 실패 시 기본 후보로 폴백
+  }
+
+  return Array.from(new Set([envModel, ...fallbackDefaults].filter(Boolean)));
+}
+
+async function handler(req, res) {
   if (req.method === "OPTIONS") {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -49,13 +134,9 @@ module.exports = async function handler(req, res) {
       .map((m) => `${m.role === "user" ? "사용자" : "AI"}: ${m.text}`)
       .join("\n");
 
-    const candidateModels = Array.from(
-      new Set(
-        [process.env.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean)
-      )
-    );
+    const candidateModels = (await discoverModels(apiKey)).slice(0, 4);
 
-    let lastErrorReason = "알 수 없는 오류";
+    const errorReasons = [];
     for (const model of candidateModels) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         model
@@ -81,20 +162,20 @@ module.exports = async function handler(req, res) {
 
       if (!apiRes.ok) {
         const errText = await apiRes.text();
-        lastErrorReason = `${model} HTTP ${apiRes.status}: ${errText.slice(0, 100)}`;
+        errorReasons.push(`${model} HTTP ${apiRes.status}: ${errText.slice(0, 80)}`);
         continue;
       }
 
       const payload = await apiRes.json();
       const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || "";
       if (!rawText) {
-        lastErrorReason = `${model} 빈 응답`;
+        errorReasons.push(`${model} 빈 응답`);
         continue;
       }
 
       const parsed = JSON.parse(rawText);
       if (turnCount >= 3 && parsed.status !== "ready") {
-        lastErrorReason = "3턴 상한 도달 — 로컬 확정 전환";
+        errorReasons.push("3턴 상한 도달 — 로컬 확정 전환");
         break;
       }
 
@@ -106,10 +187,15 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    const summaryReason =
+      errorReasons.length > 1
+        ? `${errorReasons[0]} / ${errorReasons[errorReasons.length - 1]}`
+        : errorReasons[0] || "사용 가능한 Gemini 모델을 찾지 못했습니다.";
+
     return res.status(200).json({
       ok: false,
       mode: "fallback",
-      reason: lastErrorReason
+      reason: summaryReason
     });
   } catch (err) {
     return res.status(200).json({
@@ -118,4 +204,7 @@ module.exports = async function handler(req, res) {
       reason: `서버 호출 예외: ${err && err.message ? err.message : "unknown"}`
     });
   }
-};
+}
+
+handler._selectModelsFromList = selectModelsFromList;
+module.exports = handler;

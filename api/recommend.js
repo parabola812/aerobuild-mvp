@@ -4,17 +4,35 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
 
 function scoreModelName(id) {
   let score = 0;
+
+  if (/^gemini-3\.5-flash($|-)/.test(id) && !id.includes("lite")) {
+    score += 1000;
+  } else if (/^gemini-3\.5-flash-lite/.test(id)) {
+    score += 950;
+  } else if (id === "gemini-flash-latest") {
+    score += 900;
+  } else if (/^gemini-2\.5-flash($|-)/.test(id) && !id.includes("lite")) {
+    score += 880;
+  } else if (/^gemini-2\.5-flash-lite/.test(id)) {
+    score += 850;
+  } else if (/^gemini-3(?:\.0|\.6)?-flash/.test(id)) {
+    score += 800;
+  } else if (id.includes("flash-lite")) {
+    score += 760;
+  } else if (id.includes("flash")) {
+    score += 650;
+  }
+
   const verMatch = id.match(/^gemini-(\d+(?:\.\d+)?)/);
   if (verMatch) {
-    score += parseFloat(verMatch[1]) * 50;
+    score += parseFloat(verMatch[1]) * 10;
   }
-  if (id.includes("hydrogen")) score += 220;
-  if (id.includes("flash")) score += 180;
-  if (id === "gemini-flash-latest") score += 140;
-  if (id.includes("neon")) score += 60;
-  if (id.includes("lite")) score += 10;
-  if (id.includes("pro") || id.includes("carbon") || id.includes("argon")) score -= 25;
-  if (id.includes("preview") || id.includes("exp")) score -= 25;
+
+  if (/hydrogen|neon|carbon|argon/.test(id)) score -= 200;
+  if (/^gemini-(3\.[789]|4)/.test(id)) score -= 150;
+  if (id.includes("pro")) score -= 120;
+  if (id.includes("preview") || id.includes("exp")) score -= 60;
+
   return score;
 }
 
@@ -74,10 +92,11 @@ async function discoverModels(apiKey) {
   }
 
   const fallbackDefaults = [
-    "gemini-4-hydrogen",
-    "gemini-4-neon",
-    "gemini-3.8-flash",
-    "gemini-flash-latest"
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-flash-latest",
+    "gemini-2.5-flash-lite"
   ];
 
   try {
@@ -104,7 +123,7 @@ async function discoverModels(apiKey) {
   return Array.from(new Set([envModel, ...fallbackDefaults].filter(Boolean)));
 }
 
-async function callModelOnce(endpoint, systemInstruction, userPrompt, useZeroThinking) {
+async function callModelOnce(endpoint, systemInstruction, userPrompt, useZeroThinking, timeoutMs = 25000) {
   const generationConfig = {
     temperature: 0.2,
     maxOutputTokens: 4096,
@@ -115,7 +134,7 @@ async function callModelOnce(endpoint, systemInstruction, userPrompt, useZeroThi
   }
 
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 16000);
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
     const res = await fetch(endpoint, {
       method: "POST",
@@ -197,20 +216,37 @@ async function handler(req, res) {
       .join("\n");
     const userPrompt = `현재 턴: ${turnCount}/3\n\n대화 내역:\n${transcript}`;
 
-    const candidateModels = (await discoverModels(apiKey)).slice(0, 4);
+    const reqStart = Date.now();
+    const candidateModels = (await discoverModels(apiKey)).slice(0, 6);
 
     const errorReasons = [];
     for (const model of candidateModels) {
+      const remaining = 54000 - (Date.now() - reqStart);
+      if (remaining < 6000) {
+        errorReasons.push("서버 실행 시간 한도(54초) 도달");
+        break;
+      }
+      const perAttemptMs = Math.min(25000, remaining);
+
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         model
       )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
       let apiRes;
       try {
-        apiRes = await callModelOnce(endpoint, systemInstruction, userPrompt, true);
+        apiRes = await callModelOnce(endpoint, systemInstruction, userPrompt, true, perAttemptMs);
         if (apiRes.status === 400) {
           // 일부 모델이 thinkingConfig 필드를 미지원할 경우 제거 후 재시도
-          apiRes = await callModelOnce(endpoint, systemInstruction, userPrompt, false);
+          const retryRemaining = 54000 - (Date.now() - reqStart);
+          if (retryRemaining >= 4000) {
+            apiRes = await callModelOnce(
+              endpoint,
+              systemInstruction,
+              userPrompt,
+              false,
+              Math.min(25000, retryRemaining)
+            );
+          }
         }
       } catch (fetchErr) {
         errorReasons.push(`${model} ${fetchErr.name === "AbortError" ? "응답지연" : "네트워크 오류"}`);

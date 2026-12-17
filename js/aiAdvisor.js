@@ -726,7 +726,7 @@
     if (canCallApi) {
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 35000);
+        const timer = setTimeout(() => controller.abort(), 58000);
         const res = await fetch("/api/recommend", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -742,7 +742,7 @@
               const synth = synthesizeBuildAndScope(json.result.spec);
               return {
                 source: "gemini",
-                model: json.model || "gemini-4-hydrogen",
+                model: json.model || "gemini-3.5-flash",
                 status: "ready",
                 spec: json.result.spec,
                 ...synth
@@ -751,7 +751,7 @@
             if (json.result.status === "clarify") {
               return {
                 source: "gemini",
-                model: json.model || "gemini-4-hydrogen",
+                model: json.model || "gemini-3.5-flash",
                 ...json.result
               };
             }
@@ -769,7 +769,7 @@
         }
       } catch (err) {
         fallbackReason =
-          err && err.name === "AbortError" ? "API 응답 시간 초과 (35초)" : "API 서버 연결 지연";
+          err && err.name === "AbortError" ? "API 응답 시간 초과 (58초)" : "API 서버 연결 지연";
         shouldOfferRetry = true;
       }
     }

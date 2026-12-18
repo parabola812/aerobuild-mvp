@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="AeroBuild Emblem">
+  <!-- Flat Technical Backing + Border -->
+  <rect x="4" y="4" width="56" height="56" rx="6" fill="#1f47d6" stroke="#1d2530" stroke-width="4" />
+  <!-- Quadcopter X-Frame Arms -->
+  <g stroke="#ffffff" stroke-width="4.5" stroke-linecap="square">
+    <line x1="17" y1="17" x2="47" y2="47" />
+    <line x1="47" y1="17" x2="17" y2="47" />
+  </g>
+  <!-- 4 Rotor Discs / Motor Nodes -->
+  <g fill="#1f47d6" stroke="#ffffff" stroke-width="3.2">
+    <circle cx="17" cy="17" r="6.2" />
+    <circle cx="47" cy="17" r="6.2" />
+    <circle cx="17" cy="47" r="6.2" />
+    <circle cx="47" cy="47" r="6.2" />
+  </g>
+  <g fill="#ffffff">
+    <circle cx="17" cy="17" r="2.2" />
+    <circle cx="47" cy="17" r="2.2" />
+    <circle cx="17" cy="47" r="2.2" />
+    <circle cx="47" cy="47" r="2.2" />
+  </g>
+  <!-- Central AI Flight Core (Diamond) -->
+  <polygon points="32,21 43,32 32,43 21,32" fill="#ffffff" stroke="#1d2530" stroke-width="2.5" stroke-linejoin="miter" />
+  <rect x="29" y="29" width="6" height="6" fill="#1f47d6" />
+</svg>

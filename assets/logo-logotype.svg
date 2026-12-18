@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 56" width="264" height="56" role="img" aria-label="AeroBuild Logotype">
+  <!-- Emblem with Hard Offset Shadow -->
+  <rect x="7" y="7" width="44" height="44" rx="4" fill="#1d2530" />
+  <rect x="4" y="4" width="44" height="44" rx="4" fill="#1f47d6" stroke="#1d2530" stroke-width="2.5" />
+  <g stroke="#ffffff" stroke-width="3.2" stroke-linecap="square">
+    <line x1="14" y1="14" x2="38" y2="38" />
+    <line x1="38" y1="14" x2="14" y2="38" />
+  </g>
+  <g fill="#1f47d6" stroke="#ffffff" stroke-width="2.4">
+    <circle cx="14" cy="14" r="4.6" />
+    <circle cx="38" cy="14" r="4.6" />
+    <circle cx="14" cy="38" r="4.6" />
+    <circle cx="38" cy="38" r="4.6" />
+  </g>
+  <g fill="#ffffff">
+    <circle cx="14" cy="14" r="1.6" />
+    <circle cx="38" cy="14" r="1.6" />
+    <circle cx="14" cy="38" r="1.6" />
+    <circle cx="38" cy="38" r="1.6" />
+  </g>
+  <polygon points="26,17.5 34.5,26 26,34.5 17.5,26" fill="#ffffff" stroke="#1d2530" stroke-width="1.8" />
+  <rect x="23.8" y="23.8" width="4.4" height="4.4" fill="#1f47d6" />
+
+  <!-- Logotype Wordmark -->
+  <text x="62" y="32" font-family="'IBM Plex Sans KR', 'Pretendard', -apple-system, sans-serif" font-size="25" font-weight="800" letter-spacing="-0.6">
+    <tspan fill="#121821">AERO</tspan><tspan fill="#1f47d6">BUILD</tspan>
+  </text>
+  <text x="63" y="45" font-family="'JetBrains Mono', Consolas, monospace" font-size="9.5" font-weight="700" letter-spacing="1.6" fill="#667180">
+    AI DRONE ARCHITECT
+  </text>
+</svg>

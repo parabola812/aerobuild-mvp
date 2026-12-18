@@ -169,19 +169,31 @@ button, input, select { font-family: inherit; }
   align-items: center;
   justify-content: space-between;
 }
-.brand { display: flex; align-items: center; gap: 8px; font-size: 18px; letter-spacing: -0.2px; }
+.brand { display: flex; align-items: center; gap: 9px; font-size: 18px; letter-spacing: -0.2px; }
 .brand-mark {
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
+  padding: 2px;
   background: var(--accent);
   color: var(--accent-ink);
   border: 1.5px solid var(--line-strong);
   border-radius: var(--r-sm);
-  font-size: 13px;
   box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
 }
+.brand-emblem-svg { display: block; width: 24px; height: 24px; }
+.brand-logotype {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1;
+}
+.brand-word-aero { color: var(--text); }
+.brand-word-build { color: var(--accent); }
 .badge-v4 {
   font-family: var(--mono);
   font-size: 10.5px;

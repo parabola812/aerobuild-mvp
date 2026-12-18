@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AeroBuild v5.3 — AI 대화형 맞춤 드론 설계 · 로우폴리 3D 검증 플랫폼</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo-emblem.svg" />
+  <link rel="shortcut icon" href="assets/logo-emblem.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
@@ -22,9 +24,26 @@
   <!-- 헤더: 로고 + 새로 설계하기 + 테마 토글 + ? 서비스 안내 -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
-        <span class="brand-mark">◈</span>
-        <strong>AeroBuild</strong>
+      <div class="brand" aria-label="AeroBuild">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="brand-emblem-svg" viewBox="0 0 64 64" width="24" height="24" xmlns="http://www.w3.org/2000/svg">
+            <g stroke="currentColor" stroke-width="5.2" stroke-linecap="square">
+              <line x1="14" y1="14" x2="50" y2="50" />
+              <line x1="50" y1="14" x2="14" y2="50" />
+            </g>
+            <g fill="var(--accent)" stroke="currentColor" stroke-width="4">
+              <circle cx="14" cy="14" r="6.8" />
+              <circle cx="50" cy="14" r="6.8" />
+              <circle cx="14" cy="50" r="6.8" />
+              <circle cx="50" cy="50" r="6.8" />
+            </g>
+            <polygon points="32,19 45,32 32,45 19,32" fill="currentColor" stroke="var(--line-strong)" stroke-width="2.5" />
+            <rect x="28.5" y="28.5" width="7" height="7" fill="var(--accent)" />
+          </svg>
+        </span>
+        <span class="brand-logotype">
+          <span class="brand-word-aero">AERO</span><span class="brand-word-build">BUILD</span>
+        </span>
         <span class="badge-v4">v5.3 AI · 3D</span>
       </div>
 

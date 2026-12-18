@@ -522,7 +522,12 @@
         const res = await fetch("/api/recommend", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages, turnCount }),
+          body: JSON.stringify({
+            messages,
+            turnCount,
+            mode: opts.mode || "interview",
+            currentBuildSummary: opts.currentBuildSummary || ""
+          }),
           signal: controller.signal
         });
         clearTimeout(timer);
@@ -574,7 +579,8 @@
       };
     }
 
-    const localRes = runLocalInterviewTurn(messages, turnCount);
+    const effectiveTurn = opts.mode === "refine" ? Math.max(3, turnCount) : turnCount;
+    const localRes = runLocalInterviewTurn(messages, effectiveTurn);
     if (localRes.status === "ready") {
       const synth = synthesizeBuildAndScope(localRes.spec);
       return {

@@ -99,7 +99,8 @@
         </div>
         <div class="ai-sum-actions">
           <button id="btn-toggle-rationale" class="btn-outline-sm btn-ghost-sm" type="button">상세 근거 ▾</button>
-          <button id="btn-reinterview" class="btn-outline-sm" type="button">AI 다시 질문하기</button>
+          <button id="btn-open-refine" class="btn-outline-sm btn-refine-accent" type="button">✦ AI 추가 수정</button>
+          <button id="btn-reinterview" class="btn-outline-sm" type="button">처음부터 재질문</button>
         </div>
       </div>
       <div id="ai-adaptation-box" class="ai-adaptation-box hidden"></div>
@@ -278,6 +279,37 @@
       </aside>
     </div>
   </main>
+
+  <!-- 2단계 전용: AI 추가 수정 플로팅 버튼 & 팝업 -->
+  <button id="ai-fab-btn" class="ai-fab hidden" type="button" aria-expanded="false" aria-controls="ai-refine-popup">
+    <span class="ai-fab-icon">✦</span>
+    <span>AI 설계 수정</span>
+  </button>
+
+  <section id="ai-refine-popup" class="ai-refine-popup hidden" role="dialog" aria-label="AI 설계 추가 수정">
+    <div class="refine-head">
+      <div class="refine-title-wrap">
+        <strong>✦ AI 설계 추가 수정</strong>
+        <span id="refine-ctx-line" class="refine-ctx">현재 설계 기준 반영</span>
+      </div>
+      <div class="refine-head-actions">
+        <button id="btn-refine-undo" class="refine-undo-btn hidden" type="button" title="직전 설계 상태로 되돌리기">↺ 되돌리기</button>
+        <button id="btn-close-refine" class="modal-close" type="button" aria-label="닫기">✕</button>
+      </div>
+    </div>
+    <div id="refine-log" class="refine-log"></div>
+    <div id="refine-chips" class="refine-chips">
+      <button class="refine-chip" type="button" data-prompt="현재 설계에서 비행시간을 더 길게 늘려줘">+ 비행시간 연장</button>
+      <button class="refine-chip" type="button" data-prompt="비슷한 용도를 유지하면서 예산을 줄이고 경량화해줘">- 예산·경량화</button>
+      <button class="refine-chip" type="button" data-prompt="강풍 환경에서도 안정적으로 버티도록 헥사콥터나 고추력 구성으로 바꿔줘">강풍·이중화</button>
+      <button class="refine-chip" type="button" data-prompt="250g 이하 무자격 초경량 구성으로 바꿔줘">250g 이하</button>
+      <button class="refine-chip" type="button" data-prompt="보유 중인 FC와 GPS를 쓸 예정이니 FC와 GPS를 제외한 베어본으로 바꿔줘">FC/GPS 제외</button>
+    </div>
+    <div class="refine-input-row">
+      <input id="refine-input" type="text" placeholder="추가 요청 입력 (예: 7인치 롱레인지로, 미러리스 탑재)" />
+      <button id="btn-refine-send" class="refine-send-btn" type="button">반영</button>
+    </div>
+  </section>
 
   <!-- 부품 세부설명 모달 -->
   <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">

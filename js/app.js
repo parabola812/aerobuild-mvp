@@ -31,6 +31,12 @@
     detailTarget: null,
     searchQuery: "",
     compatOnly: false,
+    refineOpen: false,
+    refineThinking: false,
+    refineLog: [],
+    refineError: null,
+    lastRefinePrompt: "",
+    prevBuildSnapshot: null,
     statement: {
       buyer: "고객 (기관·연구실)",
       receiver: "담당자",
@@ -61,6 +67,12 @@
     state.retryError = null;
     state.lastEngineSource = null;
     state.lastEngineInfo = "";
+    state.refineOpen = false;
+    state.refineThinking = false;
+    state.refineLog = [];
+    state.refineError = null;
+    state.lastRefinePrompt = "";
+    state.prevBuildSnapshot = null;
     state.messages = [
       {
         role: "assistant",
@@ -1061,11 +1073,265 @@
     viewer3d.render3D(document.getElementById("viewer-stage"), evalResult, { spin: state.spin });
     renderAlerts(evalResult);
     renderRightPanel(evalResult);
+    renderRefinePopup(evalResult);
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function buildCurrentSummaryText(evalResult) {
+    const lines = [];
+    data.categories.forEach((c) => {
+      if (state.excluded[c.id]) {
+        lines.push(`- ${c.label}: 제외 (자체 보유/미탑재)`);
+      } else {
+        const p = (data.parts[c.id] || []).find((item) => item.id === state.selected[c.id]);
+        if (p) lines.push(`- ${c.label}: ${p.name}`);
+      }
+    });
+    const windInfo = data.windProfiles[state.windLevel] || data.windProfiles.moderate;
+    lines.push(
+      `현재 지표: 총이륙중량 ${evalResult.totalWeightG}g, TWR ${evalResult.twr.toFixed(2)}:1, 예상 호버링 ${evalResult.hoverMin.toFixed(1)}분, 풍량 ${windInfo.shortLabel}, 용도 ${state.purpose === "commercial" ? "영리" : "비영리"}, 자체 페이로드 ${state.customPayloadG}g, 총견적 ${evalResult.totalPrice.toLocaleString()}원`
+    );
+    return lines.join("\n");
+  }
+
+  function snapshotCurrentBuild() {
+    return {
+      scopeMode: state.scopeMode,
+      allowedScope: state.allowedScope ? JSON.parse(JSON.stringify(state.allowedScope)) : null,
+      adaptations: [...state.adaptations],
+      aiMeta: state.aiMeta ? JSON.parse(JSON.stringify(state.aiMeta)) : null,
+      purpose: state.purpose,
+      windLevel: state.windLevel,
+      labor: state.labor,
+      customPayloadG: state.customPayloadG,
+      selected: { ...state.selected },
+      excluded: { ...state.excluded }
+    };
+  }
+
+  function diffSelectedParts(prevSnap, nextSel, nextExcl) {
+    if (!prevSnap) return [];
+    const diffs = [];
+    data.categories.forEach((c) => {
+      const wasExcl = Boolean(prevSnap.excluded[c.id]);
+      const nowExcl = Boolean(nextExcl[c.id]);
+      const prevId = prevSnap.selected[c.id];
+      const nextId = nextSel[c.id];
+      if (wasExcl === nowExcl && prevId === nextId) return;
+
+      const label = c.label.replace(/^\d+\.\s*/, "").split(" (")[0];
+      const prevName = wasExcl
+        ? "제외"
+        : ((data.parts[c.id] || []).find((p) => p.id === prevId) || {}).name || "미선택";
+      const nextName = nowExcl
+        ? "제외(자체 보유)"
+        : ((data.parts[c.id] || []).find((p) => p.id === nextId) || {}).name || "미선택";
+      diffs.push({ label, prevName, nextName });
+    });
+    return diffs;
+  }
+
+  function renderRefinePopup(evalResult) {
+    const fab = document.getElementById("ai-fab-btn");
+    const popup = document.getElementById("ai-refine-popup");
+    if (!fab || !popup) return;
+
+    const isBuilder = state.stage === "builder";
+    fab.classList.toggle("hidden", !isBuilder);
+    const isOpen = isBuilder && state.refineOpen;
+    popup.classList.toggle("hidden", !isOpen);
+    fab.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    if (!isOpen) return;
+
+    const ev = evalResult || engine.evaluateBuild(data, state);
+    const ctxEl = document.getElementById("refine-ctx-line");
+    if (ctxEl) {
+      const frame = (data.parts.frame || []).find((p) => p.id === state.selected.frame);
+      const frameShort = frame ? frame.name.split(" ")[0] : "기체";
+      ctxEl.textContent = `${frameShort} · ${ev.totalWeightG}g · TWR ${ev.twr.toFixed(2)} · ${ev.totalPrice.toLocaleString()}원`;
+    }
+
+    const undoBtn = document.getElementById("btn-refine-undo");
+    if (undoBtn) {
+      undoBtn.classList.toggle("hidden", !state.prevBuildSnapshot);
+    }
+
+    const logEl = document.getElementById("refine-log");
+    logEl.innerHTML = "";
+
+    const intro = document.createElement("div");
+    intro.className = "refine-msg assistant";
+    intro.textContent =
+      "현재 확정된 설계를 유지한 채 추가 요청(비행시간, 예산, 풍량, 탑재 장비 등)을 바로 반영해 드립니다.";
+    logEl.appendChild(intro);
+
+    state.refineLog.forEach((entry) => {
+      const div = document.createElement("div");
+      div.className = "refine-msg " + entry.role;
+      let html = escapeHtml(entry.text);
+      if (entry.diffs && entry.diffs.length > 0) {
+        html += `<ul class="refine-diff-list">${entry.diffs
+          .slice(0, 5)
+          .map(
+            (d) =>
+              `<li><strong>${escapeHtml(d.label)}</strong>: ${escapeHtml(d.nextName)}</li>`
+          )
+          .join("")}${
+          entry.diffs.length > 5
+            ? `<li>외 ${entry.diffs.length - 5}개 모듈 변경</li>`
+            : ""
+        }</ul>`;
+      }
+      div.innerHTML = html;
+      logEl.appendChild(div);
+    });
+
+    if (state.refineThinking) {
+      const tDiv = document.createElement("div");
+      tDiv.className = "refine-msg assistant";
+      tDiv.innerHTML = `
+        <div class="typing-dots"><span></span><span></span><span></span></div>
+        <span class="typing-text">현재 설계를 기준으로 수정안을 계산하고 있습니다...</span>
+      `;
+      logEl.appendChild(tDiv);
+    } else if (state.refineError) {
+      const eDiv = document.createElement("div");
+      eDiv.className = "refine-msg error";
+      eDiv.innerHTML = `
+        <div><strong>AI 응답 지연/오류</strong> (${escapeHtml(state.refineError)})</div>
+        <div class="refine-retry-row">
+          <button id="btn-refine-retry-gemini" class="btn-retry-gemini" type="button">↺ Gemini 재시도</button>
+          <button id="btn-refine-retry-local" class="btn-retry-local" type="button">로컬 엔진으로 반영</button>
+        </div>
+      `;
+      eDiv.querySelector("#btn-refine-retry-gemini").addEventListener("click", () => {
+        handleRefineRequest(state.lastRefinePrompt, { isRetry: true, allowFallback: false });
+      });
+      eDiv.querySelector("#btn-refine-retry-local").addEventListener("click", () => {
+        handleRefineRequest(state.lastRefinePrompt, {
+          isRetry: true,
+          forceLocal: true,
+          allowFallback: true
+        });
+      });
+      logEl.appendChild(eDiv);
+    }
+
+    logEl.scrollTop = logEl.scrollHeight;
+
+    const sendBtn = document.getElementById("btn-refine-send");
+    const inputEl = document.getElementById("refine-input");
+    if (sendBtn) {
+      sendBtn.disabled = state.refineThinking;
+      sendBtn.textContent = state.refineThinking ? "반영 중..." : "반영";
+    }
+    if (inputEl) inputEl.disabled = state.refineThinking;
+  }
+
+  async function handleRefineRequest(userText, opts) {
+    const options = opts || {};
+    const clean = String(userText || "").trim();
+    if (!clean || state.refineThinking) return;
+
+    const prevSnap = snapshotCurrentBuild();
+    const evalBefore = engine.evaluateBuild(data, state);
+    const currentBuildSummary = buildCurrentSummaryText(evalBefore);
+
+    if (!options.isRetry) {
+      state.lastRefinePrompt = clean;
+      state.messages.push({ role: "user", text: clean });
+      state.refineLog.push({ role: "user", text: clean });
+    }
+
+    state.refineThinking = true;
+    state.refineError = null;
+    renderRefinePopup(evalBefore);
+
+    try {
+      const res = await aiAdvisor.runInterviewTurn(
+        state.messages,
+        Math.max(3, state.turnCount + 1),
+        {
+          mode: "refine",
+          currentBuildSummary,
+          allowFallback: Boolean(options.allowFallback),
+          forceLocal: Boolean(options.forceLocal)
+        }
+      );
+
+      state.refineThinking = false;
+
+      if (res.status === "error") {
+        state.refineError = res.errorReason || "일시적 응답 지연이 발생했습니다.";
+        renderRefinePopup(evalBefore);
+        return;
+      }
+
+      state.prevBuildSnapshot = prevSnap;
+      const keepCat = state.openCategory;
+      applySynthesizedResult(res);
+      state.openCategory = keepCat;
+
+      const diffs = diffSelectedParts(prevSnap, state.selected, state.excluded);
+      const summaryMsg =
+        (res.spec && res.spec.rationale) ||
+        (diffs.length > 0
+          ? `요청 사항을 반영해 ${diffs.length}개 모듈을 업데이트했습니다.`
+          : "현재 구성이 이미 요청 조건에 가장 적합하여 기존 부품을 유지했습니다.");
+
+      state.messages.push({
+        role: "assistant",
+        stageTitle: "추가 수정 반영",
+        text: summaryMsg
+      });
+      state.refineLog.push({
+        role: "assistant",
+        text: summaryMsg,
+        diffs
+      });
+      render();
+    } catch (err) {
+      state.refineThinking = false;
+      state.refineError = err && err.message ? err.message : "요청 처리 중 오류가 발생했습니다.";
+      renderRefinePopup(evalBefore);
+    }
+  }
+
+  function undoLastRefine() {
+    if (!state.prevBuildSnapshot) return;
+    const snap = state.prevBuildSnapshot;
+    state.scopeMode = snap.scopeMode;
+    state.allowedScope = snap.allowedScope;
+    state.adaptations = snap.adaptations;
+    state.aiMeta = snap.aiMeta;
+    state.purpose = snap.purpose;
+    state.windLevel = snap.windLevel;
+    state.labor = snap.labor;
+    state.customPayloadG = snap.customPayloadG;
+    state.selected = { ...snap.selected };
+    state.excluded = { ...snap.excluded };
+    state.prevBuildSnapshot = null;
+    state.refineLog.push({
+      role: "assistant",
+      text: "직전 설계 상태로 되돌렸습니다."
+    });
+    render();
   }
 
   function render() {
-    if (state.stage === "interview") renderInterview();
-    else renderBuilder();
+    if (state.stage === "interview") {
+      renderInterview();
+      renderRefinePopup();
+    } else {
+      renderBuilder();
+    }
   }
 
   function renderStarterChips() {
@@ -1235,6 +1501,38 @@
   document.getElementById("btn-reinterview").addEventListener("click", () => {
     resetInterview();
     render();
+  });
+
+  function toggleRefinePopup(forceOpen) {
+    state.refineOpen = typeof forceOpen === "boolean" ? forceOpen : !state.refineOpen;
+    renderRefinePopup();
+    if (state.refineOpen) {
+      const inp = document.getElementById("refine-input");
+      if (inp) setTimeout(() => inp.focus(), 30);
+    }
+  }
+  document.getElementById("btn-open-refine").addEventListener("click", () => toggleRefinePopup(true));
+  document.getElementById("ai-fab-btn").addEventListener("click", () => toggleRefinePopup());
+  document.getElementById("btn-close-refine").addEventListener("click", () => toggleRefinePopup(false));
+  document.getElementById("btn-refine-undo").addEventListener("click", undoLastRefine);
+  document.getElementById("btn-refine-send").addEventListener("click", () => {
+    const inp = document.getElementById("refine-input");
+    const txt = inp.value;
+    inp.value = "";
+    handleRefineRequest(txt);
+  });
+  document.getElementById("refine-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const inp = document.getElementById("refine-input");
+      const txt = inp.value;
+      inp.value = "";
+      handleRefineRequest(txt);
+    }
+  });
+  document.querySelectorAll("#refine-chips .refine-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      handleRefineRequest(chip.dataset.prompt || chip.textContent);
+    });
   });
   document.getElementById("btn-skip-to-3d").addEventListener("click", () => {
     const r = aiAdvisor.runLocalInterviewTurn(

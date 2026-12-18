@@ -494,37 +494,34 @@
             renderBuilder();
           });
 
-          const thumbHtml = `<div class="part-thumb">${thumbs.getPartIllustrationSvg(cat.id, part, 54)}</div>`;
+          const thumbHtml = `<div class="part-thumb">${thumbs.getPartIllustrationSvg(cat.id, part, 52)}</div>`;
           const recTag =
             isNarrow && scopedIds && scopedIds[0] === part.id
               ? `<span class="mini-badge rec">AI 추천</span>`
-              : isNarrow && scopedIds && scopedIds.includes(part.id)
-              ? `<span class="mini-badge">비교 대안</span>`
               : "";
           const compatBadge = !compat.compatible
             ? `<span class="mini-badge bad">⛔ ${compat.reason}</span>`
             : "";
-          const badgesHtml = (part.badges || [])
-            .slice(0, 3)
-            .map((b) => `<span class="mini-badge">${b}</span>`)
-            .join("");
+          const coreBadge = (part.badges || [])[0]
+            ? `<span class="mini-badge">${part.badges[0]}</span>`
+            : "";
 
           item.innerHTML = `
             ${thumbHtml}
             <div class="part-main">
-              <div class="part-top">
-                <span>${part.name}${lt.qty > 1 ? ` ×${lt.qty}` : ""}</span>
-                <span class="part-price">${lt.price.toLocaleString()}원</span>
-              </div>
+              <div class="part-name">${part.name}${lt.qty > 1 ? ` ×${lt.qty}` : ""}</div>
               <div class="part-summary">${part.summary || ""}</div>
-              <div class="part-bottom">
+              <div class="part-footer">
                 <div class="part-badges">
                   ${recTag}
                   <span class="mini-badge">${lt.weightG}g</span>
-                  ${badgesHtml}
+                  ${coreBadge}
                   ${compatBadge}
                 </div>
-                <button class="btn-detail" type="button">상세</button>
+                <div class="part-footer-right">
+                  <span class="part-price">${lt.price.toLocaleString()}원</span>
+                  <button class="btn-detail" type="button">상세</button>
+                </div>
               </div>
             </div>
           `;
@@ -609,10 +606,11 @@
     });
     document.getElementById("wind-desc").textContent = evalResult.windProfile.desc;
 
-    document.getElementById("label-weight-misc").textContent = `총 이륙중량 (전선 +${evalResult.miscWeightG}g)`;
     document.getElementById("metric-weight").textContent = `${evalResult.totalWeightG.toLocaleString()} g`;
+    document.getElementById("metric-weight-sub").textContent = `전선 +${evalResult.miscWeightG}g 포함`;
 
     const twrEl = document.getElementById("metric-twr");
+    const twrSubEl = document.getElementById("metric-twr-sub");
     if (evalResult.twr !== null) {
       const tagMap = {
         danger: "부족",
@@ -626,17 +624,20 @@
         high: "warn",
         overpowered: "error"
       };
-      twrEl.textContent = `${evalResult.twr.toFixed(2)}:1 (호버 ${evalResult.hoverThrottlePct}% · ${
-        tagMap[evalResult.twrStatus] || ""
-      })`;
-      twrEl.className = "metric-value " + (clsMap[evalResult.twrStatus] || "");
+      const cls = clsMap[evalResult.twrStatus] || "";
+      twrEl.textContent = `${evalResult.twr.toFixed(2)} : 1`;
+      twrEl.className = "metric-value " + cls;
+      twrSubEl.textContent = `호버 ${evalResult.hoverThrottlePct}% · ${tagMap[evalResult.twrStatus] || ""}`;
+      twrSubEl.className = "metric-sub-badge " + cls;
     } else {
       twrEl.textContent = "-";
       twrEl.className = "metric-value";
+      twrSubEl.textContent = "-";
+      twrSubEl.className = "metric-sub-badge";
     }
 
     document.getElementById("metric-hover").textContent =
-      evalResult.hoverTimeMin !== null ? `약 ${evalResult.hoverTimeMin.toFixed(1)} 분` : "-";
+      evalResult.hoverTimeMin !== null ? `${evalResult.hoverTimeMin.toFixed(1)} 분` : "-";
     document.getElementById("metric-headroom").textContent =
       evalResult.payloadHeadroomG !== null
         ? `+${evalResult.payloadHeadroomG.toLocaleString()} g`

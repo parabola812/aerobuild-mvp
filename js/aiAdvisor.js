@@ -66,7 +66,13 @@
     const wantOcta = /옥타|octa|8모터|초고중량/.test(text);
     const wantHexa = /헥사|hexa|이중화|안전성/.test(text);
     const wantUltra = domain === "ultra_light";
-    const wantLongRange = /장시간|장거리|롱레인지|7인치|18분|20분/.test(text);
+    const userMessages = (messages || []).filter((m) => m.role === "user");
+    const lastUserText = userMessages.length
+      ? String(userMessages[userMessages.length - 1].text || "").toLowerCase()
+      : "";
+
+    const wantLongRange = /장시간|장거리|롱레인지|7인치|18분|20분|비행시간.*길|비행시간.*늘/.test(text);
+    const wantBudgetLight = /예산.*줄|저렴|가성비|경량화/.test(lastUserText);
     const wantHeavy = /라이다|lidar|고중량|운반|매핑|측량/.test(text);
 
     let mission = "cinematic";
@@ -77,6 +83,17 @@
     else if (wantCoaxX8 || wantOcta || wantHeavy) mission = "heavy_lift";
     else if (wantHexa || domain === "industrial" || /열화상|점검/.test(text)) mission = "inspection";
     else if (wantLongRange) mission = "long_range";
+
+    if (/헥사|hexa|이중화/.test(lastUserText) && targetPropInch > 0 && targetPropInch < 8) {
+      targetPropInch = 0;
+    }
+    if (/비행시간.*길|비행시간.*늘|장시간|롱레인지/.test(lastUserText) && !/(\d+)\s*인치/.test(lastUserText)) {
+      if (targetPropInch > 0 && targetPropInch < 7) targetPropInch = 7;
+      if (mission === "cinematic") mission = "long_range";
+    }
+    if (wantBudgetLight && !/(\d+)\s*인치/.test(lastUserText)) {
+      targetPropInch = 4;
+    }
 
     const explicitDeadcat = /데드캣|deadcat|프로펠러\s*안|프롭\s*안|화각|프롭\s*가림/.test(text);
     let layoutPreference = "auto";
@@ -94,15 +111,15 @@
 
     let weightTarget = "any";
     if (wantUltra) weightTarget = "under250g";
-    else if (/2kg|4종/.test(text)) weightTarget = "under2kg";
+    else if (/2kg|4종/.test(text) || wantBudgetLight) weightTarget = "under2kg";
 
     let flightTimeGoal = "standard";
-    if (wantLongRange || /장시간|오래/.test(text)) flightTimeGoal = "long";
-    else if (/단시간|기동|짧게/.test(text)) flightTimeGoal = "short";
+    if (wantLongRange || /장시간|오래|길게|늘려/.test(text)) flightTimeGoal = "long";
+    else if (/단시간|기동|짧게/.test(text) || wantBudgetLight) flightTimeGoal = "short";
 
-    const excludeFc = /보유.*pixhawk|pixhawk.*보유|fc\s*빼|fc\s*제외|자체\s*fc/.test(text);
-    const excludeNav = isIndoor || /gps\s*빼|gps\s*제외/.test(text);
-    const excludePayload = isResearch && (customPayloadG > 0 || /jetson|보유/.test(text));
+    const excludeFc = /보유.*pixhawk|pixhawk.*보유|fc.*제외|fc.*빼|자체\s*fc/.test(text);
+    const excludeNav = isIndoor || /gps.*제외|gps.*빼/.test(text);
+    const excludePayload = isResearch && (customPayloadG > 0 || /jetson|보유/.test(text)) && !/fc.*gps.*제외/.test(lastUserText);
     if (!isResearch) customPayloadG = 0;
     if (isResearch && excludePayload && customPayloadG === 0) customPayloadG = 450;
 

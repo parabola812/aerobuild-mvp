@@ -1095,8 +1095,13 @@
       }
     });
     const windInfo = data.windProfiles[state.windLevel] || data.windProfiles.moderate;
+    const twrText = evalResult.twr !== null && evalResult.twr !== undefined ? `${evalResult.twr.toFixed(2)}:1` : "-";
+    const hoverText =
+      evalResult.hoverTimeMin !== null && evalResult.hoverTimeMin !== undefined
+        ? `${evalResult.hoverTimeMin.toFixed(1)}분`
+        : "-";
     lines.push(
-      `현재 지표: 총이륙중량 ${evalResult.totalWeightG}g, TWR ${evalResult.twr.toFixed(2)}:1, 예상 호버링 ${evalResult.hoverMin.toFixed(1)}분, 풍량 ${windInfo.shortLabel}, 용도 ${state.purpose === "commercial" ? "영리" : "비영리"}, 자체 페이로드 ${state.customPayloadG}g, 총견적 ${evalResult.totalPrice.toLocaleString()}원`
+      `현재 지표: 총이륙중량 ${evalResult.totalWeightG}g, TWR ${twrText}, 예상 호버링 ${hoverText}, 풍량 ${windInfo.shortLabel}, 용도 ${state.purpose === "commercial" ? "영리" : "비영리"}, 자체 페이로드 ${state.customPayloadG}g, 총견적 ${evalResult.totalPrice.toLocaleString()}원`
     );
     return lines.join("\n");
   }
@@ -1155,7 +1160,8 @@
     if (ctxEl) {
       const frame = (data.parts.frame || []).find((p) => p.id === state.selected.frame);
       const frameShort = frame ? frame.name.split(" ")[0] : "기체";
-      ctxEl.textContent = `${frameShort} · ${ev.totalWeightG}g · TWR ${ev.twr.toFixed(2)} · ${ev.totalPrice.toLocaleString()}원`;
+      const twrShort = ev.twr !== null && ev.twr !== undefined ? ev.twr.toFixed(2) : "-";
+      ctxEl.textContent = `${frameShort} · ${ev.totalWeightG}g · TWR ${twrShort} · ${ev.totalPrice.toLocaleString()}원`;
     }
 
     const undoBtn = document.getElementById("btn-refine-undo");
@@ -1240,21 +1246,22 @@
     const clean = String(userText || "").trim();
     if (!clean || state.refineThinking) return;
 
-    const prevSnap = snapshotCurrentBuild();
-    const evalBefore = engine.evaluateBuild(data, state);
-    const currentBuildSummary = buildCurrentSummaryText(evalBefore);
-
-    if (!options.isRetry) {
-      state.lastRefinePrompt = clean;
-      state.messages.push({ role: "user", text: clean });
-      state.refineLog.push({ role: "user", text: clean });
-    }
-
-    state.refineThinking = true;
-    state.refineError = null;
-    renderRefinePopup(evalBefore);
-
+    let evalBefore = null;
     try {
+      const prevSnap = snapshotCurrentBuild();
+      evalBefore = engine.evaluateBuild(data, state);
+      const currentBuildSummary = buildCurrentSummaryText(evalBefore);
+
+      if (!options.isRetry) {
+        state.lastRefinePrompt = clean;
+        state.messages.push({ role: "user", text: clean });
+        state.refineLog.push({ role: "user", text: clean });
+      }
+
+      state.refineThinking = true;
+      state.refineError = null;
+      renderRefinePopup(evalBefore);
+
       const res = await aiAdvisor.runInterviewTurn(
         state.messages,
         Math.max(3, state.turnCount + 1),

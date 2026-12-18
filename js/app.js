@@ -18,6 +18,9 @@
     scopeMode: "narrow", // 'narrow' | 'all'
     allowedScope: null,
     aiMeta: null,
+    adaptations: [],
+    showRationale: false,
+    rightTab: "flight",
     windLevel: "moderate",
     purpose: "nonprofit",
     labor: "rtf",
@@ -71,6 +74,9 @@
     state.stage = "builder";
     state.scopeMode = "narrow";
     state.allowedScope = res.allowedScope || null;
+    state.adaptations = Array.isArray(res.adaptations) ? res.adaptations : [];
+    state.showRationale = false;
+    state.rightTab = "flight";
     state.aiMeta = {
       source: res.source,
       model: res.model,
@@ -284,11 +290,40 @@
     }
   }
 
-  function renderAiSummaryBar() {
+  function renderAiSummaryBar(evalResult) {
     const titleEl = document.getElementById("ai-sum-title");
     const srcEl = document.getElementById("ai-sum-source");
+    const chipEl = document.getElementById("ai-actual-chip");
     const ratEl = document.getElementById("ai-sum-rationale");
     const ptsEl = document.getElementById("ai-sum-points");
+    const drawerEl = document.getElementById("ai-rationale-drawer");
+    const toggleBtn = document.getElementById("btn-toggle-rationale");
+    const adaptBox = document.getElementById("ai-adaptation-box");
+
+    const f = evalResult && evalResult.selectedParts ? evalResult.selectedParts.frame : null;
+    const p = evalResult && evalResult.selectedParts ? evalResult.selectedParts.prop : null;
+    if (f) {
+      chipEl.textContent = `적용: ${f.name.split(" ")[0]}${p ? ` · ${p.diameterInch}"` : ""} · ${evalResult.totalWeightG.toLocaleString()}g`;
+      chipEl.classList.remove("hidden");
+    } else {
+      chipEl.classList.add("hidden");
+    }
+
+    drawerEl.classList.toggle("hidden", !state.showRationale);
+    toggleBtn.textContent = state.showRationale ? "상세 근거 ▴" : "상세 근거 ▾";
+
+    if (state.adaptations && state.adaptations.length > 0) {
+      adaptBox.classList.remove("hidden");
+      adaptBox.innerHTML = state.adaptations
+        .map(
+          (a) =>
+            `<div class="adapt-item"><strong>⚠ ${escapeHtml(a.title)}</strong><span>${escapeHtml(a.detail)}</span></div>`
+        )
+        .join("");
+    } else {
+      adaptBox.classList.add("hidden");
+      adaptBox.innerHTML = "";
+    }
 
     if (!state.aiMeta || !state.aiMeta.spec) {
       titleEl.textContent = "수동 3D 드론 설계 모드";
@@ -300,7 +335,7 @@
 
     const { spec, source, model } = state.aiMeta;
     titleEl.textContent = `◈ ${spec.summaryTitle}`;
-    srcEl.textContent = source === "gemini" ? `Gemini API (${model})` : "내장 3턴 설계 엔진";
+    srcEl.textContent = source === "gemini" ? `Gemini (${model})` : "내장 엔진";
     ratEl.textContent = spec.rationale;
     ptsEl.innerHTML = (spec.designPoints || []).map((pt) => `<li>${pt}</li>`).join("");
   }
@@ -315,13 +350,15 @@
     );
     const query = (state.searchQuery || "").trim().toLowerCase();
     const isNarrow = state.scopeMode === "narrow" && state.allowedScope && !query;
+    const showSearch = state.scopeMode === "all" || Boolean(query);
+    document.getElementById("catalog-search-bar").classList.toggle("hidden", !showSearch);
     document.getElementById("scope-narrow").classList.toggle("active", state.scopeMode === "narrow" && !query);
     document.getElementById("scope-all").classList.toggle("active", state.scopeMode === "all" || Boolean(query));
     document.getElementById("scope-subtitle").textContent = query
       ? `"${state.searchQuery}" 전체 ${totalCatalogCount}종 검색 중`
       : isNarrow
-      ? "AI 추천 범주 내 비교 후보만 표시 중"
-      : `전체 ${totalCatalogCount}종 실전 부품 표시 (호환 우선 정렬)`;
+      ? "AI 추천 호환 후보"
+      : `전체 ${totalCatalogCount}종 (호환 우선)`;
 
     data.categories.forEach((cat) => {
       const isExcluded = cat.skippable && state.excluded[cat.id];
@@ -535,16 +572,21 @@
       div.textContent = "⚠ " + msg;
       feed.appendChild(div);
     });
-    evalResult.notices.forEach((msg) => {
-      const div = document.createElement("div");
-      div.className = "alert-item alert-rd";
-      div.textContent = "ℹ " + msg;
-      feed.appendChild(div);
-    });
+    if (evalResult.overallStatus === "research") {
+      evalResult.notices
+        .filter((n) => !n.startsWith("기타 전선"))
+        .slice(0, 2)
+        .forEach((msg) => {
+          const div = document.createElement("div");
+          div.className = "alert-item alert-rd";
+          div.textContent = "ℹ " + msg;
+          feed.appendChild(div);
+        });
+    }
     if (evalResult.errors.length === 0 && evalResult.warnings.length === 0) {
       const div = document.createElement("div");
       div.className = "alert-item alert-ok";
-      div.textContent = `✓ ${evalResult.windProfile.label} 기준 TWR·기구·전장 호환성 모두 최적 범위입니다.`;
+      div.textContent = `✓ ${evalResult.windProfile.shortLabel} 기준 기구·전장 호환성 및 TWR 모두 적합 (전선 +${evalResult.miscWeightG}g 반영)`;
       feed.appendChild(div);
     }
   }
@@ -648,8 +690,20 @@
       laborWrap.appendChild(item);
     });
 
-    document.getElementById("parts-price").textContent = `${evalResult.partsPrice.toLocaleString()}원`;
-    document.getElementById("labor-price").textContent = `+${evalResult.laborOption.price.toLocaleString()}원`;
+    document.querySelectorAll(".rtab-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.rtab === state.rightTab);
+    });
+    document.getElementById("tab-pane-flight").classList.toggle("hidden", state.rightTab !== "flight");
+    document.getElementById("tab-pane-law").classList.toggle("hidden", state.rightTab !== "law");
+    document.getElementById("tab-pane-build").classList.toggle("hidden", state.rightTab !== "build");
+
+    const regMiniText = document.getElementById("reg-mini-text");
+    if (regMiniText) {
+      regMiniText.textContent = `${reg.tier} · ${reg.license.split(" (")[0]}`;
+    }
+
+    document.getElementById("price-breakdown-line").textContent =
+      `${evalResult.partsPrice.toLocaleString()}원 + ${evalResult.laborOption.price.toLocaleString()}원`;
     document.getElementById("total-price").textContent = `${evalResult.totalPrice.toLocaleString()}원`;
   }
 
@@ -992,8 +1046,8 @@
     document.getElementById("stage-builder").classList.toggle("hidden", state.stage !== "builder");
     if (state.stage !== "builder") return;
 
-    renderAiSummaryBar();
     const evalResult = engine.evaluateBuild(data, state);
+    renderAiSummaryBar(evalResult);
     renderCategories(evalResult);
 
     const spinBtn = document.getElementById("btn-toggle-spin");
@@ -1101,6 +1155,16 @@
       return;
     }
 
+    if (scene === "adaptation_demo") {
+      const r = aiAdvisor.runLocalInterviewTurn(
+        [{ role: "user", text: "데드캣 5kg 화물 운반용 물류 드론 고속 추격으로 짜줘" }],
+        3
+      );
+      const synth = aiAdvisor.synthesizeBuildAndScope(r.spec);
+      applySynthesizedResult({ source: "local", model: "내장 3턴 설계 엔진", spec: r.spec, ...synth });
+      return;
+    }
+
     if (scene === "part_detail") {
       const r = aiAdvisor.runLocalInterviewTurn(
         [{ role: "user", text: "여행 풍경 4K 촬영용 데드캣 2kg 이하 보통 야외용 드론 맞춰줘" }],
@@ -1141,6 +1205,26 @@
   // Event bindings
   resetInterview();
   renderStarterChips();
+
+  document.getElementById("btn-toggle-rationale").addEventListener("click", () => {
+    state.showRationale = !state.showRationale;
+    const evalResult = engine.evaluateBuild(data, state);
+    renderAiSummaryBar(evalResult);
+  });
+
+  document.querySelectorAll(".rtab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.rightTab = btn.dataset.rtab;
+      const evalResult = engine.evaluateBuild(data, state);
+      renderRightPanel(evalResult);
+    });
+  });
+
+  document.getElementById("reg-mini-summary").addEventListener("click", () => {
+    state.rightTab = "law";
+    const evalResult = engine.evaluateBuild(data, state);
+    renderRightPanel(evalResult);
+  });
 
   document.getElementById("btn-theme-toggle").addEventListener("click", toggleTheme);
   document.getElementById("btn-new-design").addEventListener("click", () => {

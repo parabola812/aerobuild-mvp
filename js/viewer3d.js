@@ -9,6 +9,9 @@
   let rotorGroups = [];
   let animId = null;
   let currentContainer = null;
+  let resizeObserver = null;
+  let lastViewportW = 0;
+  let lastViewportH = 0;
   let isSpinning = true;
   let webglFailed = false;
   let highlightedCat = null;
@@ -228,25 +231,47 @@
     }
   }
 
+  function syncRendererSize() {
+    if (!renderer || !camera || !currentContainer) return;
+    const rect = currentContainer.getBoundingClientRect();
+    const w = Math.round(rect.width || currentContainer.clientWidth || 0);
+    const h = Math.round(rect.height || currentContainer.clientHeight || 430);
+    if (w < 50 || h < 50) return;
+    if (w === lastViewportW && h === lastViewportH) return;
+
+    lastViewportW = w;
+    lastViewportH = h;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    if (scene) {
+      renderer.render(scene, camera);
+    }
+  }
+
   function ensureScene(container) {
     if (webglFailed || typeof root.THREE === "undefined") return false;
     if (renderer && currentContainer === container && container.contains(renderer.domElement)) {
+      syncRendererSize();
       return true;
     }
 
     try {
       const THREE = root.THREE;
       const palette = getThemeColors(THREE);
-      const width = Math.max(340, container.clientWidth || 560);
-      const height = 410;
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(260, Math.round(rect.width || container.clientWidth || 560));
+      const height = Math.max(320, Math.round(rect.height || container.clientHeight || 430));
 
       renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(width, height);
+      renderer.setSize(width, height, false);
       renderer.setClearColor(palette.viewerBg, 1);
 
       scene = new THREE.Scene();
       camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+      lastViewportW = width;
+      lastViewportH = height;
       updateCameraTransform();
 
       hemiLight = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, 0.92);
@@ -280,10 +305,22 @@
       currentContainer = container;
 
       const dom = renderer.domElement;
+      dom.style.display = "block";
       dom.style.width = "100%";
-      dom.style.height = height + "px";
+      dom.style.height = "100%";
       dom.style.borderRadius = "2px";
       dom.style.cursor = "grab";
+
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+        resizeObserver = null;
+      }
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => syncRendererSize());
+        resizeObserver.observe(container);
+      } else {
+        window.addEventListener("resize", syncRendererSize);
+      }
 
       dom.addEventListener("pointerdown", (e) => {
         camState.dragging = true;
@@ -643,6 +680,7 @@
     });
 
     applyHighlightToScene();
+    syncRendererSize();
     renderer.render(scene, camera);
     return true;
   }

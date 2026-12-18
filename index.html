@@ -85,18 +85,25 @@
 
   <!-- 2단계: 3D 컨피규레이터 & 좁혀진 바운더리 비교 화면 -->
   <main id="stage-builder" class="builder-wrap hidden">
-    <!-- 상단 AI 요약 바 -->
+    <!-- 상단 AI 요약 바 (기본 1줄 + 상세 근거 접힘 + 자동 보정 배너) -->
     <section id="ai-summary-bar" class="ai-summary-bar">
-      <div class="ai-sum-left">
-        <div class="ai-sum-title-row">
-          <strong id="ai-sum-title">맞춤형 드론 설계 결과</strong>
-          <span id="ai-sum-source" class="ai-source-pill"></span>
+      <div class="ai-sum-top">
+        <div class="ai-sum-left">
+          <div class="ai-sum-title-row">
+            <strong id="ai-sum-title">맞춤형 드론 설계 결과</strong>
+            <span id="ai-sum-source" class="ai-source-pill"></span>
+            <span id="ai-actual-chip" class="ai-actual-chip"></span>
+          </div>
         </div>
+        <div class="ai-sum-actions">
+          <button id="btn-toggle-rationale" class="btn-outline-sm btn-ghost-sm" type="button">상세 근거 ▾</button>
+          <button id="btn-reinterview" class="btn-outline-sm" type="button">AI 다시 질문하기</button>
+        </div>
+      </div>
+      <div id="ai-adaptation-box" class="ai-adaptation-box hidden"></div>
+      <div id="ai-rationale-drawer" class="ai-rationale-drawer hidden">
         <p id="ai-sum-rationale" class="ai-sum-rationale"></p>
         <ul id="ai-sum-points" class="ai-sum-points"></ul>
-      </div>
-      <div class="ai-sum-actions">
-        <button id="btn-reinterview" class="btn-outline-sm" type="button">AI 다시 질문하기</button>
       </div>
     </section>
 
@@ -106,16 +113,16 @@
       <section class="panel panel-left">
         <div class="panel-head">
           <div>
-            <h2>추천 부품 비교 (9모듈)</h2>
-            <span id="scope-subtitle" class="panel-sub">AI가 좁혀준 호환 후보만 표시 중</span>
+            <h2>추천 부품 (9모듈)</h2>
+            <span id="scope-subtitle" class="panel-sub">AI 추천 호환 후보</span>
           </div>
           <div class="mode-switch" role="group" aria-label="범주 모드">
-            <button id="scope-narrow" class="mode-btn active" type="button">추천 범주</button>
-            <button id="scope-all" class="mode-btn" type="button">전체 보기</button>
+            <button id="scope-narrow" class="mode-btn active" type="button">추천</button>
+            <button id="scope-all" class="mode-btn" type="button">전체</button>
           </div>
         </div>
 
-        <div class="catalog-search-bar">
+        <div id="catalog-search-bar" class="catalog-search-bar hidden">
           <input id="part-search-input" type="search" placeholder="부품 검색 (예: 22인치, 6015, 12S, FOC)" />
           <label class="compat-filter-label" title="현재 기체와 호환되는 부품만 필터링">
             <input id="part-compat-only" type="checkbox" />
@@ -124,29 +131,14 @@
         </div>
 
         <div id="category-list" class="category-accordion"></div>
-
-        <div class="custom-payload-box">
-          <div class="cp-header">
-            <label for="custom-payload-input"><strong>자체 보유 페이로드 무게</strong></label>
-            <span id="custom-payload-badge" class="cp-badge">0 g</span>
-          </div>
-          <p class="cp-desc">Jetson·LiDAR 등 자체 장비 무게 입력 시 전선류 포함 총중량·TWR에 즉시 반영됩니다.</p>
-          <div class="cp-inputs">
-            <input id="custom-payload-range" type="range" min="0" max="30000" step="50" value="0" />
-            <div class="cp-num-wrap">
-              <input id="custom-payload-input" type="number" min="0" max="50000" step="50" value="0" />
-              <span>g</span>
-            </div>
-          </div>
-        </div>
       </section>
 
       <!-- 중앙: Three.js 3D 인터랙티브 뷰어 -->
       <section class="panel panel-center">
         <div class="panel-head">
           <div>
-            <h2>3D 실시간 입체 설계도</h2>
-            <span id="layout-subtitle" class="panel-sub">드래그로 360° 회전 · 스크롤로 확대/축소</span>
+            <h2>3D 입체 설계도</h2>
+            <span id="layout-subtitle" class="panel-sub">드래그 회전 · 휠 확대/축소</span>
           </div>
           <div class="cam-controls">
             <button class="cam-btn active" data-cam="iso" type="button">3D 뷰</button>
@@ -159,39 +151,18 @@
         <div id="viewer-stage" class="viewer-stage"></div>
 
         <div class="legend-bar">
-          <span><i class="dot dot-frame"></i>프레임</span>
-          <span><i class="dot dot-motor"></i>모터</span>
-          <span><i class="dot dot-prop"></i>프롭</span>
-          <span><i class="dot dot-esc"></i>ESC</span>
-          <span><i class="dot dot-power"></i>전원</span>
-          <span><i class="dot dot-fc"></i>FC</span>
-          <span><i class="dot dot-battery"></i>배터리</span>
-          <span><i class="dot dot-nav"></i>GPS</span>
-          <span><i class="dot dot-payload"></i>임무장비</span>
           <span><i class="dot dot-coax"></i>동축하부</span>
           <span><i class="dot dot-custom"></i>자체슬롯</span>
           <span><i class="dot dot-err"></i>오류·간섭</span>
+          <span class="legend-hint">좌측 카드 호버 → 3D 부품 강조</span>
         </div>
 
         <div id="alert-feed" class="alert-feed"></div>
       </section>
 
-      <!-- 우측: 풍량별 TWR · 전선중량 · 법규 · 견적 -->
+      <!-- 우측: 핵심 수치 + 3탭(성능·풍량 / 항공법규 / 조립·장비) + 견적 -->
       <aside class="panel panel-right">
         <div id="status-banner" class="status-banner"></div>
-
-        <div class="wind-box">
-          <div class="wind-head">
-            <strong>비행 풍량 조건 (적정 TWR 연동)</strong>
-          </div>
-          <div class="wind-tabs" role="group" aria-label="풍량 및 비행 조건">
-            <button class="wind-btn" data-wind="calm" type="button">약풍·실내</button>
-            <button class="wind-btn active" data-wind="moderate" type="button">보통 야외</button>
-            <button class="wind-btn" data-wind="strong" type="button">강풍·해안</button>
-            <button class="wind-btn" data-wind="chase" type="button">고속 추격</button>
-          </div>
-          <div id="wind-desc" class="wind-desc"></div>
-        </div>
 
         <div class="metrics-grid">
           <div class="metric-card">
@@ -199,11 +170,11 @@
             <strong id="metric-weight" class="metric-value">0 g</strong>
           </div>
           <div class="metric-card">
-            <span class="metric-label">추중비(TWR) · 호버 스로틀</span>
+            <span class="metric-label">추중비(TWR) · 호버</span>
             <strong id="metric-twr" class="metric-value">-</strong>
           </div>
           <div class="metric-card">
-            <span class="metric-label">예상 호버링 (80%기준)</span>
+            <span class="metric-label">예상 호버링 (80%)</span>
             <strong id="metric-hover" class="metric-value">-</strong>
           </div>
           <div class="metric-card">
@@ -212,35 +183,79 @@
           </div>
         </div>
 
-        <div class="reg-card">
-          <div class="reg-head">
-            <div class="reg-title-col">
-              <strong>국내 드론 법규 자동 판별</strong>
-              <span id="reg-tier-badge" class="reg-tier"></span>
-            </div>
-            <div class="purpose-mini">
-              <button id="purpose-nonprofit" class="pm-btn active" type="button">비영리</button>
-              <button id="purpose-commercial" class="pm-btn" type="button">영리</button>
-            </div>
-          </div>
-          <ul id="reg-list" class="reg-list"></ul>
-          <div id="reg-tip" class="reg-tip hidden"></div>
+        <div class="right-tabs" role="tablist" aria-label="세부 설정 탭">
+          <button class="rtab-btn active" data-rtab="flight" type="button" role="tab">성능·풍량</button>
+          <button class="rtab-btn" data-rtab="law" type="button" role="tab">항공법규</button>
+          <button class="rtab-btn" data-rtab="build" type="button" role="tab">조립·장비</button>
         </div>
 
-        <div class="labor-card">
-          <h3>조립 · 출고 옵션</h3>
-          <div id="labor-options" class="labor-options"></div>
+        <div id="tab-pane-flight" class="rtab-pane">
+          <div class="wind-box">
+            <div class="wind-head">
+              <strong>비행 풍량 조건 (적정 TWR 연동)</strong>
+            </div>
+            <div class="wind-tabs" role="group" aria-label="풍량 및 비행 조건">
+              <button class="wind-btn" data-wind="calm" type="button">약풍·실내</button>
+              <button class="wind-btn active" data-wind="moderate" type="button">보통 야외</button>
+              <button class="wind-btn" data-wind="strong" type="button">강풍·해안</button>
+              <button class="wind-btn" data-wind="chase" type="button">고속 추격</button>
+            </div>
+            <div id="wind-desc" class="wind-desc"></div>
+          </div>
+
+          <button id="reg-mini-summary" class="reg-mini-card" type="button" title="항공법규 탭에서 자세히 보기">
+            <div>
+              <span class="reg-mini-lbl">국내 법규 요약</span>
+              <strong id="reg-mini-text">-</strong>
+            </div>
+            <span class="reg-mini-go">자세히 →</span>
+          </button>
+        </div>
+
+        <div id="tab-pane-law" class="rtab-pane hidden">
+          <div class="reg-card">
+            <div class="reg-head">
+              <div class="reg-title-col">
+                <strong>국내 드론 법규 자동 판별</strong>
+                <span id="reg-tier-badge" class="reg-tier"></span>
+              </div>
+              <div class="purpose-mini">
+                <button id="purpose-nonprofit" class="pm-btn active" type="button">비영리</button>
+                <button id="purpose-commercial" class="pm-btn" type="button">영리</button>
+              </div>
+            </div>
+            <ul id="reg-list" class="reg-list"></ul>
+            <div id="reg-tip" class="reg-tip hidden"></div>
+          </div>
+        </div>
+
+        <div id="tab-pane-build" class="rtab-pane hidden">
+          <div class="labor-card">
+            <h3>조립 · 출고 옵션</h3>
+            <div id="labor-options" class="labor-options"></div>
+          </div>
+
+          <div class="custom-payload-box">
+            <div class="cp-header">
+              <label for="custom-payload-input"><strong>자체 보유 페이로드 무게</strong></label>
+              <span id="custom-payload-badge" class="cp-badge">0 g</span>
+            </div>
+            <p class="cp-desc">Jetson·LiDAR 등 자체 장비 무게 입력 시 총중량·TWR에 즉시 반영됩니다.</p>
+            <div class="cp-inputs">
+              <input id="custom-payload-range" type="range" min="0" max="30000" step="50" value="0" />
+              <div class="cp-num-wrap">
+                <input id="custom-payload-input" type="number" min="0" max="50000" step="50" value="0" />
+                <span>g</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="quote-footer">
           <div class="price-summary">
             <div class="price-sub-row">
-              <span>부품 합계</span>
-              <span id="parts-price">0원</span>
-            </div>
-            <div class="price-sub-row">
-              <span>조립 공임</span>
-              <span id="labor-price">0원</span>
+              <span>부품 + 조립 공임</span>
+              <span id="price-breakdown-line">0원 + 0원</span>
             </div>
             <div class="price-total-row">
               <span>최종 예상 견적</span>

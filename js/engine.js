@@ -721,17 +721,29 @@
     const flightTimeGoal = s.flightTimeGoal || "standard";
     const weightTarget = s.weightTarget || "any";
     const targetPropInch = Number(s.targetPropInch) || 0;
-    const customPayloadG = Math.max(0, Number(s.customPayloadG) || 0);
+    const rawCustomPayloadG = Math.max(0, Number(s.customPayloadG) || 0);
+    const rawTargetPayloadG = Math.max(0, Number(s.targetPayloadG) || 0);
     const purpose = s.purpose === "commercial" ? "commercial" : "nonprofit";
     const labor = s.labor || (exclude.fc || exclude.nav ? "barebone" : "rtf");
     const preferDeadcat = s.preferDeadcat !== false;
     const redundancy = Boolean(s.redundancy);
 
-    const payloadId = selectPayloadId(data, s, exclude);
+    const payloadLookupG = !exclude.payload && mission !== "research" ? rawTargetPayloadG || rawCustomPayloadG : rawTargetPayloadG;
+    const payloadId = selectPayloadId(data, { ...s, targetPayloadG: payloadLookupG }, exclude);
     const navId = selectNavId(s, exclude);
-    const effectivePayloadG = payloadId
-      ? (getPart(data, "payload", payloadId)?.weightG || 0) + customPayloadG
-      : customPayloadG;
+    const chosenPayWeight = payloadId ? getPart(data, "payload", payloadId)?.weightG || 0 : 0;
+
+    // 연구용/자체보유가 아닐 때는 카탈로그 페이로드와 중복 합산되지 않도록 초과분(>150g)만 가산
+    const customPayloadG =
+      exclude.payload || mission === "research"
+        ? rawCustomPayloadG
+        : rawTargetPayloadG > 0 && rawTargetPayloadG > chosenPayWeight + 150
+        ? Math.round(rawTargetPayloadG - chosenPayWeight)
+        : rawCustomPayloadG > 0 && !rawTargetPayloadG && rawCustomPayloadG > chosenPayWeight + 150
+        ? Math.round(rawCustomPayloadG - chosenPayWeight)
+        : 0;
+
+    const effectivePayloadG = chosenPayWeight + customPayloadG;
 
     const frames = data.parts.frame || [];
     const batteries = data.parts.battery || [];
@@ -853,6 +865,9 @@
 
             // 6) 비행시간·임무 특성
             const hoverMin = evalRes.hoverTimeMin || 0;
+            if (hoverMin > 0 && hoverMin < 4) score -= 1200;
+            else if (hoverMin > 0 && hoverMin < 6) score -= 500;
+
             if (flightTimeGoal === "long") {
               score += Math.min(hoverMin, 35) * 14;
               if (prop.blades === 2) score += 45;
@@ -921,8 +936,44 @@
           selected: fallbackSelected,
           excluded: exclude
         },
-        allowedScope: fallbackScope
+        allowedScope: fallbackScope,
+        adaptations: []
       };
+    }
+
+    // 설계 자동 보정 사유(adaptations) 진단
+    const adaptations = [];
+    const layoutNames = data.layoutLabels || {};
+    if (layoutPref !== "auto" && best.frame.layoutType !== layoutPref) {
+      const reqName = layoutNames[layoutPref] || layoutPref;
+      const actName = layoutNames[best.frame.layoutType] || best.frame.name;
+      const hasRequestedValid = candidates.some((c) => c.frame.layoutType === layoutPref);
+      const reasonText = hasRequestedValid
+        ? `현재 비행시간·중량 조건에서 ${actName} 구조의 종합 호환·효율 점수가 더 높아 대체 적용했습니다.`
+        : `요청하신 ${reqName} 프레임군에서는 탑재 하중(${effectivePayloadG.toLocaleString()}g)과 비행 조건(${windProfile.shortLabel}, 최소 TWR ${windProfile.minTwr.toFixed(1)})을 오류 없이 만족하는 조합이 없어, 더 높은 추력을 확보할 수 있는 ${actName} 구조로 자동 보정했습니다.`;
+      adaptations.push({
+        kind: "layout",
+        title: `기체 구조 자동 보정 (${reqName.split(" ")[0]} → ${actName.split(" ")[0]})`,
+        detail: reasonText
+      });
+    }
+    if (targetPropInch > 0 && Math.abs(best.prop.diameterInch - targetPropInch) >= 2) {
+      adaptations.push({
+        kind: "prop",
+        title: `프로펠러 치수 보정 (${targetPropInch}" 요청 → ${best.prop.diameterInch}" 적용)`,
+        detail: `요구 하중(${effectivePayloadG.toLocaleString()}g)·추력비 조건을 맞추기 위해 ${targetPropInch}인치 대신 ${best.prop.diameterInch}인치 프롭과 ${best.frame.name} 조합을 선정했습니다.`
+      });
+    }
+    if (
+      (weightTarget === "under250g" && best.evalRes.totalWeightG > 250) ||
+      (weightTarget === "under2kg" && best.evalRes.totalWeightG > 2000)
+    ) {
+      const limitStr = weightTarget === "under250g" ? "250g 이하" : "2kg 이하(4종)";
+      adaptations.push({
+        kind: "weight",
+        title: `목표 중량 초과 안내 (${limitStr} → ${best.evalRes.totalWeightG.toLocaleString()}g)`,
+        detail: `요청하신 임무 장비(${effectivePayloadG.toLocaleString()}g)·추력 여유를 충족하는 부품 조합상 ${limitStr} 규격 내에서 구성이 불가해 ${best.evalRes.totalWeightG.toLocaleString()}g 체급으로 상향 설계했습니다.`
+      });
     }
 
     // 동적 allowedScope 구성: 선정된 부품이 항상 0번("AI 추천") + 유사 체급 호환 대안 3~4개
@@ -1022,7 +1073,8 @@
         battery: scopeBats.slice(0, 5),
         nav: scopeNavs.slice(0, 4),
         payload: scopePayloads.slice(0, 4)
-      }
+      },
+      adaptations
     };
   }
 

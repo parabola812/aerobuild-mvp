@@ -129,7 +129,7 @@
       optMaxTwr: 3.2,
       warnMaxTwr: 4.0
     };
-    const isMicroFrame = rawFrame && rawFrame.id === "frame_m180_whoop";
+    const isMicroFrame = Boolean(rawFrame && rawFrame.wheelbaseMm <= 215);
     const windProfile = {
       ...baseWind,
       optMaxTwr: isMicroFrame ? baseWind.optMaxTwr + 0.6 : baseWind.optMaxTwr,
@@ -561,11 +561,478 @@
     return { compatible: true, reason: "호환 적합" };
   }
 
+  const catalogIndexCache = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+
+  /**
+   * 100+종 카탈로그에서 프레임-모터-프롭 호환 트리를 사전 인덱싱해 솔버 탐색 속도를 극대화합니다.
+   */
+  function buildCatalogIndex(data) {
+    if (catalogIndexCache && catalogIndexCache.has(data)) {
+      return catalogIndexCache.get(data);
+    }
+    const frames = data.parts.frame || [];
+    const motors = data.parts.motor || [];
+    const props = data.parts.prop || [];
+
+    const motorsByFrame = {};
+    const propsByFrameMotor = {};
+
+    frames.forEach((f) => {
+      const mList = motors.filter(
+        (m) => f.motorMounts.includes(m.mountPattern) && m.minPropInch <= f.maxPropInch
+      );
+      motorsByFrame[f.id] = mList;
+
+      mList.forEach((m) => {
+        const key = `${f.id}|${m.id}`;
+        const pList = props
+          .filter(
+            (p) =>
+              p.diameterInch <= f.maxPropInch &&
+              p.diameterInch >= m.minPropInch &&
+              p.diameterInch <= m.maxPropInch &&
+              m.allowedBlades.includes(p.blades) &&
+              m.shaftType === p.hubType
+          )
+          .sort((a, b) => b.diameterInch / f.maxPropInch - a.diameterInch / f.maxPropInch);
+        propsByFrameMotor[key] = pList;
+      });
+    });
+
+    const idx = { motorsByFrame, propsByFrameMotor };
+    if (catalogIndexCache) catalogIndexCache.set(data, idx);
+    return idx;
+  }
+
+  function pickBestEsc(data, frame, motor, battery, preferredMinMargin) {
+    const escs = (data.parts.esc || []).filter((e) => {
+      if (e.escType === "4in1" && frame.motorCount > e.channels) return false;
+      if (e.mountSizeMm && !frame.stackMounts.includes(e.mountSizeMm)) return false;
+      if (battery.cells < e.minCells || battery.cells > e.maxCells) return false;
+      if (motor.maxCurrentA > e.maxCurrentA) return false;
+      return true;
+    });
+    if (escs.length === 0) return null;
+    escs.sort((a, b) => {
+      const aMargin = a.maxCurrentA >= motor.maxCurrentA * (preferredMinMargin || 1.15) ? 0 : 1;
+      const bMargin = b.maxCurrentA >= motor.maxCurrentA * (preferredMinMargin || 1.15) ? 0 : 1;
+      if (aMargin !== bMargin) return aMargin - bMargin;
+      return a.maxCurrentA - b.maxCurrentA;
+    });
+    return escs[0];
+  }
+
+  function pickBestFc(data, frame, mission) {
+    const fcs = (data.parts.fc || []).filter(
+      (f) => f.maxMotorChannels >= frame.motorCount && frame.stackMounts.includes(f.mountSizeMm)
+    );
+    if (fcs.length === 0) return null;
+    const prefOrder =
+      mission === "ultra_heavy"
+        ? ["fc_cube_orange", "fc_pixhawk_6c", "fc_h743_pro", "fc_f405_std", "fc_f4_mini"]
+        : mission === "research" || mission === "heavy_lift" || mission === "inspection" || frame.motorCount >= 6
+        ? ["fc_pixhawk_6c", "fc_cube_orange", "fc_h743_pro", "fc_f405_std", "fc_f4_mini"]
+        : mission === "action_chase" && frame.wheelbaseMm >= 340
+        ? ["fc_h743_pro", "fc_f405_std", "fc_pixhawk_6c", "fc_f4_mini"]
+        : frame.wheelbaseMm <= 215
+        ? ["fc_f4_mini", "fc_f405_std", "fc_h743_pro"]
+        : ["fc_f405_std", "fc_h743_pro", "fc_pixhawk_6c", "fc_f4_mini"];
+
+    fcs.sort((a, b) => {
+      const ia = prefOrder.indexOf(a.id);
+      const ib = prefOrder.indexOf(b.id);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    return fcs[0];
+  }
+
+  function pickBestPower(data, frame, motor, battery, fc, escExcluded) {
+    const totalCurrent = motor.maxCurrentA * frame.motorCount;
+    const powers = (data.parts.power || []).filter((p) => {
+      if (battery.cells < p.minCells || battery.cells > p.maxCells) return false;
+      if (totalCurrent > p.maxTotalCurrentA) return false;
+      if (fc && fc.requiresPmu && !p.forPixhawk) return false;
+      return true;
+    });
+    if (powers.length === 0) return null;
+    powers.sort((a, b) => a.maxTotalCurrentA - b.maxTotalCurrentA);
+    return powers[0];
+  }
+
+  function selectPayloadId(data, spec, exclude) {
+    if (exclude.payload) return null;
+    const payloads = data.parts.payload || [];
+    const targetG = Number(spec.targetPayloadG) || 0;
+    const m = spec.mission || "cinematic";
+
+    if (targetG > 0) {
+      const sorted = payloads.slice().sort((a, b) => {
+        const diffA = Math.abs(a.weightG - targetG) + (a.weightG < targetG * 0.7 ? 2000 : 0);
+        const diffB = Math.abs(b.weightG - targetG) + (b.weightG < targetG * 0.7 ? 2000 : 0);
+        return diffA - diffB;
+      });
+      return sorted[0].id;
+    }
+
+    if (m === "ultra_light" || spec.weightTarget === "under250g") return "pay_micro_hd";
+    if (m === "research") return "pay_micro_hd";
+    if (m === "action_chase") {
+      return Number(spec.customPayloadG) >= 500 ? "pay_mirrorless_cine" : "pay_action_gimbal";
+    }
+    if (m === "inspection") return "pay_thermal_dual";
+    if (m === "heavy_lift") return "pay_lidar_map";
+    if (m === "ultra_heavy") return "pay_cargo_15kg";
+    return "pay_action_gimbal";
+  }
+
+  function selectNavId(spec, exclude) {
+    if (exclude.nav) return null;
+    if (spec.indoorNoGps) return "nav_elrs_only";
+    if (spec.mission === "ultra_light" || spec.weightTarget === "under250g") return "nav_m10_elrs";
+    if (
+      spec.mission === "ultra_heavy" ||
+      spec.mission === "heavy_lift" ||
+      spec.mission === "inspection"
+    ) {
+      return "nav_rtk_telem";
+    }
+    return "nav_m10_elrs";
+  }
+
+  /**
+   * 인덱싱된 호환 트리를 이용해 요구사양(프롭 크기, 페이로드, 풍량, 중량제한, 구조)에 가장 적합한
+   * 9모듈 조합과 동적 비교 범주(allowedScope)를 1~5ms 이내에 산출합니다.
+   */
+  function solveOptimalBuild(data, spec) {
+    const s = spec || {};
+    const index = buildCatalogIndex(data);
+    const exclude = {
+      esc: Boolean(s.exclude && s.exclude.esc),
+      power: Boolean(s.exclude && s.exclude.power),
+      fc: Boolean(s.exclude && s.exclude.fc),
+      nav: Boolean(s.exclude && s.exclude.nav),
+      payload: Boolean(s.exclude && s.exclude.payload)
+    };
+
+    const mission = s.mission || "cinematic";
+    const layoutPref = s.layoutPreference || "auto";
+    const windLevel = data.windProfiles && data.windProfiles[s.windLevel] ? s.windLevel : "moderate";
+    const windProfile = data.windProfiles[windLevel];
+    const flightTimeGoal = s.flightTimeGoal || "standard";
+    const weightTarget = s.weightTarget || "any";
+    const targetPropInch = Number(s.targetPropInch) || 0;
+    const customPayloadG = Math.max(0, Number(s.customPayloadG) || 0);
+    const purpose = s.purpose === "commercial" ? "commercial" : "nonprofit";
+    const labor = s.labor || (exclude.fc || exclude.nav ? "barebone" : "rtf");
+    const preferDeadcat = s.preferDeadcat !== false;
+    const redundancy = Boolean(s.redundancy);
+
+    const payloadId = selectPayloadId(data, s, exclude);
+    const navId = selectNavId(s, exclude);
+    const effectivePayloadG = payloadId
+      ? (getPart(data, "payload", payloadId)?.weightG || 0) + customPayloadG
+      : customPayloadG;
+
+    const frames = data.parts.frame || [];
+    const batteries = data.parts.battery || [];
+    const candidates = [];
+
+    for (const frame of frames) {
+      if (weightTarget === "under250g" && frame.wheelbaseMm > 220) continue;
+
+      const compatibleMotors = index.motorsByFrame[frame.id] || [];
+      for (const motor of compatibleMotors) {
+        const compatibleProps = index.propsByFrameMotor[`${frame.id}|${motor.id}`] || [];
+        if (compatibleProps.length === 0) continue;
+
+        for (const prop of compatibleProps) {
+          for (const battery of batteries) {
+            if (battery.cells < motor.minCells || battery.cells > motor.maxCells) continue;
+
+            const fc = exclude.fc ? null : pickBestFc(data, frame, mission);
+            if (!exclude.fc && !fc) continue;
+
+            const esc = exclude.esc ? null : pickBestEsc(data, frame, motor, battery, 1.15);
+            if (!exclude.esc && !esc) continue;
+
+            const power = exclude.power ? null : pickBestPower(data, frame, motor, battery, fc, exclude.esc);
+            if (!exclude.power && !power) continue;
+
+            const selected = {
+              frame: frame.id,
+              motor: motor.id,
+              prop: prop.id,
+              esc: esc ? esc.id : null,
+              power: power ? power.id : null,
+              fc: fc ? fc.id : null,
+              battery: battery.id,
+              nav: navId,
+              payload: payloadId
+            };
+
+            const buildState = {
+              purpose,
+              windLevel,
+              labor,
+              customPayloadG,
+              selected,
+              excluded: exclude
+            };
+            const evalRes = evaluateBuild(data, buildState);
+            if (evalRes.errors.length > 0) continue;
+
+            let score = 1000;
+
+            // 1) 지정 프롭 크기 매칭 (예: 22인치 요구 시 정확히 22인치 매칭)
+            if (targetPropInch > 0) {
+              const diff = Math.abs(prop.diameterInch - targetPropInch);
+              if (diff <= 0.5) score += 600;
+              else if (diff <= 1.5) score += 260 - diff * 80;
+              else score -= diff * 90;
+              score += (prop.diameterInch / frame.maxPropInch) * 160;
+            }
+
+            // 2) 중량 규제 목표
+            if (weightTarget === "under250g") {
+              score += evalRes.totalWeightG <= 250 ? 550 : -1500;
+            } else if (weightTarget === "under2kg") {
+              score += evalRes.totalWeightG <= 2000 ? 320 : -900;
+            }
+
+            // 3) 기체 구조(Layout) 적합성
+            if (layoutPref !== "auto") {
+              if (frame.layoutType === layoutPref) score += 320;
+              else score -= 180;
+            } else {
+              if (mission === "research") {
+                if (frame.id === "frame_x500_quad") score += 620;
+                else if (frame.id === "frame_y6_550") score += 360;
+                if (frame.wheelbaseMm < 400) score -= 350;
+              }
+              if (redundancy) score += frame.redundancy ? 220 : -180;
+              if ((mission === "cinematic" || mission === "long_range" || mission === "action_chase") && preferDeadcat) {
+                if (frame.layoutType === "quad_deadcat") score += 170;
+              }
+              if (mission === "inspection" && (frame.layoutType === "hexa_6" || frame.layoutType === "coax_x8")) {
+                score += 170;
+              }
+              if (mission === "ultra_heavy" && frame.motorCount >= 6) score += 160;
+              if (mission === "heavy_lift" && (frame.layoutType === "coax_x8" || frame.layoutType === "octa_8")) {
+                score += 160;
+              }
+            }
+
+            // 3.5) 배터리-프레임 중량 비율 현실성 보정 (소형 프레임에 1.4kg 초대형 팩 탑재 방지)
+            const batFrameRatio = battery.weightG / Math.max(45, frame.weightG);
+            if (batFrameRatio > 2.8) {
+              score -= (batFrameRatio - 2.8) * 260;
+            }
+            if (mission === "cinematic" && targetPropInch === 0 && weightTarget !== "under250g" && frame.wheelbaseMm < 245) {
+              score -= 220;
+            }
+            if (
+              weightTarget === "any" &&
+              (mission === "cinematic" || mission === "long_range" || mission === "research") &&
+              evalRes.totalWeightG <= 2000
+            ) {
+              score += 110;
+            }
+
+            // 4) 프레임 대비 프롭 직경 활용률 (대형 프레임에 소형 프롭 방지)
+            const util = prop.diameterInch / frame.maxPropInch;
+            if (util >= 0.85) score += 140 * util;
+            else if (util < 0.72) score -= 160;
+
+            // 5) 풍량 조건별 TWR 최적 구간 점수
+            const targetTwr = (windProfile.minTwr + windProfile.optMaxTwr) * 0.5;
+            if (evalRes.twrStatus === "optimal") {
+              score += 240 - Math.abs(evalRes.twr - targetTwr) * 45;
+            } else if (evalRes.twrStatus === "high") {
+              score += 30 - Math.abs(evalRes.twr - targetTwr) * 35;
+            }
+
+            // 6) 비행시간·임무 특성
+            const hoverMin = evalRes.hoverTimeMin || 0;
+            if (flightTimeGoal === "long") {
+              score += Math.min(hoverMin, 35) * 14;
+              if (prop.blades === 2) score += 45;
+              if (hoverMin >= 15) score += 80;
+            } else if (flightTimeGoal === "short") {
+              score -= battery.weightG * 0.12;
+              if (prop.blades === 3) score += 45;
+            } else {
+              score += Math.min(hoverMin, 24) * 5;
+            }
+
+            if (mission === "action_chase" && prop.blades === 3) score += 55;
+            if (mission === "ultra_light" && frame.wheelbaseMm <= 215) score += 120;
+
+            // 7) 과스펙·불필요한 비용 억제 (동일 성능이면 적정 체급 우선)
+            if (effectivePayloadG > 0 && effectivePayloadG <= 500 && frame.wheelbaseMm > 750 && targetPropInch === 0) {
+              score -= 220;
+            }
+            score -= evalRes.totalPrice / 60000;
+            score -= frame.wheelbaseMm / 95;
+
+            candidates.push({
+              score,
+              build: buildState,
+              evalRes,
+              frame,
+              motor,
+              prop,
+              esc,
+              power,
+              fc,
+              battery
+            });
+          }
+        }
+      }
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    const best = candidates[0];
+
+    // 최선 조합이 전혀 없을 경우 최소한 호환 오류 없는 첫 조합 또는 기본 안전망
+    if (!best) {
+      const fallbackFrame = frames[2]; // Aero-DC5
+      const fallbackSelected = {
+        frame: fallbackFrame.id,
+        motor: "motor_2306_cine",
+        prop: "prop_5_3b",
+        esc: exclude.esc ? null : "esc_4in1_45a",
+        power: exclude.power ? null : "pwr_pdb_5v12v",
+        fc: exclude.fc ? null : "fc_f405_std",
+        battery: "bat_4s_4500",
+        nav: navId,
+        payload: payloadId
+      };
+      const fallbackScope = {};
+      data.categories.forEach((c) => {
+        fallbackScope[c.id] = (data.parts[c.id] || []).slice(0, 4).map((p) => p.id);
+      });
+      return {
+        build: {
+          purpose,
+          windLevel,
+          labor,
+          customPayloadG,
+          selected: fallbackSelected,
+          excluded: exclude
+        },
+        allowedScope: fallbackScope
+      };
+    }
+
+    // 동적 allowedScope 구성: 선정된 부품이 항상 0번("AI 추천") + 유사 체급 호환 대안 3~4개
+    const sel = best.build.selected;
+    const altFrames = [];
+    for (const c of candidates) {
+      if (!altFrames.includes(c.frame.id)) altFrames.push(c.frame.id);
+      if (altFrames.length >= 4) break;
+    }
+
+    const bf = best.frame;
+    const bm = best.motor;
+    const bp = best.prop;
+    const bb = best.battery;
+    const bfc = best.fc;
+
+    const scopeMotors = [bm.id];
+    (index.motorsByFrame[bf.id] || []).forEach((m) => {
+      if (!scopeMotors.includes(m.id)) scopeMotors.push(m.id);
+    });
+
+    const scopeProps = [bp.id];
+    (index.propsByFrameMotor[`${bf.id}|${bm.id}`] || []).forEach((p) => {
+      if (!scopeProps.includes(p.id)) scopeProps.push(p.id);
+    });
+    // 다른 대안 프레임용 프롭도 1~2개 추가해 프레임 변경 시 바로 비교 가능하도록 보완
+    (data.parts.prop || []).forEach((p) => {
+      if (scopeProps.length < 5 && Math.abs(p.diameterInch - bp.diameterInch) <= 2 && !scopeProps.includes(p.id)) {
+        scopeProps.push(p.id);
+      }
+    });
+
+    const scopeEscs = sel.esc ? [sel.esc] : [];
+    (data.parts.esc || []).forEach((e) => {
+      if (
+        !scopeEscs.includes(e.id) &&
+        !(e.escType === "4in1" && bf.motorCount > e.channels) &&
+        e.maxCurrentA >= bm.maxCurrentA &&
+        bb.cells >= e.minCells &&
+        bb.cells <= e.maxCells
+      ) {
+        scopeEscs.push(e.id);
+      }
+    });
+
+    const scopePowers = sel.power ? [sel.power] : [];
+    (data.parts.power || []).forEach((p) => {
+      if (
+        !scopePowers.includes(p.id) &&
+        bb.cells >= p.minCells &&
+        bb.cells <= p.maxCells &&
+        bm.maxCurrentA * bf.motorCount <= p.maxTotalCurrentA
+      ) {
+        scopePowers.push(p.id);
+      }
+    });
+
+    const scopeFcs = sel.fc ? [sel.fc] : [];
+    (data.parts.fc || []).forEach((f) => {
+      if (!scopeFcs.includes(f.id) && f.maxMotorChannels >= bf.motorCount) {
+        scopeFcs.push(f.id);
+      }
+    });
+
+    const scopeBats = [bb.id];
+    (data.parts.battery || []).forEach((b) => {
+      if (!scopeBats.includes(b.id) && b.cells >= bm.minCells && b.cells <= bm.maxCells) {
+        scopeBats.push(b.id);
+      }
+    });
+
+    const scopeNavs = sel.nav ? [sel.nav] : [];
+    (data.parts.nav || []).forEach((n) => {
+      if (!scopeNavs.includes(n.id)) scopeNavs.push(n.id);
+    });
+
+    const scopePayloads = sel.payload ? [sel.payload] : [];
+    (data.parts.payload || []).forEach((p) => {
+      const refW = best.evalRes.selectedParts.payload ? best.evalRes.selectedParts.payload.weightG : effectivePayloadG;
+      if (
+        !scopePayloads.includes(p.id) &&
+        Math.abs(p.weightG - refW) <= Math.max(400, refW * 1.1)
+      ) {
+        scopePayloads.push(p.id);
+      }
+    });
+
+    return {
+      build: best.build,
+      allowedScope: {
+        frame: altFrames.slice(0, 4),
+        motor: scopeMotors.slice(0, 5),
+        prop: scopeProps.slice(0, 5),
+        esc: scopeEscs.slice(0, 4),
+        power: scopePowers.slice(0, 4),
+        fc: scopeFcs.slice(0, 4),
+        battery: scopeBats.slice(0, 5),
+        nav: scopeNavs.slice(0, 4),
+        payload: scopePayloads.slice(0, 4)
+      }
+    };
+  }
+
   const exported = {
     evaluateBuild,
     evaluateRegulation,
     checkPartCompatibility,
-    getQtyAndUnit
+    getQtyAndUnit,
+    buildCatalogIndex,
+    solveOptimalBuild
   };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = exported;

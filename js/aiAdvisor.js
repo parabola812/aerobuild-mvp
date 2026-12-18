@@ -3,8 +3,8 @@
     if (/250g|초경량|무자격|면제|손바닥|한손|초소형|타이니|시네우프|whoop|미니\s*드론|작은\s*드론/.test(text)) return "ultra_light";
     if (/연구|실험|베어본|jetson|pixhawk|모션캡처|자율비행|보유\s*중인/.test(text)) return "research";
     if (/액션|추격|따라가|차량|자동차|드리프트|레이싱|고속|스포츠|질주|시속/.test(text)) return "action_chase";
-    if (/점검|열화상|측량|라이다|lidar|방제|매핑|송전선|교량|구조물|풍력|터빈|발전기|태양광|검사|진단|외벽|배관|플랜트|감시/.test(text)) return "industrial";
-    if (/촬영|영화|영상|시네마|풍경|여행|카메라|짐벌/.test(text)) return "cinematic";
+    if (/점검|열화상|측량|라이다|lidar|방제|매핑|송전선|교량|구조물|풍력|터빈|발전기|태양광|검사|진단|외벽|배관|플랜트|감시|물류|배송|택배|카고|화물|농업/.test(text)) return "industrial";
+    if (/촬영|영화|영상|시네마|풍경|여행|카메라|짐벌|미러리스/.test(text)) return "cinematic";
     return "general";
   }
 
@@ -17,18 +17,39 @@
     const domain = detectDomain(text);
 
     let customPayloadG = 0;
-    const payloadMatches = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(kg|g)\b/gi)];
+    let targetPayloadG = 0;
+    const payloadMatches = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(kg|g|l|리터)\b/gi)];
     for (const m of payloadMatches) {
       const val = parseFloat(m[1]);
       const unit = m[2].toLowerCase();
       const after = text.slice(m.index + m[0].length, m.index + m[0].length + 8);
       if (!after.includes("이하") && !after.includes("미만")) {
-        const g = unit === "kg" ? Math.round(val * 1000) : Math.round(val);
-        if (g >= 50 && g <= 10000) customPayloadG = g;
+        const g =
+          unit === "kg" || unit === "l" || unit === "리터" ? Math.round(val * 1000) : Math.round(val);
+        if (g >= 50 && g <= 30000) {
+          customPayloadG = g;
+          targetPayloadG = g;
+        }
       }
     }
 
-    const isCommercial = /사업|영리|점검|방제|측량|산업|배송|상업|영화\s*현장/.test(text);
+    if (/20\s*l|20\s*리터/.test(text)) targetPayloadG = 21500;
+    else if (/15\s*kg/.test(text)) targetPayloadG = 15800;
+    else if (/10\s*l|10\s*리터/.test(text)) targetPayloadG = 11000;
+    else if (/5\s*kg/.test(text)) targetPayloadG = 5500;
+    else if (/멀티스펙트럴|1\.85\s*kg/.test(text)) targetPayloadG = 1850;
+    else if (/라이다|lidar|980\s*g/.test(text)) targetPayloadG = 980;
+    else if (/미러리스|750\s*g/.test(text)) targetPayloadG = 750;
+    else if (/열화상|420\s*g/.test(text)) targetPayloadG = 420;
+
+    let targetPropInch = 0;
+    const propMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:인치|inch|")/i);
+    if (propMatch) {
+      const pVal = parseFloat(propMatch[1]);
+      if (pVal >= 2.5 && pVal <= 36) targetPropInch = pVal;
+    }
+
+    const isCommercial = /사업|영리|점검|방제|측량|산업|배송|상업|영화\s*현장|물류|택배/.test(text);
     const isIndoor = /실내|모션캡처|gps\s*빼|gps\s*제외/.test(text);
     const isResearch = domain === "research";
 
@@ -42,28 +63,34 @@
       !/true-x|최고\s*가속/.test(text);
     const wantCoaxX8 = /x8|동축/.test(text);
     const wantCoaxY6 = /y6/.test(text);
-    const wantOcta = /옥타|octa|8모터|초고중량|방제/.test(text);
+    const wantOcta = /옥타|octa|8모터|초고중량/.test(text);
     const wantHexa = /헥사|hexa|이중화|안전성/.test(text);
     const wantUltra = domain === "ultra_light";
     const wantLongRange = /장시간|장거리|롱레인지|7인치|18분|20분/.test(text);
     const wantHeavy = /라이다|lidar|고중량|운반|매핑|측량/.test(text);
 
+    let mission = "cinematic";
+    if (wantUltra) mission = "ultra_light";
+    else if (isResearch) mission = "research";
+    else if (domain === "action_chase") mission = "action_chase";
+    else if (/20l|15kg|10l|5kg|20kg|30kg|40kg|1종|초대형|농업\s*방제|방제|카고|화물|물류|택배|배송/.test(text)) mission = "ultra_heavy";
+    else if (wantCoaxX8 || wantOcta || wantHeavy) mission = "heavy_lift";
+    else if (wantHexa || domain === "industrial" || /열화상|점검/.test(text)) mission = "inspection";
+    else if (wantLongRange) mission = "long_range";
+
+    const explicitDeadcat = /데드캣|deadcat|프로펠러\s*안|프롭\s*안|화각|프롭\s*가림/.test(text);
     let layoutPreference = "auto";
     if (wantCoaxX8) layoutPreference = "coax_x8";
     else if (wantCoaxY6) layoutPreference = "coax_y6";
     else if (wantOcta) layoutPreference = "octa_8";
     else if (wantHexa) layoutPreference = "hexa_6";
     else if (/true-x|최고\s*가속/.test(text)) layoutPreference = "quad_x";
-    else if (preferDeadcat) layoutPreference = "quad_deadcat";
-
-    let mission = "cinematic";
-    if (wantUltra) mission = "ultra_light";
-    else if (isResearch) mission = "research";
-    else if (domain === "action_chase") mission = "action_chase";
-    else if (/20l|15kg|20kg|30kg|40kg|1종|초대형|농업\s*방제|카고|화물\s*운송/.test(text)) mission = "ultra_heavy";
-    else if (wantCoaxX8 || wantOcta || wantHeavy) mission = "heavy_lift";
-    else if (wantHexa || domain === "industrial" || /열화상|점검/.test(text)) mission = "inspection";
-    else if (wantLongRange) mission = "long_range";
+    else if (
+      explicitDeadcat ||
+      (preferDeadcat && (mission === "cinematic" || mission === "long_range" || mission === "action_chase"))
+    ) {
+      layoutPreference = "quad_deadcat";
+    }
 
     let weightTarget = "any";
     if (wantUltra) weightTarget = "under250g";
@@ -116,6 +143,18 @@
         }`
       );
       designPoints.push(`자체 페이로드 ${customPayloadG}g + 전선류 50g 반영 TWR 2.90`);
+    } else if (targetPropInch >= 21 && targetPropInch <= 24) {
+      summaryTitle = `${targetPropInch}인치 프롭 기반 중량 산업·물류 맞춤 설계`;
+      rationale = `${targetPropInch}인치 대형 카본 프롭과 고토크 12S 모터를 인덱싱 매칭해 프롭-모터-프레임 간섭 없이 최적 추중비를 맞췄습니다.`;
+      designPoints.push(`${targetPropInch}인치 폴딩 카본 프롭 + U8 6015/7015 고토크 모터 자동 매칭`);
+      designPoints.push("12S 80A FOC 개별 ESC + 500A 이중 PMU 버스바");
+      designPoints.push("전선류 중량 및 국내 항공안전법 중량 등급 자동 판별");
+    } else if (targetPayloadG >= 4500 && targetPayloadG < 13000) {
+      summaryTitle = `중형 ${Math.round(targetPayloadG / 1000)}급(${(targetPayloadG / 1000).toFixed(1)}kg) 산업·물류/방제 맞춤 구성`;
+      rationale = "탑재 페이로드 중량에 맞춰 22~30인치 프롭과 12S 고효율 동력계 중 최적 균형 조합을 자동 선정했습니다.";
+      designPoints.push("페이로드 중량 최적화 다로터 프레임 (이중화 지원)");
+      designPoints.push("12S 고전압 FOC 개별 ESC + 이중 PMU 버스바 + Cube/Pixhawk");
+      designPoints.push("비행 풍량 조건별 TWR·전선류 중량 실시간 반영");
     } else if (layoutPreference === "coax_x8" || mission === "heavy_lift") {
       summaryTitle = "컴팩트 고중량 동축반전 X8 산업용 구성 (8로터)";
       rationale =
@@ -155,11 +194,15 @@
 
     const hasWindOrSpeed = /강풍|바람|해안|산악|약풍|실내|보통|야외|시속|km|고속|저속|풍력|터빈|고층|교량/.test(text);
     const hasWeightOrTime =
-      /250g|2kg|4종|3종|고중량|장시간|단시간|표준|10분|15분|20분|롱레인지|장거리|7인치/.test(text) ||
+      /250g|2kg|4종|3종|2종|1종|고중량|장시간|단시간|표준|10분|15분|20분|롱레인지|장거리|7인치|5kg|10l|15kg|20l|인치/.test(
+        text
+      ) ||
       customPayloadG > 0 ||
-      /열화상|라이다|lidar|짐벌|액션캠|고프로|시네마/.test(text);
+      targetPayloadG > 0 ||
+      targetPropInch > 0 ||
+      /열화상|라이다|lidar|짐벌|액션캠|고프로|시네마|미러리스/.test(text);
     const hasLayoutOrPower =
-      /데드캣|프로펠러\s*안|프롭\s*안|화각|헥사|동축|x8|y6|옥타|true-x|최고\s*가속|이중화|표준\s*고정|6s|베어본|pixhawk|fc\s*제외|자체\s*보유/.test(
+      /데드캣|프로펠러\s*안|프롭\s*안|화각|헥사|동축|x8|y6|옥타|true-x|최고\s*가속|이중화|표준\s*고정|6s|12s|14s|베어본|pixhawk|fc\s*제외|자체\s*보유|인치/.test(
         text
       );
 
@@ -182,6 +225,8 @@
         preferDeadcat,
         indoorNoGps: isIndoor,
         customPayloadG,
+        targetPayloadG,
+        targetPropInch,
         exclude: {
           esc: false,
           power: false,
@@ -409,7 +454,25 @@
     return { status: "ready", spec };
   }
 
+  function getEngineAndData() {
+    let eng = root.AEROBUILD_ENGINE;
+    let data = root.AEROBUILD_DATA;
+    if ((!eng || !data) && typeof require === "function") {
+      try {
+        if (!data) data = require("../data/parts.js");
+        if (!eng) eng = require("./engine.js");
+      } catch (_) {
+        // ignore in browser
+      }
+    }
+    return { eng, data };
+  }
+
   function synthesizeBuildAndScope(spec) {
+    const { eng, data } = getEngineAndData();
+    if (eng && data && typeof eng.solveOptimalBuild === "function") {
+      return eng.solveOptimalBuild(data, spec);
+    }
     const s = spec || {};
     const exclude = {
       esc: Boolean(s.exclude && s.exclude.esc),
@@ -418,297 +481,26 @@
       nav: Boolean(s.exclude && s.exclude.nav),
       payload: Boolean(s.exclude && s.exclude.payload)
     };
-
-    let selected;
-    let labor = "rtf";
-    let scope;
-
-    if (s.mission === "action_chase") {
-      const use7 = s.flightTimeGoal === "long" || s.weightTarget === "any" && s.layoutPreference === "auto" && s.customPayloadG > 300;
-      const useDeadcat = s.layoutPreference !== "quad_x";
-      if (use7) {
-        selected = {
-          frame: "frame_f320_dc7",
-          motor: "motor_2806",
-          prop: "prop_7_3b",
-          esc: "esc_4in1_45a",
-          power: "pwr_pdb_5v12v",
-          fc: "fc_f405_std",
-          battery: "bat_6s_6000",
-          nav: "nav_m10_elrs",
-          payload: "pay_action_gimbal"
-        };
-        scope = {
-          frame: ["frame_f320_dc7", "frame_f260_dc"],
-          motor: ["motor_2806"],
-          prop: ["prop_7_3b", "prop_7_2b"],
-          esc: ["esc_4in1_45a"],
-          power: ["pwr_pdb_5v12v"],
-          fc: ["fc_f405_std", "fc_pixhawk_6c"],
-          battery: ["bat_6s_6000"],
-          nav: ["nav_m10_elrs", "nav_rtk_telem"],
-          payload: ["pay_action_gimbal", "pay_micro_hd"]
-        };
-      } else {
-        selected = {
-          frame: useDeadcat ? "frame_f260_dc" : "frame_f250_x",
-          motor: "motor_2207",
-          prop: "prop_5_3b",
-          esc: "esc_4in1_45a",
-          power: "pwr_pdb_5v12v",
-          fc: "fc_f405_std",
-          battery: "bat_4s_4500",
-          nav: "nav_m10_elrs",
-          payload: "pay_action_gimbal"
-        };
-        scope = {
-          frame: ["frame_f260_dc", "frame_f250_x", "frame_f320_dc7"],
-          motor: ["motor_2207", "motor_2306_cine"],
-          prop: ["prop_5_3b", "prop_5_2b"],
-          esc: ["esc_4in1_45a"],
-          power: ["pwr_pdb_5v12v"],
-          fc: ["fc_f405_std", "fc_pixhawk_6c"],
-          battery: ["bat_4s_4500", "bat_6s_6000", "bat_4s_1500"],
-          nav: ["nav_m10_elrs", "nav_elrs_only"],
-          payload: ["pay_action_gimbal", "pay_micro_hd"]
-        };
-      }
-    } else if (s.mission === "ultra_light" || s.weightTarget === "under250g") {
-      selected = {
-        frame: "frame_m180_whoop",
-        motor: "motor_1404",
-        prop: "prop_3_3b",
-        esc: "esc_4in1_20a",
-        power: "pwr_micro_bec",
-        fc: "fc_f4_mini",
-        battery: "bat_3s_850",
-        nav: s.indoorNoGps ? "nav_elrs_only" : "nav_m10_elrs",
-        payload: "pay_micro_hd"
-      };
-      scope = {
-        frame: ["frame_m180_whoop", "frame_f250_x"],
-        motor: ["motor_1404"],
-        prop: ["prop_3_3b"],
-        esc: ["esc_4in1_20a"],
-        power: ["pwr_micro_bec"],
-        fc: ["fc_f4_mini"],
-        battery: ["bat_3s_850"],
-        nav: ["nav_m10_elrs", "nav_elrs_only"],
-        payload: ["pay_micro_hd"]
-      };
-    } else if (s.mission === "ultra_heavy") {
-      const useCoaxCargo = s.layoutPreference === "coax_x8";
-      if (useCoaxCargo) {
-        selected = {
-          frame: "frame_x1200_coax8",
-          motor: "motor_8110",
-          prop: "prop_26_2b",
-          esc: "esc_ind_120a",
-          power: "pwr_titan_800a",
-          fc: "fc_pixhawk_6c",
-          battery: "bat_12s_28000",
-          nav: "nav_rtk_telem",
-          payload: "pay_cargo_15kg"
-        };
-      } else {
-        selected = {
-          frame: "frame_o1500_cargo",
-          motor: "motor_10010",
-          prop: "prop_32_2b",
-          esc: "esc_ind_120a",
-          power: "pwr_titan_800a",
-          fc: "fc_pixhawk_6c",
-          battery: "bat_14s_30000",
-          nav: "nav_rtk_telem",
-          payload: "pay_agri_20l"
-        };
-      }
-      scope = {
-        frame: ["frame_o1500_cargo", "frame_x1200_coax8", "frame_o900_octa"],
-        motor: ["motor_10010", "motor_8110", "motor_5010"],
-        prop: ["prop_32_2b", "prop_26_2b", "prop_18_2b"],
-        esc: ["esc_ind_120a", "esc_ind_60a"],
-        power: ["pwr_titan_800a", "pwr_heavy_pdb"],
-        fc: ["fc_pixhawk_6c"],
-        battery: ["bat_14s_30000", "bat_12s_28000", "bat_12s_16000"],
-        nav: ["nav_rtk_telem"],
-        payload: ["pay_agri_20l", "pay_cargo_15kg", "pay_lidar_map"]
-      };
-    } else if (s.layoutPreference === "octa_8") {
-      selected = {
-        frame: "frame_o900_octa",
-        motor: "motor_5010",
-        prop: "prop_18_2b",
-        esc: "esc_ind_60a",
-        power: "pwr_heavy_pdb",
-        fc: "fc_pixhawk_6c",
-        battery: "bat_12s_16000",
-        nav: "nav_rtk_telem",
-        payload: "pay_lidar_map"
-      };
-      scope = {
-        frame: ["frame_o900_octa", "frame_x1200_coax8", "frame_o1500_cargo", "frame_x650_coax8"],
-        motor: ["motor_5010", "motor_8110", "motor_10010"],
-        prop: ["prop_18_2b", "prop_26_2b", "prop_32_2b"],
-        esc: ["esc_ind_60a", "esc_ind_120a"],
-        power: ["pwr_heavy_pdb", "pwr_titan_800a", "pwr_pm02d"],
-        fc: ["fc_pixhawk_6c"],
-        battery: ["bat_12s_16000", "bat_12s_28000", "bat_14s_30000"],
-        nav: ["nav_rtk_telem"],
-        payload: ["pay_lidar_map", "pay_cargo_15kg", "pay_agri_20l", "pay_thermal_dual"]
-      };
-    } else if (s.layoutPreference === "coax_x8" || s.mission === "heavy_lift") {
-      selected = {
-        frame: "frame_x650_coax8",
-        motor: "motor_4114",
-        prop: "prop_15_2b",
-        esc: "esc_ind_40a",
-        power: "pwr_pm02d",
-        fc: "fc_pixhawk_6c",
-        battery: "bat_6s_10000",
-        nav: "nav_rtk_telem",
-        payload: "pay_lidar_map"
-      };
-      scope = {
-        frame: ["frame_x650_coax8", "frame_o900_octa", "frame_h680_hexa"],
-        motor: ["motor_4114", "motor_5010"],
-        prop: ["prop_15_2b"],
-        esc: ["esc_ind_40a", "esc_ind_60a"],
-        power: ["pwr_pm02d", "pwr_heavy_pdb"],
-        fc: ["fc_pixhawk_6c"],
-        battery: ["bat_6s_10000", "bat_6s_6000"],
-        nav: ["nav_rtk_telem", "nav_m10_elrs"],
-        payload: ["pay_lidar_map", "pay_thermal_dual"]
-      };
-    } else if (s.layoutPreference === "coax_y6") {
-      selected = {
-        frame: "frame_y6_550",
-        motor: "motor_3508",
-        prop: "prop_13_2b",
-        esc: "esc_ind_40a",
-        power: "pwr_pm02d",
-        fc: "fc_pixhawk_6c",
-        battery: "bat_6s_6000",
-        nav: "nav_rtk_telem",
-        payload: "pay_thermal_dual"
-      };
-      scope = {
-        frame: ["frame_y6_550", "frame_h680_hexa"],
-        motor: ["motor_3508"],
-        prop: ["prop_13_2b", "prop_10_2b"],
-        esc: ["esc_ind_40a"],
-        power: ["pwr_pm02d", "pwr_pdb_5v12v"],
-        fc: ["fc_pixhawk_6c", "fc_f405_std"],
-        battery: ["bat_6s_6000", "bat_6s_10000"],
-        nav: ["nav_rtk_telem", "nav_m10_elrs"],
-        payload: ["pay_thermal_dual", "pay_action_gimbal"]
-      };
-    } else if (s.layoutPreference === "hexa_6" || s.mission === "inspection" || s.redundancy) {
-      selected = {
-        frame: "frame_h680_hexa",
-        motor: "motor_3508",
-        prop: "prop_13_2b",
-        esc: "esc_ind_40a",
-        power: "pwr_pm02d",
-        fc: "fc_pixhawk_6c",
-        battery: "bat_6s_6000",
-        nav: "nav_rtk_telem",
-        payload: "pay_thermal_dual"
-      };
-      scope = {
-        frame: ["frame_h680_hexa", "frame_y6_550", "frame_x650_coax8"],
-        motor: ["motor_3508"],
-        prop: ["prop_13_2b", "prop_10_2b"],
-        esc: ["esc_ind_40a", "esc_ind_60a"],
-        power: ["pwr_pm02d", "pwr_heavy_pdb"],
-        fc: ["fc_pixhawk_6c", "fc_f405_std"],
-        battery: ["bat_6s_6000", "bat_6s_10000"],
-        nav: ["nav_rtk_telem", "nav_m10_elrs"],
-        payload: ["pay_thermal_dual", "pay_action_gimbal", "pay_lidar_map"]
-      };
-    } else if (s.mission === "research") {
-      labor = exclude.fc || exclude.nav ? "barebone" : "rtf";
-      selected = {
-        frame: "frame_x500_quad",
-        motor: "motor_3508",
-        prop: "prop_10_2b",
-        esc: "esc_4in1_45a",
-        power: exclude.fc ? "pwr_pdb_5v12v" : "pwr_pm02d",
-        fc: "fc_pixhawk_6c",
-        battery: "bat_6s_6000",
-        nav: s.indoorNoGps ? "nav_elrs_only" : "nav_m10_elrs",
-        payload: "pay_micro_hd"
-      };
-      scope = {
-        frame: ["frame_x500_quad", "frame_y6_550"],
-        motor: ["motor_3508"],
-        prop: ["prop_10_2b", "prop_13_2b"],
-        esc: ["esc_4in1_45a", "esc_ind_40a"],
-        power: ["pwr_pdb_5v12v", "pwr_pm02d"],
-        fc: ["fc_pixhawk_6c", "fc_f405_std"],
-        battery: ["bat_6s_6000", "bat_6s_10000"],
-        nav: ["nav_elrs_only", "nav_m10_elrs", "nav_rtk_telem"],
-        payload: ["pay_micro_hd", "pay_action_gimbal"]
-      };
-    } else if (s.mission === "long_range" || s.flightTimeGoal === "long") {
-      selected = {
-        frame: "frame_f320_dc7",
-        motor: "motor_2806",
-        prop: "prop_7_2b",
-        esc: "esc_4in1_45a",
-        power: "pwr_pdb_5v12v",
-        fc: "fc_f405_std",
-        battery: "bat_6s_6000",
-        nav: "nav_m10_elrs",
-        payload: "pay_action_gimbal"
-      };
-      scope = {
-        frame: ["frame_f320_dc7", "frame_f260_dc"],
-        motor: ["motor_2806"],
-        prop: ["prop_7_2b", "prop_7_3b"],
-        esc: ["esc_4in1_45a"],
-        power: ["pwr_pdb_5v12v", "pwr_pm02d"],
-        fc: ["fc_f405_std", "fc_pixhawk_6c"],
-        battery: ["bat_6s_6000", "bat_4s_4500"],
-        nav: ["nav_m10_elrs", "nav_rtk_telem"],
-        payload: ["pay_action_gimbal", "pay_micro_hd"]
-      };
-    } else {
-      const useDeadcat = s.layoutPreference !== "quad_x";
-      selected = {
-        frame: useDeadcat ? "frame_f260_dc" : "frame_f250_x",
-        motor: "motor_2306_cine",
-        prop: "prop_5_3b",
-        esc: "esc_4in1_45a",
-        power: "pwr_pdb_5v12v",
-        fc: "fc_f405_std",
-        battery: "bat_4s_4500",
-        nav: s.indoorNoGps ? "nav_elrs_only" : "nav_m10_elrs",
-        payload: "pay_action_gimbal"
-      };
-      scope = {
-        frame: ["frame_f260_dc", "frame_f250_x", "frame_f320_dc7"],
-        motor: ["motor_2306_cine", "motor_2212", "motor_2207"],
-        prop: ["prop_5_3b", "prop_5_2b"],
-        esc: ["esc_4in1_45a"],
-        power: ["pwr_pdb_5v12v"],
-        fc: ["fc_f405_std", "fc_pixhawk_6c"],
-        battery: ["bat_4s_4500", "bat_4s_1500"],
-        nav: ["nav_m10_elrs", "nav_elrs_only"],
-        payload: ["pay_action_gimbal", "pay_micro_hd"]
-      };
-    }
-
     return {
       build: {
         purpose: s.purpose === "commercial" ? "commercial" : "nonprofit",
         windLevel: s.windLevel || "moderate",
-        labor,
+        labor: exclude.fc || exclude.nav ? "barebone" : "rtf",
         customPayloadG: Math.max(0, Number(s.customPayloadG) || 0),
-        selected,
+        selected: {
+          frame: "frame_f260_dc",
+          motor: "motor_2306_cine",
+          prop: "prop_5_3b",
+          esc: exclude.esc ? null : "esc_4in1_45a",
+          power: exclude.power ? null : "pwr_pdb_5v12v",
+          fc: exclude.fc ? null : "fc_f405_std",
+          battery: "bat_4s_4500",
+          nav: exclude.nav ? null : "nav_m10_elrs",
+          payload: exclude.payload ? null : "pay_action_gimbal"
+        },
         excluded: exclude
       },
-      allowedScope: scope
+      allowedScope: null
     };
   }
 

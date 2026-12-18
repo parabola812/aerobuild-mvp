@@ -26,6 +26,15 @@
     camPreset: "iso",
     openCategory: "frame",
     detailTarget: null,
+    searchQuery: "",
+    compatOnly: false,
+    statement: {
+      buyer: "고객 (기관·연구실)",
+      receiver: "담당자",
+      date: new Date().toISOString().slice(0, 10),
+      vatMode: "included",
+      note: ""
+    },
     selected: {
       frame: "frame_f260_dc",
       motor: "motor_2306_cine",
@@ -300,12 +309,19 @@
     const list = document.getElementById("category-list");
     list.innerHTML = "";
 
-    const isNarrow = state.scopeMode === "narrow" && state.allowedScope;
-    document.getElementById("scope-narrow").classList.toggle("active", isNarrow);
-    document.getElementById("scope-all").classList.toggle("active", !isNarrow);
-    document.getElementById("scope-subtitle").textContent = isNarrow
+    const totalCatalogCount = data.categories.reduce(
+      (sum, c) => sum + ((data.parts[c.id] || []).length),
+      0
+    );
+    const query = (state.searchQuery || "").trim().toLowerCase();
+    const isNarrow = state.scopeMode === "narrow" && state.allowedScope && !query;
+    document.getElementById("scope-narrow").classList.toggle("active", state.scopeMode === "narrow" && !query);
+    document.getElementById("scope-all").classList.toggle("active", state.scopeMode === "all" || Boolean(query));
+    document.getElementById("scope-subtitle").textContent = query
+      ? `"${state.searchQuery}" 전체 ${totalCatalogCount}종 검색 중`
+      : isNarrow
       ? "AI 추천 범주 내 비교 후보만 표시 중"
-      : "전체 48종 부품 표시 (자유·과추력 테스트 가능)";
+      : `전체 ${totalCatalogCount}종 실전 부품 표시 (호환 우선 정렬)`;
 
     data.categories.forEach((cat) => {
       const isExcluded = cat.skippable && state.excluded[cat.id];
@@ -377,14 +393,47 @@
         const scopedIds = isNarrow ? state.allowedScope[cat.id] || [] : null;
         let hiddenCount = 0;
 
-        allParts.forEach((part, idx) => {
+        // 호환 부품 우선 정렬 (narrow 모드에서는 AI 추천 순서 유지)
+        const decorated = allParts.map((part, idx) => {
           const isSel = state.selected[cat.id] === part.id;
           const compat = engine.checkPartCompatibility(data, state, cat.id, part);
+          const inScope = !isNarrow || !scopedIds || scopedIds.includes(part.id) || isSel;
+          const scopeRank = scopedIds ? scopedIds.indexOf(part.id) : -1;
+          const searchHay = [
+            part.name,
+            part.summary || "",
+            (part.badges || []).join(" "),
+            part.detail ? part.detail.dims || "" : ""
+          ]
+            .join(" ")
+            .toLowerCase();
+          const matchesQuery = !query || searchHay.includes(query);
+          const matchesCompat = !state.compatOnly || compat.compatible || isSel;
 
-          if (isNarrow && scopedIds && !scopedIds.includes(part.id) && !isSel) {
+          return { part, idx, isSel, compat, inScope, scopeRank, matchesQuery, matchesCompat };
+        });
+
+        decorated.sort((a, b) => {
+          if (isNarrow) {
+            const ar = a.scopeRank === -1 ? 999 : a.scopeRank;
+            const br = b.scopeRank === -1 ? 999 : b.scopeRank;
+            if (ar !== br) return ar - br;
+          }
+          if (a.isSel !== b.isSel) return a.isSel ? -1 : 1;
+          if (a.compat.compatible !== b.compat.compatible) return a.compat.compatible ? -1 : 1;
+          return a.idx - b.idx;
+        });
+
+        let shownCount = 0;
+        decorated.forEach(({ part, isSel, compat, inScope, matchesQuery, matchesCompat }) => {
+          if (!inScope) {
             hiddenCount++;
             return;
           }
+          if (!matchesQuery || !matchesCompat) {
+            return;
+          }
+          shownCount++;
 
           const lt = engine.getQtyAndUnit(cat.id, part, evalResult.motorCount);
           const item = document.createElement("div");
@@ -433,6 +482,13 @@
           item.querySelector(".btn-detail").addEventListener("click", () => openDetailModal(cat, part));
           body.appendChild(item);
         });
+
+        if (shownCount === 0) {
+          const emptyNote = document.createElement("div");
+          emptyNote.className = "filter-note";
+          emptyNote.textContent = "조건(검색어/호환 필터)에 해당하는 부품이 이 카테고리에 없습니다.";
+          body.appendChild(emptyNote);
+        }
 
         if (isNarrow && hiddenCount > 0) {
           const note = document.createElement("div");
@@ -608,65 +664,314 @@
     document.getElementById("detail-modal").classList.remove("hidden");
   }
 
-  function openQuoteModal() {
-    const evalResult = engine.evaluateBuild(data, state);
-    const nowStr = new Date().toLocaleDateString("ko-KR");
-    const purposeLabel = state.purpose === "commercial" ? "영리 · 사업용" : "비영리 · 연구용";
-    document.getElementById("modal-meta").textContent =
-      `발행일 ${nowStr} · ${evalResult.windProfile.label} · ${purposeLabel} · ${evalResult.overallLabel}`;
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
 
-    let rowsHtml = "";
+  function parseDateParts(isoStr) {
+    const fallback = new Date();
+    if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) {
+      const y = String(fallback.getFullYear());
+      const m = String(fallback.getMonth() + 1).padStart(2, "0");
+      const d = String(fallback.getDate()).padStart(2, "0");
+      return { y, m, d };
+    }
+    const [y, m, d] = isoStr.split("-");
+    return { y, m, d };
+  }
+
+  function buildStatementItems(evalResult) {
+    const items = [];
     data.categories.forEach((cat) => {
       const isEx = cat.skippable && state.excluded[cat.id];
       const part = evalResult.selectedParts[cat.id];
       const lt = evalResult.lineTotals[cat.id];
       if (isEx) {
-        rowsHtml += `<tr><td>${cat.label}</td><td><strong>[자체 보유 / 미포함]</strong> 연구용 제외 슬롯</td><td class="num">0 g</td><td class="num">0원</td></tr>`;
+        items.push({
+          name: `${cat.label} — [자체 보유 / 제외] 연구용 개방 슬롯`,
+          unit: "식",
+          qty: 1,
+          unitPrice: 0,
+          subtotal: 0,
+          weightG: 0
+        });
       } else if (part) {
-        rowsHtml += `<tr><td>${cat.label}</td><td>${part.name}${lt.qty > 1 ? ` (×${lt.qty})` : ""}</td><td class="num">${lt.weightG} g</td><td class="num">${lt.price.toLocaleString()}원</td></tr>`;
+        const unitPrice = lt.qty > 0 ? Math.round(lt.price / lt.qty) : lt.price;
+        items.push({
+          name: `${part.name}${part.detail && part.detail.dims ? ` (${part.detail.dims.split("·")[0].trim()})` : ""}`,
+          unit: lt.qty > 1 ? "EA" : "SET",
+          qty: lt.qty,
+          unitPrice,
+          subtotal: lt.price,
+          weightG: lt.weightG
+        });
       }
     });
 
-    rowsHtml += `<tr><td>기타 전장·체결류</td><td>실리콘 배선, XT60/90 커넥터, 볼트·너트 추정 중량</td><td class="num">${evalResult.miscWeightG} g</td><td class="num">포함</td></tr>`;
+    items.push({
+      name: `기타 전장·체결류 (실리콘 배선, 커넥터, 볼트·너트 / ${evalResult.miscWeightG}g)`,
+      unit: "식",
+      qty: 1,
+      unitPrice: 0,
+      subtotal: 0,
+      weightG: evalResult.miscWeightG,
+      priceIncludedText: "포함"
+    });
 
     if (evalResult.customPayloadG > 0) {
-      rowsHtml += `<tr><td>자체 임무장비</td><td>사용자 보유 커스텀 페이로드</td><td class="num">${evalResult.customPayloadG} g</td><td class="num">0원</td></tr>`;
+      items.push({
+        name: `자체 보유 임무장비 페이로드 (${evalResult.customPayloadG.toLocaleString()} g)`,
+        unit: "식",
+        qty: 1,
+        unitPrice: 0,
+        subtotal: 0,
+        weightG: evalResult.customPayloadG
+      });
     }
 
-    rowsHtml += `<tr><td>조립 공임</td><td>${evalResult.laborOption.label}</td><td class="num">-</td><td class="num">${evalResult.laborOption.price.toLocaleString()}원</td></tr>`;
+    if (evalResult.laborOption.price > 0 || evalResult.laborOption.id !== "diy") {
+      items.push({
+        name: `조립·비행 세팅 공임 (${evalResult.laborOption.label})`,
+        unit: "식",
+        qty: 1,
+        unitPrice: evalResult.laborOption.price,
+        subtotal: evalResult.laborOption.price,
+        weightG: 0
+      });
+    }
 
+    if (state.statement.note && state.statement.note.trim()) {
+      items.push({
+        name: `비고: ${state.statement.note.trim()}`,
+        unit: "-",
+        qty: "-",
+        unitPrice: 0,
+        subtotal: 0,
+        isNote: true
+      });
+    }
+
+    return items;
+  }
+
+  function renderQuoteStatement() {
+    const evalResult = engine.evaluateBuild(data, state);
+    const { y, m, d } = parseDateParts(state.statement.date);
+    const purposeLabel = state.purpose === "commercial" ? "영리 · 사업용" : "비영리 · 연구용";
+    document.getElementById("modal-meta").textContent =
+      `발행일 ${y}-${m}-${d} · ${evalResult.windProfile.label} · ${purposeLabel} · ${evalResult.overallLabel}`;
+
+    const totalVatIncl = evalResult.totalPrice;
+    const supplyAmount = Math.round(totalVatIncl / 1.1);
+    const vatAmount = totalVatIncl - supplyAmount;
+    const isSplitVat = state.statement.vatMode === "split";
+    const items = buildStatementItems(evalResult);
+
+    let itemRowsHtml = items
+      .map((it) => {
+        if (it.isNote) {
+          return `<tr>
+            <td class="c">${m}</td>
+            <td class="c">${d}</td>
+            <td>${escapeHtml(it.name)}</td>
+            <td class="c">-</td>
+            <td class="c">-</td>
+            <td class="r">-</td>
+            <td class="r">-</td>
+          </tr>`;
+        }
+        return `<tr>
+          <td class="c">${m}</td>
+          <td class="c">${d}</td>
+          <td>${escapeHtml(it.name)}</td>
+          <td class="c">${it.unit}</td>
+          <td class="c">${it.qty}</td>
+          <td class="r">${it.priceIncludedText ? "포함" : it.unitPrice.toLocaleString()}</td>
+          <td class="r">${it.priceIncludedText ? "포함" : it.subtotal.toLocaleString()}</td>
+        </tr>`;
+      })
+      .join("");
+
+    itemRowsHtml += `
+      <tr class="stmt-blank-marker">
+        <td class="c">${m}</td>
+        <td class="c">${d}</td>
+        <td colspan="5" class="c">*** 이 하 여 백 ***</td>
+      </tr>
+      <tr class="stmt-empty-row"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      <tr class="stmt-empty-row"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    `;
+
+    const serialNo = `AB-${y}${m}${d}-01`;
+    const buyerDisplay = escapeHtml(state.statement.buyer || "고객 (기관·연구실)");
+    const receiverDisplay = escapeHtml(state.statement.receiver || "담당자");
     const reg = evalResult.regulation;
     const twrStr = evalResult.twr ? `${evalResult.twr.toFixed(2)}:1 (호버 ${evalResult.hoverThrottlePct}%)` : "-";
     const hoverStr = evalResult.hoverTimeMin ? `약 ${evalResult.hoverTimeMin.toFixed(1)}분` : "-";
 
-    document.getElementById("modal-body").innerHTML = `
-      <table class="quote-table">
-        <thead><tr><th>구분</th><th>선택 부품 및 수량</th><th class="num">중량</th><th class="num">금액</th></tr></thead>
-        <tbody>${rowsHtml}</tbody>
-        <tfoot>
-          <tr>
-            <th colspan="2">총 이륙 중량 (MTOW, 전선 포함) / 최종 견적 합계</th>
-            <th class="num">${evalResult.totalWeightG.toLocaleString()} g</th>
-            <th class="num" style="color:#1d4ed8;font-size:15px">${evalResult.totalPrice.toLocaleString()}원</th>
-          </tr>
-        </tfoot>
-      </table>
-      <div class="quote-summary-grid">
+    const stampSvg = `
+      <svg class="stmt-stamp" viewBox="0 0 72 72" width="54" height="54" aria-hidden="true">
+        <circle cx="36" cy="36" r="31" fill="none" stroke="#c81e1e" stroke-width="2.6" />
+        <circle cx="36" cy="36" r="26" fill="none" stroke="#c81e1e" stroke-width="0.9" />
+        <text x="36" y="29" text-anchor="middle" fill="#c81e1e" font-size="10.5" font-weight="800">에어로</text>
+        <text x="36" y="42" text-anchor="middle" fill="#c81e1e" font-size="10.5" font-weight="800">빌드인</text>
+        <text x="36" y="54" text-anchor="middle" fill="#c81e1e" font-size="8.5" font-weight="700">모의견적</text>
+      </svg>
+    `;
+
+    const vatSubHtml = isSplitVat
+      ? `<div class="stmt-vat-split">공급가액 ${supplyAmount.toLocaleString()}원 + 부가세(10%) ${vatAmount.toLocaleString()}원</div>`
+      : "";
+
+    document.getElementById("quote-statement-content").innerHTML = `
+      <div class="stmt-paper">
+        <table class="stmt-header-table">
+          <tbody>
+            <tr>
+              <td rowspan="2" class="stmt-main-title">
+                거 래 명 세 표 <span>(공급받는자보관용)</span>
+              </td>
+              <th class="stmt-meta-lbl">책 번 호</th>
+              <td class="stmt-meta-val">&nbsp;</td>
+              <td class="stmt-meta-unit">권</td>
+              <td class="stmt-meta-val">&nbsp;</td>
+              <td class="stmt-meta-unit">호</td>
+            </tr>
+            <tr>
+              <th class="stmt-meta-lbl">일련번호</th>
+              <td colspan="4" class="stmt-meta-val c">${serialNo}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="stmt-mid-grid">
+          <div class="stmt-buyer-pane">
+            <div class="stmt-date-no">
+              <span>${y} 년 &nbsp;${m} 월 &nbsp;${d} 일</span>
+              <span class="stmt-no-txt">No. ${serialNo}</span>
+            </div>
+            <div class="stmt-buyer-name">
+              <strong>${buyerDisplay}</strong> <span>귀하</span>
+            </div>
+            <div class="stmt-calc-notice">아래와 같이 계산합니다. (가상 설계 산출물)</div>
+            <div class="stmt-total-banner">
+              <div>
+                <div class="stmt-total-lbl">합계금액 ${isSplitVat ? "(VAT포함 총액)" : "(부가세포함)"}</div>
+                ${vatSubHtml}
+              </div>
+              <div class="stmt-total-num">${totalVatIncl.toLocaleString()} 원정</div>
+            </div>
+          </div>
+
+          <table class="stmt-supplier-table">
+            <colgroup>
+              <col style="width: 24px" />
+              <col style="width: 64px" />
+              <col />
+              <col style="width: 44px" />
+              <col style="width: 82px" />
+            </colgroup>
+            <tbody>
+              <tr>
+                <th rowspan="4" class="stmt-sup-vert">공<br />급<br />자</th>
+                <th>등록번호</th>
+                <td colspan="3" class="c stmt-sup-reg">000-00-02026 <small>(AeroBuild 가상견적)</small></td>
+              </tr>
+              <tr>
+                <th>상 &nbsp;&nbsp;호<br />(법인명)</th>
+                <td class="c"><strong>(주) 에어로빌드</strong></td>
+                <th>성 명</th>
+                <td class="c stmt-stamp-cell">
+                  <span>양희우 외</span>
+                  ${stampSvg}
+                </td>
+              </tr>
+              <tr>
+                <th>사업장<br />소재지</th>
+                <td colspan="3" class="stmt-sup-addr">AeroBuild AI 맞춤 드론 설계 플랫폼 (웹 MVP 시연용)</td>
+              </tr>
+              <tr>
+                <th>업 &nbsp;&nbsp;태</th>
+                <td class="c">제조 · 도소매</td>
+                <th>종 목</th>
+                <td class="c">드론부품·전자상거래</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <table class="stmt-items-table">
+          <colgroup>
+            <col style="width: 30px" />
+            <col style="width: 30px" />
+            <col />
+            <col style="width: 44px" />
+            <col style="width: 44px" />
+            <col style="width: 84px" />
+            <col style="width: 92px" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>월</th>
+              <th>일</th>
+              <th>품 목 / 규 격</th>
+              <th>단 위</th>
+              <th>수 량</th>
+              <th>단 가</th>
+              <th>소 계</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${itemRowsHtml}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2" class="c stmt-foot-lbl">소 계</td>
+              <td colspan="4" class="stmt-foot-sub">
+                총 이륙중량(MTOW, 전선 +${evalResult.miscWeightG}g 포함): <strong>${evalResult.totalWeightG.toLocaleString()} g</strong>
+                ${isSplitVat ? ` · 공급가액 ${supplyAmount.toLocaleString()}원 / 세액 ${vatAmount.toLocaleString()}원` : ""}
+              </td>
+              <td class="r"><strong>${totalVatIncl.toLocaleString()}</strong></td>
+            </tr>
+            <tr class="stmt-foot-final">
+              <td colspan="2" class="c stmt-foot-lbl">미수금</td>
+              <td class="r" style="padding-right:10px;">0</td>
+              <td class="c stmt-foot-lbl">합 계</td>
+              <td colspan="2" class="r"><strong>${totalVatIncl.toLocaleString()} 원</strong></td>
+              <td class="c"><span class="stmt-rec-lbl">인수자</span> <strong>${receiverDisplay}</strong></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="quote-summary-grid stmt-appendix">
         <div class="quote-box">
-          <h4>비행 성능 (${evalResult.windProfile.shortLabel})</h4>
-          <div>• 총 이륙중량: <strong>${evalResult.totalWeightG.toLocaleString()} g</strong></div>
+          <h4>부속 공학 검증 (${evalResult.windProfile.shortLabel})</h4>
+          <div>• 총 이륙중량: <strong>${evalResult.totalWeightG.toLocaleString()} g</strong> (전선 +${evalResult.miscWeightG}g 포함)</div>
           <div>• TWR / 호버 스로틀: <strong>${twrStr}</strong></div>
-          <div>• 예상 호버링(80% 방전): <strong>${hoverStr}</strong></div>
+          <div>• 예상 호버링(80% 방전): <strong>${hoverStr}</strong> · 판정: <strong>${evalResult.overallLabel}</strong></div>
         </div>
         <div class="quote-box">
-          <h4>국내 항공안전법 체크리스트</h4>
+          <h4>국내 항공안전법 자동 판별 (${purposeLabel})</h4>
           <div>• 중량 구간: <strong>${reg.tier}</strong></div>
           <div>• 조종자격: ${reg.license}</div>
-          <div>• 기체신고: ${reg.registration}</div>
-          <div>• 의무보험: ${reg.insurance}</div>
+          <div>• 기체신고·보험: ${reg.registration} / ${reg.insurance}</div>
         </div>
       </div>
     `;
+  }
+
+  function openQuoteModal() {
+    document.getElementById("stmt-buyer-input").value = state.statement.buyer;
+    document.getElementById("stmt-receiver-input").value = state.statement.receiver;
+    document.getElementById("stmt-date-input").value = state.statement.date;
+    document.getElementById("stmt-vat-mode").value = state.statement.vatMode;
+    document.getElementById("stmt-note-input").value = state.statement.note;
+    renderQuoteStatement();
     document.getElementById("quote-modal").classList.remove("hidden");
   }
 
@@ -830,11 +1135,39 @@
 
   document.getElementById("scope-narrow").addEventListener("click", () => {
     state.scopeMode = "narrow";
+    state.searchQuery = "";
+    document.getElementById("part-search-input").value = "";
     renderBuilder();
   });
   document.getElementById("scope-all").addEventListener("click", () => {
     state.scopeMode = "all";
     renderBuilder();
+  });
+  document.getElementById("part-search-input").addEventListener("input", (e) => {
+    state.searchQuery = e.target.value || "";
+    const q = state.searchQuery.trim().toLowerCase();
+    if (q) {
+      const currentList = data.parts[state.openCategory] || [];
+      const hasInOpen = currentList.some((p) => {
+        const hay = `${p.name} ${p.summary || ""} ${(p.badges || []).join(" ")}`.toLowerCase();
+        return hay.includes(q);
+      });
+      if (!hasInOpen) {
+        const firstHitCat = data.categories.find((c) =>
+          (data.parts[c.id] || []).some((p) =>
+            `${p.name} ${p.summary || ""} ${(p.badges || []).join(" ")}`.toLowerCase().includes(q)
+          )
+        );
+        if (firstHitCat) state.openCategory = firstHitCat.id;
+      }
+    }
+    const evalResult = engine.evaluateBuild(data, state);
+    renderCategories(evalResult);
+  });
+  document.getElementById("part-compat-only").addEventListener("change", (e) => {
+    state.compatOnly = Boolean(e.target.checked);
+    const evalResult = engine.evaluateBuild(data, state);
+    renderCategories(evalResult);
   });
 
   document.querySelectorAll(".wind-btn").forEach((btn) => {
@@ -901,6 +1234,18 @@
   });
 
   document.getElementById("btn-open-quote").addEventListener("click", openQuoteModal);
+  ["stmt-buyer-input", "stmt-receiver-input", "stmt-date-input", "stmt-vat-mode", "stmt-note-input"].forEach(
+    (id) => {
+      document.getElementById(id).addEventListener("input", () => {
+        state.statement.buyer = document.getElementById("stmt-buyer-input").value;
+        state.statement.receiver = document.getElementById("stmt-receiver-input").value;
+        state.statement.date = document.getElementById("stmt-date-input").value;
+        state.statement.vatMode = document.getElementById("stmt-vat-mode").value;
+        state.statement.note = document.getElementById("stmt-note-input").value;
+        renderQuoteStatement();
+      });
+    }
+  );
   document.getElementById("btn-close-modal").addEventListener("click", () => {
     document.getElementById("quote-modal").classList.add("hidden");
   });
@@ -910,18 +1255,28 @@
   document.getElementById("btn-print-quote").addEventListener("click", () => window.print());
   document.getElementById("btn-copy-quote").addEventListener("click", () => {
     const evalResult = engine.evaluateBuild(data, state);
+    const items = buildStatementItems(evalResult);
+    const { y, m, d } = parseDateParts(state.statement.date);
     const lines = [
-      "[AeroBuild v4 가상 조립 견적서]",
+      `[AeroBuild 거래명세표 (공급받는자보관용)]`,
+      `발행일: ${y}-${m}-${d} / 공급받는자: ${state.statement.buyer} 귀하 / 인수자: ${state.statement.receiver}`,
+      `--------------------------------------------------`,
+      ...items.map((it) =>
+        it.isNote
+          ? `- ${it.name}`
+          : `- ${it.name} | ${it.qty}${it.unit} | 단가 ${it.priceIncludedText || it.unitPrice.toLocaleString() + "원"} | 소계 ${it.priceIncludedText || it.subtotal.toLocaleString() + "원"}`
+      ),
+      `--------------------------------------------------`,
       `풍량 조건: ${evalResult.windProfile.label}`,
-      `총 중량(전선류 +${evalResult.miscWeightG}g 포함): ${evalResult.totalWeightG}g`,
+      `총 이륙중량(전선 +${evalResult.miscWeightG}g 포함): ${evalResult.totalWeightG.toLocaleString()} g`,
       `TWR: ${evalResult.twr ? evalResult.twr.toFixed(2) : "-"}(호버 ${evalResult.hoverThrottlePct}%)`,
       `법규: ${evalResult.regulation.tier} / ${evalResult.regulation.license}`,
-      `최종 견적: ${evalResult.totalPrice.toLocaleString()}원`
+      `합계금액(부가세포함): ${evalResult.totalPrice.toLocaleString()}원`
     ];
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(lines.join("\n"));
     const btn = document.getElementById("btn-copy-quote");
     btn.textContent = "복사 완료!";
-    setTimeout(() => { btn.textContent = "견적 내용 복사"; }, 1400);
+    setTimeout(() => { btn.textContent = "명세서 텍스트 복사"; }, 1400);
   });
 
   applyQueryScene();

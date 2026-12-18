@@ -1,4 +1,5 @@
-window.AEROBUILD_DATA = {
+(function (root) {
+const AEROBUILD_DATA = {
   windProfiles: {
     calm: {
       id: "calm",
@@ -123,6 +124,32 @@ window.AEROBUILD_DATA = {
         badges: ["True-X 4모터", "250g급", "최대 3.5\"", "전선+12g"]
       },
       {
+        id: "frame_f210_4in",
+        name: "Aero-F210 4인치 서브250/경량 데드캣 프레임",
+        price: 49000,
+        weightG: 72,
+        miscWeightG: 20,
+        layoutType: "quad_deadcat",
+        armCount: 4,
+        motorCount: 4,
+        coaxial: false,
+        coaxialEffFactor: 1.0,
+        redundancy: false,
+        wheelbaseMm: 210,
+        maxPropInch: 4.2,
+        motorMounts: [12, 16],
+        stackMounts: [20],
+        svgScale: 0.76,
+        summary: "4인치 서브250·Li-Ion 장시간 순항에 맞춘 초경량 데드캣 프레임",
+        detail: {
+          useCase: "4인치 서브250g/경량 여행 촬영, 20분+ 리튬이온 순항",
+          pros: "72g 경량 + 전방 프롭 화각 간섭 없음",
+          caution: "20×20mm 소형 스택 전용",
+          dims: "대각 210mm · 데드캣 · 기타 전선 추정 +20g"
+        },
+        badges: ["데드캣 4모터", "4인치", "최대 4.2\"", "전선+20g"]
+      },
+      {
         id: "frame_f250_x",
         name: "Aero-F250 컴팩트 5인치 True-X 프레임",
         price: 59000,
@@ -199,6 +226,32 @@ window.AEROBUILD_DATA = {
           dims: "대각 320mm · 5mm 암 · 기타 전선 추정 +35g"
         },
         badges: ["데드캣 4모터", "장거리", "최대 7.5\"", "전선+35g"]
+      },
+      {
+        id: "frame_f380_cine8",
+        name: "Aero-CL8 8인치 시네리프터 데드캣 프레임",
+        price: 158000,
+        weightG: 310,
+        miscWeightG: 45,
+        layoutType: "quad_deadcat",
+        armCount: 4,
+        motorCount: 4,
+        coaxial: false,
+        coaxialEffFactor: 1.0,
+        redundancy: false,
+        wheelbaseMm: 380,
+        maxPropInch: 8.5,
+        motorMounts: [19],
+        stackMounts: [30.5],
+        svgScale: 0.98,
+        summary: "미러리스 카메라·3축 짐벌 탑재를 위해 8인치 프롭과 고강성 6mm 암을 적용한 시네리프터",
+        detail: {
+          useCase: "미러리스(750g) 상업 영화·CF 촬영, 고속 추격 시네리프터",
+          pros: "넓은 전방 데드캣 화각 + 8인치 고추력 여유",
+          caution: "19mm 모터 마운트 및 6S 4500mAh+ 권장",
+          dims: "대각 380mm · 6mm 카본 암 · 기타 전선 추정 +45g"
+        },
+        badges: ["시네리프터 4모터", "미러리스급", "최대 8.5\"", "전선+45g"]
       },
       {
         id: "frame_x500_quad",
@@ -305,6 +358,32 @@ window.AEROBUILD_DATA = {
         badges: ["동축 X8 (8모터)", "컴팩트 고추력", "최대 15.5\"", "전선+160g"]
       },
       {
+        id: "frame_h850_hexa",
+        name: "Aero-H850 16인치급 산업용 접이식 헥사 프레임",
+        price: 420000,
+        weightG: 1180,
+        miscWeightG: 150,
+        layoutType: "hexa_6",
+        armCount: 6,
+        motorCount: 6,
+        coaxial: false,
+        coaxialEffFactor: 1.0,
+        redundancy: true,
+        wheelbaseMm: 850,
+        maxPropInch: 16.5,
+        motorMounts: [25],
+        stackMounts: [30.5],
+        svgScale: 1.18,
+        summary: "16인치 폴딩 프롭과 1~2kg대 멀티센서를 안정적으로 운용하는 중형 산업 헥사콥터",
+        detail: {
+          useCase: "장시간 LiDAR 측량, 송전선·풍력발전기 강풍 정밀 점검",
+          pros: "16인치 고효율 + 6모터 이중화 + 680급 대비 한 체급 큰 여유 양력",
+          caution: "25mm 마운트 모터 전용(4114/5010/5015)",
+          dims: "대각 850mm · 6암 폴딩 · 기타 전선 추정 +150g"
+        },
+        badges: ["헥사 6모터", "16인치", "최대 16.5\"", "전선+150g"]
+      },
+      {
         id: "frame_o900_octa",
         name: "Aero-O900 중대형 옥타콥터 프레임",
         price: 450000,
@@ -331,6 +410,84 @@ window.AEROBUILD_DATA = {
         badges: ["옥타 8모터", "중대형", "최대 18.5\"", "전선+160g"]
       },
       {
+        id: "frame_x1000_coax8",
+        name: "Aero-X1000 22인치 동축 X8 중형 물류 프레임",
+        price: 680000,
+        weightG: 2350,
+        miscWeightG: 240,
+        layoutType: "coax_x8",
+        armCount: 4,
+        motorCount: 8,
+        coaxial: true,
+        coaxialEffFactor: 0.8,
+        redundancy: true,
+        wheelbaseMm: 1000,
+        maxPropInch: 22.5,
+        motorMounts: [25, 30, 32],
+        stackMounts: [30.5],
+        svgScale: 1.22,
+        summary: "22인치 폴딩 프롭과 U8 6015급 모터를 컴팩트 4암 동축으로 운용하는 5kg 물류·측량 X8",
+        detail: {
+          useCase: "5kg 택배·윈치 배송, 2kg+ 중량 다중 센서 탑재(2종/1종)",
+          pros: "1200급 대비 가볍고 22인치 프롭 체급에 정확히 맞춘 X8 플랫폼",
+          caution: "동축 효율 0.80 적용, 12S 80A급 개별 ESC 권장",
+          dims: "대각 1000mm · 4암 동축(8모터) · 최대 22.5\" · 전선+240g"
+        },
+        badges: ["22인치 X8", "5kg 물류", "최대 22.5\"", "전선+240g"]
+      },
+      {
+        id: "frame_h1050_hexa",
+        name: "Aero-H1050 22인치급 6암 산업 헥사콥터 프레임",
+        price: 720000,
+        weightG: 2280,
+        miscWeightG: 220,
+        layoutType: "hexa_6",
+        armCount: 6,
+        motorCount: 6,
+        coaxial: false,
+        coaxialEffFactor: 1.0,
+        redundancy: true,
+        wheelbaseMm: 1050,
+        maxPropInch: 22.5,
+        motorMounts: [25, 30],
+        stackMounts: [30.5],
+        svgScale: 1.24,
+        summary: "22인치 카본 프롭 6개를 후류 간섭 없이 배치해 5kg 화물·장시간 측량을 수행하는 헥사",
+        detail: {
+          useCase: "5kg 중형 물류·구호품, 대형 LiDAR·멀티스펙트럴 장시간 비행",
+          pros: "동축 손실 없는 6모터 순수 추력으로 22인치 프롭 효율 극대화",
+          caution: "U8 6015급 이상 30mm 마운트 모터 및 12S 배터리 권장",
+          dims: "대각 1050mm · 6암 폴딩 · 최대 22.5\" · 전선+220g"
+        },
+        badges: ["22인치 헥사", "이중화", "최대 22.5\"", "전선+220g"]
+      },
+      {
+        id: "frame_o1150_octa",
+        name: "Aero-O1150 24인치급 중형 물류·방제 옥타 프레임",
+        price: 960000,
+        weightG: 3100,
+        miscWeightG: 290,
+        layoutType: "octa_8",
+        armCount: 8,
+        motorCount: 8,
+        coaxial: false,
+        coaxialEffFactor: 1.0,
+        redundancy: true,
+        wheelbaseMm: 1150,
+        maxPropInch: 24.5,
+        motorMounts: [30, 32],
+        stackMounts: [30.5],
+        svgScale: 1.25,
+        summary: "22~24인치 프롭 8개로 5~10kg급 중량 화물·10L 방제를 안정 운용하는 옥타 프레임",
+        detail: {
+          useCase: "10L 중형 농업 방제, 5~10kg 물류 배송 및 강풍 산업 임무",
+          pros: "1500급보다 1.7kg 가벼우면서도 8로터 리던던시와 24인치 프롭 수용",
+          caution: "30/32mm 마운트 모터 전용(6015/7015/8110)",
+          dims: "대각 1150mm · 8암 폴딩 · 최대 24.5\" · 전선+290g"
+        },
+        badges: ["24인치 옥타", "10L·물류", "최대 24.5\"", "전선+290g"]
+      },
+      {
         id: "frame_x1200_coax8",
         name: "Aero-X1200 동축반전 X8 중량 물류 프레임",
         price: 890000,
@@ -344,7 +501,7 @@ window.AEROBUILD_DATA = {
         redundancy: true,
         wheelbaseMm: 1200,
         maxPropInch: 28,
-        motorMounts: [25, 32],
+        motorMounts: [25, 30, 32],
         stackMounts: [30.5],
         svgScale: 1.26,
         summary: "15kg급 화물·윈치 배송을 위해 32mm 대형 모터를 상하 동축 탑재하는 1종 물류 X8",
@@ -355,6 +512,32 @@ window.AEROBUILD_DATA = {
           dims: "대각 1200mm · 4암 동축(8모터) · 기타 전선 추정 +320g"
         },
         badges: ["1종 물류 X8", "25kg↑", "최대 28\"", "전선+320g"]
+      },
+      {
+        id: "frame_h1400_hexa",
+        name: "Aero-H1400 30인치급 10L 방제·물류 헥사 프레임",
+        price: 1080000,
+        weightG: 3850,
+        miscWeightG: 340,
+        layoutType: "hexa_6",
+        armCount: 6,
+        motorCount: 6,
+        coaxial: false,
+        coaxialEffFactor: 1.0,
+        redundancy: true,
+        wheelbaseMm: 1400,
+        maxPropInch: 30.5,
+        motorMounts: [32, 40],
+        stackMounts: [30.5],
+        svgScale: 1.29,
+        summary: "28~30인치 대형 프롭 6개로 10L 방제 탱크와 10~15kg 화물을 띄우는 6암 대형 헥사",
+        detail: {
+          useCase: "10L 중형 농업 방제, 10kg+ 장거리 산림 물류 배송",
+          pros: "옥타 대비 모터·ESC 수량을 6개로 줄여 정비성·비용 절감",
+          caution: "32/40mm 대형 마운트 모터(7015/8110/10010) 필요",
+          dims: "대각 1400mm · 6암 폴딩 · 최대 30.5\" · 전선+340g"
+        },
+        badges: ["30인치 헥사", "10L 방제", "최대 30.5\"", "전선+340g"]
       },
       {
         id: "frame_o1500_cargo",
@@ -406,6 +589,29 @@ window.AEROBUILD_DATA = {
           dims: "9×9mm 마운트 · 1.5mm T-Mount 샤프트 · 개당 최대추력 175g"
         },
         badges: ["9mm홀", "T-Mount", "2.5~3.5\"프롭", "2~4S", "175g/개"]
+      },
+      {
+        id: "motor_2004",
+        name: "Sub250 2004 2700KV 4인치 순항 모터",
+        unitPrice: 21000,
+        unitWeightG: 17,
+        minCells: 3,
+        maxCells: 4,
+        maxThrustG: 480,
+        maxCurrentA: 12,
+        minPropInch: 3.5,
+        maxPropInch: 4.5,
+        allowedBlades: [2, 3],
+        mountPattern: 12,
+        shaftType: "tmount",
+        summary: "4인치 서브250·Li-Ion 장시간 데드캣 기체에서 20분대 체공을 내는 경량 모터",
+        detail: {
+          useCase: "4인치 경량 여행 데드캣(F210), 장시간 4S 18650 순항",
+          pros: "17g 경량이면서도 4인치 3엽 프롭과 조화로운 저전류 효율",
+          caution: "12×12mm 마운트 및 T-Mount 허브 프롭 전용",
+          dims: "12×12mm 마운트 · T-Mount · 3.5~4.5\" · 개당 최대추력 480g"
+        },
+        badges: ["12mm홀", "T-Mount", "3.5~4.5\"프롭", "3~4S", "480g/개"]
       },
       {
         id: "motor_2306_cine",
@@ -500,6 +706,29 @@ window.AEROBUILD_DATA = {
         badges: ["19mm홀", "M5", "6~7.5\"프롭", "4~6S", "1,050g/개"]
       },
       {
+        id: "motor_2812",
+        name: "CineLift 2812 900KV 8인치 시네마 모터",
+        unitPrice: 44000,
+        unitWeightG: 74,
+        minCells: 6,
+        maxCells: 6,
+        maxThrustG: 1650,
+        maxCurrentA: 34,
+        minPropInch: 7,
+        maxPropInch: 9.5,
+        allowedBlades: [2, 3],
+        mountPattern: 19,
+        shaftType: "m5",
+        summary: "7~9인치 프롭으로 미러리스 카메라(750g)급 시네리프터를 안정 구동하는 6S 모터",
+        detail: {
+          useCase: "8인치 시네리프터(CL8), 고속 액션 추격·미러리스 짐벌 촬영",
+          pros: "개당 1.65kg 추력으로 750g 미러리스 탑재 시에도 TWR 3.0+ 확보",
+          caution: "6S 배터리 전용, 45A 이상 ESC 권장",
+          dims: "19×19mm 마운트 · M5 샤프트 · 7~9.5\" · 개당 최대추력 1,650g"
+        },
+        badges: ["19mm홀", "M5", "7~9.5\"프롭", "6S전용", "1,650g/개"]
+      },
+      {
         id: "motor_3508",
         name: "T-Pro 3508 580KV 중형 고효율 팬케이크 모터",
         unitPrice: 54000,
@@ -521,6 +750,29 @@ window.AEROBUILD_DATA = {
           dims: "19×19mm 마운트 · 볼트온 허브 · 개당 최대추력 1,450g"
         },
         badges: ["19mm홀", "볼트온(2엽)", "9~13.5\"프롭", "4~6S", "1,450g/개"]
+      },
+      {
+        id: "motor_4012",
+        name: "MN4012 400KV 14인치 고효율 점검 모터",
+        unitPrice: 72000,
+        unitWeightG: 118,
+        minCells: 6,
+        maxCells: 6,
+        maxThrustG: 1850,
+        maxCurrentA: 22,
+        minPropInch: 12,
+        maxPropInch: 14.5,
+        allowedBlades: [2],
+        mountPattern: 19,
+        shaftType: "bolton",
+        summary: "13~14인치 카본 프롭으로 680 헥사의 강풍 비행시간과 페이로드 여유를 높이는 모터",
+        detail: {
+          useCase: "680급 강풍 헥사 점검, 장시간 열화상/측량 Y6·헥사",
+          pros: "19mm 마운트 유지하면서 3508 대비 +27% 높은 개당 추력 확보",
+          caution: "6S 전용 · 12~14.5\" 볼트온 2엽 프롭 전용",
+          dims: "19×19mm 마운트 · 볼트온 · 12~14.5\" · 개당 최대추력 1,850g"
+        },
+        badges: ["19mm홀", "볼트온(2엽)", "12~14.5\"프롭", "6S전용", "1,850g/개"]
       },
       {
         id: "motor_4114",
@@ -567,6 +819,75 @@ window.AEROBUILD_DATA = {
           dims: "25×25mm 마운트 · 볼트온 허브 · 개당 최대추력 2,900g"
         },
         badges: ["25mm홀", "볼트온(2엽)", "14~18.5\"프롭", "6~12S", "2,900g/개"]
+      },
+      {
+        id: "motor_5015",
+        name: "MN501S 240KV 18~20인치 고효율 산업 모터",
+        unitPrice: 145000,
+        unitWeightG: 235,
+        minCells: 6,
+        maxCells: 12,
+        maxThrustG: 4200,
+        maxCurrentA: 42,
+        minPropInch: 16,
+        maxPropInch: 20.5,
+        allowedBlades: [2],
+        mountPattern: 25,
+        shaftType: "bolton",
+        summary: "16~20인치 대형 폴딩 프롭을 12S로 여유 있게 돌리는 850/900급 고출력 모터",
+        detail: {
+          useCase: "850급 헥사, 900급 옥타 고중량 측량·장시간 점검",
+          pros: "개당 4.2kg 추력으로 1.8kg+ 멀티스펙트럴·LiDAR 탑재 시에도 강풍 대응",
+          caution: "25mm 마운트 및 60A급 이상 개별 ESC 권장",
+          dims: "25×25mm 마운트 · 볼트온 · 16~20.5\" · 개당 최대추력 4,200g"
+        },
+        badges: ["25mm홀", "볼트온(2엽)", "16~20.5\"프롭", "6~12S", "4,200g/개"]
+      },
+      {
+        id: "motor_u8_6015",
+        name: "U8-Lite 6015 150KV 22인치 중량 리프트 모터",
+        unitPrice: 215000,
+        unitWeightG: 315,
+        minCells: 12,
+        maxCells: 12,
+        maxThrustG: 6600,
+        maxCurrentA: 52,
+        minPropInch: 20,
+        maxPropInch: 24.5,
+        allowedBlades: [2],
+        mountPattern: 30,
+        shaftType: "bolton",
+        summary: "22인치 카본 프롭의 표준 매칭인 6015급 초경량 고토크 모터 (개당 6.6kg 추력)",
+        detail: {
+          useCase: "1000/1050급 22인치 헥사·X8, 5kg 물류·장시간 LiDAR 임무",
+          pros: "315g 가벼운 자중 대비 22인치 프롭에서 최고 수준의 양력효율(g/W) 발휘",
+          caution: "30×30mm 마운트 · 12S 전용 · 80A FOC ESC 매칭 권장",
+          dims: "30×30mm 마운트 · 볼트온 · 20~24.5\" · 12S · 6,600g/개"
+        },
+        badges: ["30mm홀", "볼트온(2엽)", "20~24.5\"프롭", "12S전용", "6.6kg/개"]
+      },
+      {
+        id: "motor_p80_7015",
+        name: "P80 7015 120KV 24~28인치 중형 방제·카고 모터",
+        unitPrice: 255000,
+        unitWeightG: 510,
+        minCells: 12,
+        maxCells: 12,
+        maxThrustG: 9400,
+        maxCurrentA: 68,
+        minPropInch: 22,
+        maxPropInch: 28.5,
+        allowedBlades: [2],
+        mountPattern: 32,
+        shaftType: "bolton",
+        summary: "24~28인치 대형 프롭과 10L 중형 방제·5~10kg 물류를 소화하는 방진·방수 모터",
+        detail: {
+          useCase: "1150급 옥타, 1200/1400급 중형 10L 방제 및 물류 X8/헥사",
+          pros: "6015급과 8110급 사이의 공백을 메우는 개당 9.4kg 실전형 일꾼 모터",
+          caution: "32mm 마운트 · 피크 68A이므로 80A 이상 ESC 필수",
+          dims: "32×32mm 마운트 · 볼트온 · 22~28.5\" · 12S · 9,400g/개"
+        },
+        badges: ["32mm홀", "볼트온(2엽)", "22~28.5\"프롭", "12S전용", "9.4kg/개"]
       },
       {
         id: "motor_8110",
@@ -629,6 +950,18 @@ window.AEROBUILD_DATA = {
         badges: ["3인치", "3엽", "T-Mount"]
       },
       {
+        id: "prop_4_3b",
+        name: "4인치 서브250 저소음 3엽 프로펠러",
+        unitPrice: 2900,
+        unitWeightG: 3,
+        diameterInch: 4,
+        blades: 3,
+        hubType: "tmount",
+        summary: "4인치 데드캣·장시간 리튬이온 순항 기체에 맞춘 경량 T-Mount 3엽 프롭",
+        detail: { useCase: "4인치 서브250·여행 순항", pros: "3인치 대비 비행시간/풍속 저항 향상", caution: "2004 등 T-Mount 모터 전용", dims: "직경 4\" · 3엽 · T-Mount" },
+        badges: ["4인치", "3엽", "T-Mount"]
+      },
+      {
         id: "prop_5_3b",
         name: "5인치 저소음 3엽 프로펠러",
         unitPrice: 3500,
@@ -651,6 +984,18 @@ window.AEROBUILD_DATA = {
         summary: "3엽보다 공기저항이 적어 체공 시간을 소폭 늘려주는 경량 5인치 2엽 프롭",
         detail: { useCase: "5인치 장시간 호버링", pros: "전류 소모 절감", caution: "급가속 응답성은 3엽 대비 낮음", dims: "직경 5\" · 2엽 · M5" },
         badges: ["5인치", "2엽", "M5 너트"]
+      },
+      {
+        id: "prop_6_3b",
+        name: "6인치 중거리 고속 3엽 프로펠러",
+        unitPrice: 4800,
+        unitWeightG: 6.5,
+        diameterInch: 6,
+        blades: 3,
+        hubType: "m5",
+        summary: "5인치와 7인치 사이 체급에서 고속 직선 추격과 휴대성을 조율하는 6인치 3엽",
+        detail: { useCase: "7인치 프레임 저진동 기동/추격", pros: "7인치보다 빠른 회전 응답", caution: "M5 너트 체결 확인", dims: "직경 6\" · 3엽 · M5" },
+        badges: ["6인치", "3엽", "M5 너트"]
       },
       {
         id: "prop_7_3b",
@@ -677,6 +1022,30 @@ window.AEROBUILD_DATA = {
         badges: ["7인치", "2엽", "M5 너트"]
       },
       {
+        id: "prop_8_3b",
+        name: "8인치 시네리프터 고추력 3엽 프로펠러",
+        unitPrice: 8800,
+        unitWeightG: 13,
+        diameterInch: 8,
+        blades: 3,
+        hubType: "m5",
+        summary: "8인치 시네리프터(CL8)에서 미러리스 짐벌을 싣고 고속 추격하는 M5 3엽 프롭",
+        detail: { useCase: "8인치 미러리스 시네마·고속 추격", pros: "풍절음 억제 + 2812 모터와 높은 응답성", caution: "8.5인치 이상 허용 프레임 전용", dims: "직경 8\" · 3엽 · M5" },
+        badges: ["8인치", "3엽", "M5 너트"]
+      },
+      {
+        id: "prop_9_2b",
+        name: "9인치 경량 카본 강화 2엽 프로펠러",
+        unitPrice: 7900,
+        unitWeightG: 10.5,
+        diameterInch: 9,
+        blades: 2,
+        hubType: "m5",
+        summary: "2212/2812 M5 모터에서 최대 양력을 끌어내는 9인치 2엽 M5 프롭",
+        detail: { useCase: "500급 경량 연구·9인치 매핑", pros: "M5 호환 중 최대 직경", caution: "5인치·7인치 프레임에는 간섭 발생", dims: "직경 9\" · 2엽 · M5" },
+        badges: ["9인치", "2엽", "M5 너트"]
+      },
+      {
         id: "prop_10_2b",
         name: "10인치 카본 2엽 산업용 프로펠러",
         unitPrice: 9500,
@@ -687,6 +1056,18 @@ window.AEROBUILD_DATA = {
         summary: "500급 연구용 쿼드와 매칭되는 고강성 카본 2엽 볼트온 프로펠러",
         detail: { useCase: "500급 연구·자율비행 R&D", pros: "뒤틀림 없는 카본 강성으로 센서 진동 최소화", caution: "볼트온 직결 허브 전용", dims: "직경 10\" · 2엽 카본 · 볼트온" },
         badges: ["10인치", "2엽 카본", "볼트온"]
+      },
+      {
+        id: "prop_12_2b",
+        name: "12인치 카본 2엽 정밀 밸런싱 프로펠러",
+        unitPrice: 12500,
+        unitWeightG: 16,
+        diameterInch: 12,
+        blades: 2,
+        hubType: "bolton",
+        summary: "3508/4012/4114 모터에서 기동성과 효율 균형이 좋은 12인치 카본 프롭",
+        detail: { useCase: "550급 Y6·680급 경량 헥사", pros: "13인치 대비 민첩한 자세 제어", caution: "볼트온 허브 전용", dims: "직경 12\" · 2엽 카본 · 볼트온" },
+        badges: ["12인치", "2엽 카본", "볼트온"]
       },
       {
         id: "prop_13_2b",
@@ -701,6 +1082,18 @@ window.AEROBUILD_DATA = {
         badges: ["13인치", "2엽 카본", "볼트온"]
       },
       {
+        id: "prop_14_2b",
+        name: "14인치 폴딩 카본 2엽 프로펠러",
+        unitPrice: 17500,
+        unitWeightG: 24,
+        diameterInch: 14,
+        blades: 2,
+        hubType: "bolton",
+        summary: "650급 X8·산업용 플랫폼에서 여분의 추력을 뽑아내는 14인치 폴딩 카본 프롭",
+        detail: { useCase: "650급 동축 X8·4012/4114/5010 매칭", pros: "접이식 수납 + 15인치 대비 암 간섭 여유 확보", caution: "볼트 토크 점검 필수", dims: "직경 14\" · 2엽 폴딩 · 볼트온" },
+        badges: ["14인치", "2엽 폴딩", "볼트온"]
+      },
+      {
         id: "prop_15_2b",
         name: "15인치 폴딩 카본 2엽 프로펠러",
         unitPrice: 21000,
@@ -713,6 +1106,18 @@ window.AEROBUILD_DATA = {
         badges: ["15인치", "2엽 폴딩", "볼트온"]
       },
       {
+        id: "prop_16_2b",
+        name: "16인치 중형 폴딩 카본 2엽 프로펠러",
+        unitPrice: 25500,
+        unitWeightG: 36,
+        diameterInch: 16,
+        blades: 2,
+        hubType: "bolton",
+        summary: "850급 헥사·900급 옥타에서 1~2kg 측량 센서를 효율적으로 띄우는 16인치 프롭",
+        detail: { useCase: "850급 헥사·강풍 측량 점검", pros: "4114·5010·5015 모터와 폭넓게 호환", caution: "16.5인치 이상 허용 프레임 필요", dims: "직경 16\" · 2엽 폴딩 · 볼트온" },
+        badges: ["16인치", "2엽 폴딩", "볼트온"]
+      },
+      {
         id: "prop_18_2b",
         name: "18인치 대형 폴딩 카본 2엽 프로펠러",
         unitPrice: 32000,
@@ -721,8 +1126,44 @@ window.AEROBUILD_DATA = {
         blades: 2,
         hubType: "bolton",
         summary: "900급 옥타콥터 전용 중대형 고추력 폴딩 카본 프로펠러",
-        detail: { useCase: "900급 옥타 측량·LiDAR", pros: "고추력 양력 확보", caution: "5010급 모터 전용", dims: '직경 18" · 2엽 대형 · 볼트온' },
+        detail: { useCase: "900급 옥타 측량·LiDAR", pros: "고추력 양력 확보", caution: "5010/5015급 모터 전용", dims: '직경 18" · 2엽 대형 · 볼트온' },
         badges: ["18인치", "2엽 대형", "볼트온"]
+      },
+      {
+        id: "prop_20_2b",
+        name: "20인치 중량 리프트 폴딩 카본 2엽 프로펠러",
+        unitPrice: 44000,
+        unitWeightG: 62,
+        diameterInch: 20,
+        blades: 2,
+        hubType: "bolton",
+        summary: "18인치와 22인치 사이 체급에서 5015/U8 모터의 최고 효율을 내는 20인치 프롭",
+        detail: { useCase: "1000/1050급 물류·다중 센서 기체", pros: "18인치 대비 상승된 정지 효율 + 22인치 대비 컴팩트", caution: "5015 또는 6015급 모터 권장", dims: '직경 20" · 2엽 폴딩 · 볼트온' },
+        badges: ["20인치", "2엽 폴딩", "볼트온"]
+      },
+      {
+        id: "prop_22_2b",
+        name: "22인치 고효율 물류·측량 폴딩 카본 프롭",
+        unitPrice: 54000,
+        unitWeightG: 75,
+        diameterInch: 22,
+        blades: 2,
+        hubType: "bolton",
+        summary: "1000/1050급 X8·헥사에서 5kg 화물과 대형 센서를 띄우는 22인치 표준 카본 프롭",
+        detail: { useCase: "1000급 X8, 1050급 헥사 5kg 물류·장시간 LiDAR", pros: "U8 6015 모터와 조합 시 22인치 정격 최대 양력효율 달성", caution: "22.5인치 이상 허용 프레임 및 볼트온 6015/7015/8110 전용", dims: '직경 22" · 2엽 폴딩 · 볼트온' },
+        badges: ["22인치", "2엽 물류", "볼트온"]
+      },
+      {
+        id: "prop_24_2b",
+        name: "24인치 중형 산업 폴딩 카본 2엽 프로펠러",
+        unitPrice: 66000,
+        unitWeightG: 94,
+        diameterInch: 24,
+        blades: 2,
+        hubType: "bolton",
+        summary: "1150급 옥타 및 X1200에서 5~10kg 화물·10L 방제를 안정 추력으로 떠받치는 24인치 프롭",
+        detail: { useCase: "1150급 옥타 10L 방제·물류", pros: "26인치보다 컴팩트하면서 6015/7015/8110 모터와 최적 매칭", caution: "24.5인치 이상 허용 프레임 필요", dims: '직경 24" · 2엽 폴딩 · 볼트온' },
+        badges: ["24인치", "2엽 산업", "볼트온"]
       },
       {
         id: "prop_26_2b",
@@ -733,8 +1174,32 @@ window.AEROBUILD_DATA = {
         blades: 2,
         hubType: "bolton",
         summary: "1200급 동축 X8 물류 기체에서 15kg 화물을 들어올리는 초대형 카본 프롭",
-        detail: { useCase: "1200급 1종 물류 X8", pros: "낮은 회전수로 고효율 대형 양력 발생", caution: "8110급 이상 32mm 마운트 모터 전용", dims: '직경 26" · 2엽 폴딩 · 볼트온' },
+        detail: { useCase: "1200급 1종 물류 X8", pros: "낮은 회전수로 고효율 대형 양력 발생", caution: "7015/8110급 이상 모터 전용", dims: '직경 26" · 2엽 폴딩 · 볼트온' },
         badges: ["26인치", "2엽 물류", "볼트온"]
+      },
+      {
+        id: "prop_28_2b",
+        name: "28인치 중대형 카고·방제 폴딩 카본 프롭",
+        unitPrice: 96000,
+        unitWeightG: 145,
+        diameterInch: 28,
+        blades: 2,
+        hubType: "bolton",
+        summary: "1200~1400급 기체에서 10L 방제·15kg 화물을 저소음·고추력으로 운용하는 28인치 프롭",
+        detail: { useCase: "1200급 X8 최대 추력·1400급 10L 방제 헥사", pros: "7015/8110/10010 전 대형 모터군 대응", caution: "28인치 이상 허용 프레임 전용", dims: '직경 28" · 2엽 폴딩 · 볼트온' },
+        badges: ["28인치", "2엽 카고", "볼트온"]
+      },
+      {
+        id: "prop_30_2b",
+        name: "30인치 10L 방제·고중량 카본 폴딩 프롭",
+        unitPrice: 112000,
+        unitWeightG: 178,
+        diameterInch: 30,
+        blades: 2,
+        hubType: "bolton",
+        summary: "1400급 헥사와 1500급 옥타에서 10~20kg 화물과 방제 하향풍을 만드는 30인치 프롭",
+        detail: { useCase: "1400급 10L 방제 헥사·1500급 물류 옥타", pros: "32인치 대비 선회 기민성 우수", caution: "8110/10010급 모터 전용", dims: '직경 30" · 2엽 방제 · 볼트온' },
+        badges: ["30인치", "2엽 방제", "볼트온"]
       },
       {
         id: "prop_32_2b",
@@ -781,6 +1246,21 @@ window.AEROBUILD_DATA = {
         badges: ["4채널 통합", "3~6S", "45A", "30.5×30.5"]
       },
       {
+        id: "esc_4in1_65a",
+        name: "AM32 65A 6S 고출력 4-in-1 통합 ESC",
+        escType: "4in1",
+        channels: 4,
+        price: 89000,
+        weightG: 19,
+        minCells: 4,
+        maxCells: 6,
+        maxCurrentA: 65,
+        mountSizeMm: 30.5,
+        summary: "8인치 시네리프터·고속 추격 쿼드의 피크 전류(34A×4)를 거뜬히 버티는 65A 4-in-1 ESC",
+        detail: { useCase: "8인치 시네리프터(CL8), 6S 고속 추격 쿼드", pros: "2oz 구리 PCB + 알루미늄 히트싱크로 대전류 발열 억제", caution: "4모터 전용(헥사·옥타 사용 불가)", dims: "30.5×30.5mm · 4채널 · 4~6S · 65A" },
+        badges: ["4채널 통합", "4~6S", "65A", "시네리프터"]
+      },
+      {
         id: "esc_ind_40a",
         name: "Industrial 40A 개별 암-마운트 ESC",
         escType: "individual",
@@ -811,6 +1291,21 @@ window.AEROBUILD_DATA = {
         badges: ["개별 ESC(모터수 연동)", "6~12S", "60A", "고전압 방수"]
       },
       {
+        id: "esc_ind_80a",
+        name: "Alpha FOC 80A 12S 산업용 개별 ESC",
+        escType: "individual",
+        channels: 1,
+        unitPrice: 64000,
+        unitWeightG: 58,
+        minCells: 6,
+        maxCells: 12,
+        maxCurrentA: 80,
+        mountSizeMm: null,
+        summary: "20~24인치 U8·P80급 모터에 맞춘 FOC 80A 12S 고효율·저발열 개별 ESC",
+        detail: { useCase: "1000/1050/1150급 22~24인치 물류·측량 헥사·X8·옥타", pros: "120A 대비 개당 37g 가벼우면서 80A 연속 허용", caution: "14S 배터리나 10010급(95A) 모터에는 120A/150A 필요", dims: "모터수 × 58g · FOC · 6~12S · 80A" },
+        badges: ["개별 ESC(모터수 연동)", "6~12S", "80A", "FOC·22\"최적"]
+      },
+      {
         id: "esc_ind_120a",
         name: "Titan HV 120A 14S 방수 FOC 개별 ESC",
         escType: "individual",
@@ -824,6 +1319,21 @@ window.AEROBUILD_DATA = {
         summary: "14S 고전압·120A 연속 전류를 견디며 FOC 정현파 구동으로 초대형 모터 발열을 잡는 ESC",
         detail: { useCase: "1200급 물류 X8, 1500급 20L 방제 옥타 (8110/10010 모터)", pros: "14S 대응·IP67 방수·CAN 통신 실시간 RPM/온도 텔레메트리", caution: "개당 95g이므로 8모터 총 760g 중량 반영 필요", dims: "모터수 × 95g · FOC 방수 · 6~14S · 120A" },
         badges: ["개별 ESC(모터수 연동)", "6~14S", "120A", "FOC·방수"]
+      },
+      {
+        id: "esc_ind_150a",
+        name: "Ultra HV 150A 14S CAN 방제·카고 개별 ESC",
+        escType: "individual",
+        channels: 1,
+        unitPrice: 124000,
+        unitWeightG: 125,
+        minCells: 12,
+        maxCells: 14,
+        maxCurrentA: 150,
+        mountSizeMm: null,
+        summary: "혹서기·만재 40kg+ 강풍 연속 호버링에서도 여유 있는 150A 연속 방수 ESC",
+        detail: { useCase: "1500급 20L 방제/대형 카고 극한 운용", pros: "듀얼 CAN 리던던시 + 능동 회생제동", caution: "12S~14S 고전압 전용", dims: "모터수 × 125g · FOC · 12~14S · 150A" },
+        badges: ["개별 ESC(모터수 연동)", "12~14S", "150A", "듀얼CAN"]
       }
     ],
     power: [
@@ -880,8 +1390,22 @@ window.AEROBUILD_DATA = {
         becOutputs: ["5V", "12V", "19V"],
         forPixhawk: true,
         summary: "12S 360A 대전류와 온보드 PC(19V)·짐벌(12V)·FC(5V) 전원을 동시 공급하는 버스바",
-        detail: { useCase: "900급 옥타콥터, 고출력 LiDAR·온보드 컴퓨터 기체", pros: "5V/12V/19V 3중 레귤레이터 + 이중 PMU 리던던시", caution: "총 피크 360A 초과 초대형 기체에는 800A 버스바 권장", dims: "6~12S · 360A · 5/12/19V · 95g" },
+        detail: { useCase: "900급 옥타콥터, 고출력 LiDAR·온보드 컴퓨터 기체", pros: "5V/12V/19V 3중 레귤레이터 + 이중 PMU 리던던시", caution: "총 피크 360A 초과 초대형 기체에는 500A/800A 버스바 권장", dims: "6~12S · 360A · 5/12/19V · 95g" },
         badges: ["6~12S", "최대 360A", "19V PC전원"]
+      },
+      {
+        id: "pwr_bus_500a",
+        name: "Industrial 500A CNC 구리 버스바 PDB + 이중 PMU",
+        price: 175000,
+        weightG: 148,
+        minCells: 6,
+        maxCells: 12,
+        maxTotalCurrentA: 500,
+        becOutputs: ["5V", "12V", "24V"],
+        forPixhawk: true,
+        summary: "22~26인치 6~8모터(합산 400~480A) 물류·측량 기체를 800A보다 가볍게 감당하는 버스바",
+        detail: { useCase: "1000급 22인치 X8, 1050급 헥사, 1150급 옥타", pros: "24V 윈치·서보 전원 + 800A 대비 92g 경량화", caution: "6S~12S 전용(14S 방제는 800A 모델 권장)", dims: "6~12S · 500A · 5/12/24V · 148g" },
+        badges: ["6~12S", "최대 500A", "24V 윈치·서보"]
       },
       {
         id: "pwr_titan_800a",
@@ -924,6 +1448,18 @@ window.AEROBUILD_DATA = {
         badges: ["30.5×30.5", "최대 8모터", "INAV/기압계"]
       },
       {
+        id: "fc_h743_pro",
+        name: "Matek H743-Slim v3 비행제어기 (10채널 · ArduPilot)",
+        price: 118000,
+        weightG: 14,
+        mountSizeMm: 30.5,
+        maxMotorChannels: 10,
+        requiresPmu: false,
+        summary: "이중 자이로·기압계·듀얼 CAN 버스로 8인치 시네리프터·경량 측량에 적합한 H7 FC",
+        detail: { useCase: "8인치 시네리프터, 경량 ArduPilot/INAV 측량·연구기", pros: "Pixhawk보다 훨씬 작고 가벼우면서 10채널·이중 자이로 지원", caution: "산업·방제용 3중 진동격리 IMU가 필요하면 Cube Orange 권장", dims: "30.5×30.5mm · 10채널 · ArduPilot · 14g" },
+        badges: ["30.5×30.5", "최대 10모터", "ArduPilot·이중IMU"]
+      },
+      {
         id: "fc_pixhawk_6c",
         name: "Pixhawk 6C 오픈소스 FC (16채널 · PX4)",
         price: 265000,
@@ -934,6 +1470,18 @@ window.AEROBUILD_DATA = {
         summary: "이중 IMU와 PX4/ArduPilot을 지원해 산업 점검·자율비행 연구의 표준이 되는 고신뢰 FC",
         detail: { useCase: "헥사·동축 X8·옥타 산업용, ROS/Jetson 자율비행 R&D", pros: "이중화 센서·RTK·모터 1개 고장 시 헥사/X8 믹싱 복구 지원", caution: "PMU 일체형 파워보드(PM02D 이상) 연결 필수", dims: "30.5×30.5mm · 16채널 · PX4 · 58g" },
         badges: ["30.5×30.5", "최대 16모터", "PX4·이중IMU", "PMU필수"]
+      },
+      {
+        id: "fc_cube_orange",
+        name: "CubePilot Cube Orange+ 산업·방제용 FC (3중 IMU)",
+        price: 490000,
+        weightG: 75,
+        mountSizeMm: 30.5,
+        maxMotorChannels: 16,
+        requiresPmu: true,
+        summary: "온도보상 3중 진동격리 IMU와 CAN 리던던시를 갖춘 1종 물류·방제 최상위 FC",
+        detail: { useCase: "1종 물류 X8, 10~20L 방제 옥타, 국가 인프라 점검", pros: "대형 로터 진동 환경에서 센서 이상 발생 시 3중 투표 복구", caution: "PMU 버스바 연결 필수", dims: "30.5×30.5mm 캐리어 · 16채널 · 3중 IMU · 75g" },
+        badges: ["3중 IMU", "최대 16모터", "1종·방제표준", "PMU필수"]
       }
     ],
     battery: [
@@ -960,6 +1508,17 @@ window.AEROBUILD_DATA = {
         badges: ["4S (14.8V)", "1,500mAh", "단시간 기동"]
       },
       {
+        id: "bat_4s_3000_liion",
+        name: "Li-Ion 4S 14.8V 3000mAh 18650 초장거리 팩",
+        price: 49000,
+        weightG: 198,
+        cells: 4,
+        capacityMah: 3000,
+        summary: "4인치/5인치 경량 기체에서 에너지 밀도를 극대화해 20~25분 장거리 순항을 만드는 리튬이온 팩",
+        detail: { useCase: "4인치 서브250~400g 장시간 순항, 여행 촬영", pros: "198g 무게에 3,000mAh 고용량 확보", caution: "최대 방전율(C레이트)이 낮아 급가속 레이싱에는 부적합", dims: "4S 14.8V · 3,000mAh Li-Ion · 198g" },
+        badges: ["4S (14.8V)", "3,000mAh", "Li-Ion 순항"]
+      },
+      {
         id: "bat_4s_4500",
         name: "LiPo 4S 14.8V 4500mAh 장시간 촬영 팩",
         price: 68000,
@@ -969,6 +1528,28 @@ window.AEROBUILD_DATA = {
         summary: "5인치 데드캣 촬영 기체에서 15~20분 이상 안정적으로 체공할 수 있는 표준 고용량 팩",
         detail: { useCase: "5인치 데드캣 4K 영상 촬영", pros: "4S 저전압 모터와 조합 시 2kg 이하(4종) 유지 + 긴 비행시간", caution: "총중량 여유가 적은 프레임에서는 중량 확인 필요", dims: "4S 14.8V · 4,500mAh · 340g" },
         badges: ["4S (14.8V)", "4,500mAh", "장시간 촬영"]
+      },
+      {
+        id: "bat_6s_2200",
+        name: "LiPo 6S 22.2V 2200mAh 120C 고속 추격 팩",
+        price: 64000,
+        weightG: 335,
+        cells: 6,
+        capacityMah: 2200,
+        summary: "6S 고출력 5~7인치 고속 추격 촬영에서 폭발적인 가속과 민첩한 무게 배분을 만드는 팩",
+        detail: { useCase: "5~7인치 고속 차량 추격, 액션 스포츠", pros: "335g 경량 6S 고전압으로 높은 스로틀 응답성", caution: "고출력 비행 시 체공시간 약 7~10분", dims: "6S 22.2V · 2,200mAh · 335g" },
+        badges: ["6S (22.2V)", "2,200mAh", "고속 추격"]
+      },
+      {
+        id: "bat_6s_4500",
+        name: "LiPo 6S 22.2V 4500mAh 7~8인치 촬영 표준 팩",
+        price: 108000,
+        weightG: 540,
+        cells: 6,
+        capacityMah: 4500,
+        summary: "7인치 순항·8인치 시네리프터에서 중량과 체공시간 균형이 가장 뛰어난 6S 표준 팩",
+        detail: { useCase: "7인치 장거리, 8인치 미러리스 시네리프터(CL8)", pros: "6000mAh 대비 100g 가벼워 시네리프터 가속 여유 증대", caution: "4S 전용 모터에 연결 금지", dims: "6S 22.2V · 4,500mAh · 540g" },
+        badges: ["6S (22.2V)", "4,500mAh", "7~8\"표준"]
       },
       {
         id: "bat_6s_6000",
@@ -993,6 +1574,28 @@ window.AEROBUILD_DATA = {
         badges: ["6S (22.2V)", "10,000mAh", "장시간 산업"]
       },
       {
+        id: "bat_6s_16000",
+        name: "LiPo 6S 22.2V 16000mAh 반고체 장시간 팩",
+        price: 345000,
+        weightG: 1420,
+        cells: 6,
+        capacityMah: 16000,
+        summary: "680/850급 산업 헥사와 650 X8에서 30분대 장시간 점검·측량을 달성하는 6S 고용량 팩",
+        detail: { useCase: "850급 헥사, 650 X8 장시간 LiDAR/열화상 점검", pros: "반고체 셀 적용으로 동급 리포 대비 에너지 밀도 +22%", caution: "12S 전용 모터(6015/7015/8110)에는 12S 팩 필요", dims: "6S 22.2V · 16,000mAh · 1,420g" },
+        badges: ["6S (22.2V)", "16,000mAh", "반고체 장시간"]
+      },
+      {
+        id: "bat_12s_10000",
+        name: "LiPo 12S 44.4V 10000mAh 경량 산업 팩",
+        price: 390000,
+        weightG: 1850,
+        cells: 12,
+        capacityMah: 10000,
+        summary: "850/900급 기체에서 12S 고전압 효율을 살리면서 중량 증가를 억제한 10Ah 12S 팩",
+        detail: { useCase: "850 헥사·900 옥타 12S 경량 세팅", pros: "16000mAh 대비 800g 가벼워 강풍 TWR 확보에 유리", caution: "6S 이하 전장 부품 연결 금지", dims: "12S 44.4V · 10,000mAh · 1,850g" },
+        badges: ["12S (44.4V)", "10,000mAh", "경량 12S"]
+      },
+      {
         id: "bat_12s_16000",
         name: "LiPo 12S 44.4V 16000mAh 중대형 산업 팩",
         price: 580000,
@@ -1002,6 +1605,17 @@ window.AEROBUILD_DATA = {
         summary: "900급 옥타콥터 전용 44.4V 고전압·고용량 파워 팩",
         detail: { useCase: "900급 옥타 측량·LiDAR", pros: "전류 부하를 낮추는 12S 구조", caution: "6S 이하 전장 부품 연결 금지", dims: "12S 44.4V · 16,000mAh · 2,650g" },
         badges: ["12S (44.4V)", "16,000mAh", "중대형"]
+      },
+      {
+        id: "bat_12s_22000",
+        name: "LiPo 12S 44.4V 22000mAh 스마트 물류·방제 팩",
+        price: 890000,
+        weightG: 4150,
+        cells: 12,
+        capacityMah: 22000,
+        summary: "22~24인치 5kg 물류·10L 방제 기체에서 중량과 체공시간을 정밀하게 맞춘 22Ah 12S 팩",
+        detail: { useCase: "1000급 X8, 1050급 헥사(22인치), 1150급 옥타", pros: "28000mAh 대비 1.25kg 가벼워 22인치 기체 TWR 최적화", caution: "12S 지원 ESC(60A/80A/120A) 필수", dims: "12S 44.4V · 22,000mAh · 4,150g" },
+        badges: ["12S (44.4V)", "22,000mAh", "22\"물류최적"]
       },
       {
         id: "bat_12s_28000",
@@ -1050,6 +1664,17 @@ window.AEROBUILD_DATA = {
         badges: ["M10 GPS", "RTH 자동귀환", "ELRS"]
       },
       {
+        id: "nav_m10_dual_telem",
+        name: "듀얼 M10 GPS + 915MHz 텔레메트리 모뎀",
+        price: 138000,
+        weightG: 42,
+        hasGps: true,
+        hasRtk: false,
+        summary: "RTK 지상국까지는 불필요하지만 지상관제국(GCS) 연동과 듀얼 수신 안정성이 필요한 중급 산업용",
+        detail: { useCase: "시네리프터·시설 점검·야외 자율비행 연구", pros: "RTK 대비 합리적 가격으로 GCS 실시간 비행경로 제어 가능", caution: "cm급 정사측량에는 RTK 버전 권장", dims: "듀얼 M10 GNSS + 915MHz · 42g" },
+        badges: ["듀얼 M10", "GCS 텔레메트리", "산업·연구"]
+      },
+      {
         id: "nav_rtk_telem",
         name: "RTK 정밀 GPS + 915MHz 텔레메트리 + 이중수신기",
         price: 245000,
@@ -1090,6 +1715,15 @@ window.AEROBUILD_DATA = {
         badges: ["420g", "열화상", "시설물 점검"]
       },
       {
+        id: "pay_mirrorless_cine",
+        name: "미러리스 카메라 + 3축 브러시리스 시네 짐벌",
+        price: 460000,
+        weightG: 750,
+        summary: "액션 영화·상업 광고용 대형 센서 카메라와 3축 수평 짐벌 모듈 (체결 마운트 포함 750g)",
+        detail: { useCase: "8인치 시네리프터(CL8), 고속 영화 추격·상업 촬영", pros: "3축 정밀 짐벌 + 대형 센서 저조도·얕은 심도 영상", caution: "750g 중량이므로 7~8인치 6S 또는 헥사 이상 권장", dims: "4K/6K 미러리스 · 3축 짐벌 · 750g" },
+        badges: ["750g", "3축 시네마", "시네리프터"]
+      },
+      {
         id: "pay_lidar_map",
         name: "3D LiDAR + 정사영상 매핑 센서 모듈",
         price: 920000,
@@ -1097,6 +1731,33 @@ window.AEROBUILD_DATA = {
         summary: "산림·토목·구조물의 3차원 점군(Point Cloud) 데이터를 정밀 스캔하는 중량 센서",
         detail: { useCase: "3D 지형 측량, 디지털 트윈 매핑, 자율주행 SLAM", pros: "야간·수풀 아래 지형까지 투과 스캔 가능", caution: "980g 중량이므로 동축 X8 또는 옥타콥터 권장", dims: "3D LiDAR + IMU · 980g" },
         badges: ["980g", "3D 측량", "매핑"]
+      },
+      {
+        id: "pay_survey_multi",
+        name: "멀티스펙트럴 + 장거리 LiDAR 복합 정밀 측량 모듈",
+        price: 1180000,
+        weightG: 1850,
+        summary: "산림·농업 식생지수(NDVI)와 초고밀도 LiDAR를 동시에 취득하는 1.85kg 복합 센서",
+        detail: { useCase: "대면적 정밀 토목 측량, 산림·송전선 디지털 트윈", pros: "1회 비행으로 LiDAR+멀티스펙트럴 동시 취득", caution: "1.85kg 중량이므로 850~1050급 산업 기체 권장", dims: "LiDAR + 5밴드 멀티스펙트럴 · 1,850g" },
+        badges: ["1.85kg", "복합 측량", "NDVI·LiDAR"]
+      },
+      {
+        id: "pay_cargo_5kg",
+        name: "중형 물류 5kg 자동 투하 윈치 카고 박스",
+        price: 680000,
+        weightG: 5500,
+        summary: "도서·현장 긴급 보급용 5kg 화물을 수납해 안전 투하하는 중형 물류 카고 (만재 5.5kg)",
+        detail: { useCase: "5kg 택배·선박/산간 긴급 부품 배송 (22인치 X8/헥사)", pros: "15kg 카고 대비 10kg 이상 가벼워 22인치 중형 기체에 정확히 매칭", caution: "만재 5.5kg 반영 · 1000/1050급 6~8모터 이상 권장", dims: "모듈 500g + 화물 5kg = 5,500g · 24V" },
+        badges: ["만재 5.5kg", "5kg 물류", "22\"매칭"]
+      },
+      {
+        id: "pay_agri_10l",
+        name: "중형 농업 방제 10L 약제 탱크 + 노즐 패키지",
+        price: 980000,
+        weightG: 11000,
+        summary: "중소규모 농지·과수원에 기동성 있게 투입되는 10L 약제 탱크·펌프·노즐 시스템",
+        detail: { useCase: "10L 중형 농업·산림 방제 (24~30인치 옥타/헥사)", pros: "20L 기체 대비 차량 적재 및 소규모 필지 운용이 편리", caution: "만재 11kg 반영 · 1150/1400급 기체 및 7015 이상 모터 권장", dims: "탱크 1kg + 약제 10L = 11,000g · 24V" },
+        badges: ["만재 11kg", "10L 방제", "중형 방제"]
       },
       {
         id: "pay_cargo_15kg",
@@ -1119,3 +1780,8 @@ window.AEROBUILD_DATA = {
     ]
   }
 };
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = AEROBUILD_DATA;
+  }
+  root.AEROBUILD_DATA = AEROBUILD_DATA;
+})(typeof window !== "undefined" ? window : globalThis);

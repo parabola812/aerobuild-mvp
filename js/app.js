@@ -331,6 +331,13 @@
 
       const card = document.createElement("div");
       card.className = "cat-card" + (isCollapsed ? " collapsed" : "");
+      card.style.setProperty("--cat-color", `var(--c-${cat.id})`);
+      card.addEventListener("mouseenter", () => {
+        if (viewer3d.setHighlightCategory) viewer3d.setHighlightCategory(cat.id);
+      });
+      card.addEventListener("mouseleave", () => {
+        if (viewer3d.setHighlightCategory) viewer3d.setHighlightCategory(null);
+      });
 
       const header = document.createElement("div");
       header.className = "cat-card-header";
@@ -344,7 +351,13 @@
       titleWrap.className = "cat-title-wrap";
       const title = document.createElement("span");
       title.className = "cat-title";
-      title.textContent = cat.label + (lineTotal && lineTotal.qty > 1 ? ` (×${lineTotal.qty})` : "");
+      const swatch = document.createElement("i");
+      swatch.className = "cat-swatch";
+      swatch.setAttribute("aria-hidden", "true");
+      title.appendChild(swatch);
+      title.appendChild(
+        document.createTextNode(cat.label + (lineTotal && lineTotal.qty > 1 ? ` (×${lineTotal.qty})` : ""))
+      );
 
       const chosen = document.createElement("span");
       chosen.className = "cat-chosen" + (isExcluded ? " is-excluded" : !chosenPart ? " is-missing" : "");
@@ -370,8 +383,7 @@
         actions.appendChild(skipBtn);
       }
       const chev = document.createElement("span");
-      chev.style.fontSize = "10px";
-      chev.style.color = "#64748b";
+      chev.className = "cat-chev";
       chev.textContent = isCollapsed ? "▼" : "▲";
       actions.appendChild(chev);
 
@@ -1016,6 +1028,12 @@
 
   function applyQueryScene() {
     const params = new URLSearchParams(window.location.search);
+    const themeParam = params.get("theme");
+    if (themeParam === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else if (themeParam === "light") {
+      document.documentElement.removeAttribute("data-theme");
+    }
     const scene = params.get("scene");
     if (!scene) return;
 
@@ -1096,10 +1114,35 @@
     }
   }
 
+  function syncThemeButton() {
+    const btn = document.getElementById("btn-theme-toggle");
+    if (!btn) return;
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    btn.textContent = isDark ? "☀ 라이트" : "☾ 다크";
+    btn.setAttribute("aria-pressed", isDark ? "true" : "false");
+  }
+
+  function toggleTheme() {
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    const next = isDark ? "light" : "dark";
+    if (next === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
+    try {
+      localStorage.setItem("aerobuild-theme", next);
+    } catch (_) {}
+    syncThemeButton();
+    if (viewer3d.applyTheme) viewer3d.applyTheme();
+    if (state.stage === "builder") renderBuilder();
+  }
+
   // Event bindings
   resetInterview();
   renderStarterChips();
 
+  document.getElementById("btn-theme-toggle").addEventListener("click", toggleTheme);
   document.getElementById("btn-new-design").addEventListener("click", () => {
     resetInterview();
     render();
@@ -1280,6 +1323,7 @@
   });
 
   applyQueryScene();
+  syncThemeButton();
   render();
   if (state.camPreset !== "iso") {
     viewer3d.setCameraPreset(state.camPreset);

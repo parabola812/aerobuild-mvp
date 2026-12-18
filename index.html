@@ -3,21 +3,31 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AeroBuild v4 — AI 대화형 맞춤 드론 설계 · 3D 검증 플랫폼</title>
+  <title>AeroBuild v5.1 — AI 대화형 맞춤 드론 설계 · 로우폴리 3D 검증 플랫폼</title>
   <link rel="stylesheet" href="css/style.css" />
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem("aerobuild-theme") === "dark") {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      } catch (_) {}
+    })();
+  </script>
 </head>
 <body>
-  <!-- 초깔끔 헤더: 로고 + 새로 설계하기 + ? 서비스 안내 -->
+  <!-- 헤더: 로고 + 새로 설계하기 + 테마 토글 + ? 서비스 안내 -->
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-mark">◈</span>
         <strong>AeroBuild</strong>
-        <span class="badge-v4">v4.0 AI · 3D</span>
+        <span class="badge-v4">v5.1 AI · 3D</span>
       </div>
 
       <div class="header-actions">
         <button id="btn-new-design" class="hdr-btn" type="button">↺ 새로 설계하기</button>
+        <button id="btn-theme-toggle" class="hdr-btn theme-toggle" type="button" aria-label="테마 전환">☾ 다크</button>
         <button id="btn-open-about" class="hdr-btn hdr-ghost" type="button">? 서비스 안내</button>
       </div>
     </div>
@@ -149,11 +159,18 @@
         <div id="viewer-stage" class="viewer-stage"></div>
 
         <div class="legend-bar">
-          <span><i class="dot dot-ok"></i>FC/정상</span>
-          <span><i class="dot dot-esc"></i>ESC/전원</span>
-          <span><i class="dot dot-custom"></i>연구용 자체 슬롯</span>
-          <span><i class="dot dot-coax"></i>동축 하부로터</span>
-          <span><i class="dot dot-err"></i>충돌·과추력</span>
+          <span><i class="dot dot-frame"></i>프레임</span>
+          <span><i class="dot dot-motor"></i>모터</span>
+          <span><i class="dot dot-prop"></i>프롭</span>
+          <span><i class="dot dot-esc"></i>ESC</span>
+          <span><i class="dot dot-power"></i>전원</span>
+          <span><i class="dot dot-fc"></i>FC</span>
+          <span><i class="dot dot-battery"></i>배터리</span>
+          <span><i class="dot dot-nav"></i>GPS</span>
+          <span><i class="dot dot-payload"></i>임무장비</span>
+          <span><i class="dot dot-coax"></i>동축하부</span>
+          <span><i class="dot dot-custom"></i>자체슬롯</span>
+          <span><i class="dot dot-err"></i>오류·간섭</span>
         </div>
 
         <div id="alert-feed" class="alert-feed"></div>

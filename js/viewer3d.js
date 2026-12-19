@@ -41,7 +41,7 @@
     power: "#db2777",
     fc: "#16a34a",
     battery: "#eab308",
-    nav: "#0d9488",
+    nav: "#65a30d",
     payload: "#9333ea",
     coax: "#7dd3fc",
     custom: "#2563eb",
@@ -682,7 +682,7 @@
 
     // 5. Payload / Camera / LiDAR / Cargo / Agri Tank (--c-payload)
     if (flags.payloadExcluded) {
-      if ((state && Number(state.customPayloadG) > 0) || (evalResult && evalResult.customPayloadG > 0)) {
+      if (evalResult && Number(evalResult.customPayloadG) > 0) {
         const wPay = tagCat(
           new THREE.LineSegments(
             new THREE.EdgesGeometry(new THREE.BoxGeometry(0.46, 0.28, 0.38)),

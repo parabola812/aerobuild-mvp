@@ -46,7 +46,7 @@
   --c-power: #db2777;
   --c-fc: #16a34a;
   --c-battery: #ca8a04;
-  --c-nav: #0d9488;
+  --c-nav: #65a30d;
   --c-payload: #9333ea;
   --c-coax: #7dd3fc;
   --c-custom: #2563eb;
@@ -107,7 +107,7 @@
   --c-power: #f472b6;
   --c-fc: #4ade80;
   --c-battery: #facc15;
-  --c-nav: #2dd4bf;
+  --c-nav: #a3e635;
   --c-payload: #c084fc;
   --c-coax: #bae6fd;
   --c-custom: #60a5fa;
@@ -1043,6 +1043,37 @@ button, input, select { font-family: inherit; }
 .modal-foot { padding: 11px 18px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; background: var(--surface-2); }
 .btn-outline { border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--text); padding: 7px 13px; border-radius: var(--r); font-weight: 700; cursor: pointer; }
 .btn-primary-sm { border: 1.5px solid var(--line-strong); background: var(--accent); color: var(--accent-ink); padding: 7px 15px; border-radius: var(--r); font-weight: 700; cursor: pointer; box-shadow: var(--shadow-sm); }
+
+.modal-card.modal-exclude-confirm { max-width: 490px; }
+.exclude-spec-lead { margin: 0 0 12px; font-size: 13px; line-height: 1.55; color: var(--text); }
+.exclude-spec-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.exclude-spec-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.exclude-spec-label { font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.exclude-spec-val { font-size: 12.5px; font-weight: 700; color: var(--text); text-align: right; }
+.exclude-spec-warn {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: var(--r-sm);
+  border: 1px solid color-mix(in srgb, var(--c-warn, #d97706) 45%, transparent);
+  background: color-mix(in srgb, var(--c-warn, #d97706) 10%, transparent);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+}
 
 .detail-showcase {
   display: grid;

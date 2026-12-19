@@ -382,6 +382,24 @@
     </div>
   </div>
 
+  <!-- ESC / 파워모듈 자체보유(미포함) 필수 사양 확인 모달 -->
+  <div id="exclude-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="exclude-confirm-title">
+    <div class="modal-card modal-sm modal-exclude-confirm">
+      <div class="modal-head">
+        <div>
+          <h2 id="exclude-confirm-title">자체 보유 부품 사양 확인</h2>
+          <p id="exclude-confirm-meta" class="modal-meta"></p>
+        </div>
+        <button id="btn-close-exclude-confirm" class="modal-close" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div id="exclude-confirm-body" class="modal-body"></div>
+      <div class="modal-foot">
+        <button id="btn-cancel-exclude" class="btn-outline" type="button">취소 (견적 포함 유지)</button>
+        <button id="btn-accept-exclude" class="btn-primary-sm" type="button">네, 해당 사양 보유 중 (미포함)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 거래명세표 (공급받는자보관용) · 가상 조립 견적서 모달 -->
   <div id="quote-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-statement">

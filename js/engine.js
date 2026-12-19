@@ -325,12 +325,11 @@
       }
     } else if (flags.powerExcluded) {
       if (fc && fc.requiresPmu) {
-        flags.powerMissing = true;
-        errors.push(
-          `필수 전원부 누락: ${fc.name} 운용을 위해서는 PMU/BEC 파워보드가 필수입니다.`
+        notices.push(
+          `자체 보유: 파워보드(PMU/BEC)가 미포함 상태입니다. ${fc.name} 운용 시 보유 중인 전용 PMU/BEC를 연결해 주세요.`
         );
       } else {
-        notices.push("연구용 자체 보유: 파워보드(PDB/BEC)가 제외되었습니다. 자체 전원 분배 보드를 연결하세요.");
+        notices.push("자체 보유: 파워보드(PDB/BEC)가 제외되었습니다. 자체 전원 분배 보드를 연결하세요.");
       }
     }
 

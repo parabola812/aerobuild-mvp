@@ -441,6 +441,10 @@
         skipBtn.className = "skip-toggle" + (isExcluded ? " active" : "");
         skipBtn.textContent = isExcluded ? "미포함" : "자체보유";
         skipBtn.addEventListener("click", () => {
+          if (!state.excluded[cat.id] && (cat.id === "esc" || cat.id === "power")) {
+            openExcludeConfirmModal(cat.id);
+            return;
+          }
           state.excluded[cat.id] = !state.excluded[cat.id];
           renderBuilder();
         });
@@ -2035,6 +2039,102 @@
   });
   document.getElementById("about-modal").addEventListener("click", (e) => {
     if (e.target.id === "about-modal") document.getElementById("about-modal").classList.add("hidden");
+  });
+
+  let pendingExcludeCatId = null;
+  function closeExcludeConfirmModal() {
+    pendingExcludeCatId = null;
+    const modal = document.getElementById("exclude-confirm-modal");
+    if (modal) modal.classList.add("hidden");
+  }
+  function openExcludeConfirmModal(catId) {
+    const modal = document.getElementById("exclude-confirm-modal");
+    const titleEl = document.getElementById("exclude-confirm-title");
+    const metaEl = document.getElementById("exclude-confirm-meta");
+    const bodyEl = document.getElementById("exclude-confirm-body");
+    if (!modal || !titleEl || !metaEl || !bodyEl) {
+      state.excluded[catId] = true;
+      renderBuilder();
+      return;
+    }
+    const frame = (data.parts.frame || []).find((p) => p.id === state.selected.frame);
+    const motor = (data.parts.motor || []).find((p) => p.id === state.selected.motor);
+    const battery = (data.parts.battery || []).find((p) => p.id === state.selected.battery);
+    const fc = !state.excluded.fc ? (data.parts.fc || []).find((p) => p.id === state.selected.fc) : null;
+    const motorCount = frame ? frame.motorCount : 4;
+    const cells = battery ? battery.cells : null;
+    const motorMaxA = motor ? motor.maxCurrentA : null;
+    const totalPeakA = motorMaxA ? motorMaxA * motorCount : null;
+    const items = [];
+
+    if (catId === "esc") {
+      titleEl.textContent = "ESC(변속기) 자체 보유 사양 확인";
+      metaEl.textContent = frame ? `현재 기체(${frame.name} · ${motorCount}모터) 기준` : "현재 설계안 기준 필수 사양";
+      items.push({
+        label: "지원 전압",
+        val: cells ? `${cells}S 이상 지원` : "선택 배터리 셀 수 이상"
+      });
+      items.push({
+        label: "출력 채널 / 수량",
+        val: motorCount === 4 ? "4채널 (4-in-1 1개 또는 개별 4개)" : `${motorCount}채널 (개별 ESC ${motorCount}개 권장)`
+      });
+      if (motorMaxA) {
+        const recA = Math.ceil((motorMaxA * 1.15) / 5) * 5;
+        items.push({
+          label: "채널당 연속 전류",
+          val: `최소 ${motorMaxA}A 이상 (권장 ${recA}A+)`
+        });
+      }
+      if (frame && frame.stackMounts && frame.stackMounts.length) {
+        items.push({
+          label: "스택 마운트 (4-in-1 시)",
+          val: `${frame.stackMounts.join(" / ")}mm`
+        });
+      }
+      bodyEl.innerHTML =
+        `<p class="exclude-spec-lead">현재 구성에서 안전하게 비행하려면 아래 사양의 <strong>ESC(변속기)</strong>가 필요합니다. 보유하고 계신 제품이 맞나요?</p>` +
+        `<div class="exclude-spec-grid">` +
+        items.map((it) => `<div class="exclude-spec-item"><span class="exclude-spec-label">${escapeHtml(it.label)}</span><span class="exclude-spec-val">${escapeHtml(it.val)}</span></div>`).join("") +
+        `</div>` +
+        `<p class="exclude-spec-warn">⚠ 전압·정격 전류가 부족한 ESC를 연결하면 비행 중 과열·소손 및 추락 위험이 있습니다.</p>`;
+    } else {
+      titleEl.textContent = "파워모듈(PDB/PMU·BEC) 자체 보유 사양 확인";
+      metaEl.textContent = frame ? `현재 기체(${frame.name} · ${motorCount}모터) 기준` : "현재 설계안 기준 필수 사양";
+      items.push({
+        label: "지원 입력 전압",
+        val: cells ? `${cells}S 이상 지원` : "선택 배터리 셀 수 이상"
+      });
+      if (totalPeakA) {
+        items.push({
+          label: "총 허용 전류",
+          val: `${totalPeakA}A 이상 (${motorCount}모터 합산 피크)`
+        });
+      }
+      items.push({
+        label: "FC 전원 · BEC",
+        val: fc && fc.requiresPmu ? `${fc.name} 전용 PMU (정밀 센싱 + 5V BEC)` : "5V BEC 출력 지원 PDB/PMU"
+      });
+      bodyEl.innerHTML =
+        `<p class="exclude-spec-lead">현재 구성에서 안정적으로 전원을 공급하려면 아래 사양의 <strong>파워모듈</strong>이 필요합니다. 보유하고 계신 제품이 맞나요?</p>` +
+        `<div class="exclude-spec-grid">` +
+        items.map((it) => `<div class="exclude-spec-item"><span class="exclude-spec-label">${escapeHtml(it.label)}</span><span class="exclude-spec-val">${escapeHtml(it.val)}</span></div>`).join("") +
+        `</div>` +
+        `<p class="exclude-spec-warn">⚠ 허용 전류가 부족하거나 FC용 5V BEC 출력이 맞지 않으면 비행 중 FC 전원 차단(브라운아웃) 위험이 있습니다.</p>`;
+    }
+    pendingExcludeCatId = catId;
+    modal.classList.remove("hidden");
+  }
+  document.getElementById("btn-close-exclude-confirm").addEventListener("click", closeExcludeConfirmModal);
+  document.getElementById("btn-cancel-exclude").addEventListener("click", closeExcludeConfirmModal);
+  document.getElementById("exclude-confirm-modal").addEventListener("click", (e) => {
+    if (e.target.id === "exclude-confirm-modal") closeExcludeConfirmModal();
+  });
+  document.getElementById("btn-accept-exclude").addEventListener("click", () => {
+    if (pendingExcludeCatId) {
+      state.excluded[pendingExcludeCatId] = true;
+      closeExcludeConfirmModal();
+      renderBuilder();
+    }
   });
 
   document.getElementById("btn-close-detail").addEventListener("click", () => {

@@ -20,7 +20,7 @@
     aiMeta: null,
     adaptations: [],
     showRationale: false,
-    rightTab: "flight",
+    rightTab: "build",
     windLevel: "moderate",
     purpose: "nonprofit",
     labor: "rtf",
@@ -91,7 +91,7 @@
     state.allowedScope = res.allowedScope || null;
     state.adaptations = Array.isArray(res.adaptations) ? res.adaptations : [];
     state.showRationale = false;
-    state.rightTab = "flight";
+    state.rightTab = "build";
     state.aiMeta = {
       source: res.source,
       model: res.model,

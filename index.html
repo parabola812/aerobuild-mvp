@@ -228,12 +228,12 @@
         </div>
 
         <div class="right-tabs" role="tablist" aria-label="세부 설정 탭">
-          <button class="rtab-btn active" data-rtab="flight" type="button" role="tab">성능·풍량</button>
+          <button class="rtab-btn active" data-rtab="build" type="button" role="tab">조립·장비</button>
+          <button class="rtab-btn" data-rtab="flight" type="button" role="tab">성능·풍량</button>
           <button class="rtab-btn" data-rtab="law" type="button" role="tab">항공법규</button>
-          <button class="rtab-btn" data-rtab="build" type="button" role="tab">조립·장비</button>
         </div>
 
-        <div id="tab-pane-flight" class="rtab-pane">
+        <div id="tab-pane-flight" class="rtab-pane hidden">
           <div class="wind-box">
             <div class="wind-head">
               <strong>비행 풍량 조건 (적정 TWR 연동)</strong>
@@ -273,7 +273,7 @@
           </div>
         </div>
 
-        <div id="tab-pane-build" class="rtab-pane hidden">
+        <div id="tab-pane-build" class="rtab-pane">
           <div class="labor-card">
             <h3>조립 · 출고 옵션</h3>
             <div id="labor-options" class="labor-options"></div>

@@ -519,15 +519,27 @@
       wMesh.position.y = 0.02;
       droneGroup.add(wMesh);
     } else if (power) {
-      const pdb = tagCat(
-        new THREE.Mesh(
-          new THREE.BoxGeometry(0.56, 0.07, 0.56),
-          makeFlatMat(THREE, isElecErr ? palette.err : palette.power)
-        ),
-        "power"
-      );
+      const pColor = isElecErr ? palette.err : palette.power;
+      const pMat = makeFlatMat(THREE, pColor);
+      const isMicroPwr = power.id === "pwr_micro_bec";
+      const isHeavyBus =
+        power.id === "pwr_heavy_pdb" || power.id === "pwr_bus_500a" || power.id === "pwr_titan_800a";
+      const pSize = isMicroPwr ? 0.36 : isHeavyBus ? 0.72 : 0.56;
+      const pThick = isHeavyBus ? 0.1 : 0.07;
+      const pdb = tagCat(new THREE.Mesh(new THREE.BoxGeometry(pSize, pThick, pSize), pMat), "power");
       pdb.position.y = 0.02;
       droneGroup.add(pdb);
+      if (isHeavyBus || power.forPixhawk) {
+        const pmuMat = makeFlatMat(THREE, palette.frame);
+        const pmu1 = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.24), pmuMat), "power");
+        pmu1.position.set(pSize * 0.55, 0.03, 0);
+        droneGroup.add(pmu1);
+        if (isHeavyBus) {
+          const pmu2 = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.24), pmuMat), "power");
+          pmu2.position.set(-pSize * 0.55, 0.03, 0);
+          droneGroup.add(pmu2);
+        }
+      }
     }
 
     // 4-in-1 ESC (--c-esc)
@@ -542,9 +554,10 @@
       wEsc.position.y = 0.15;
       droneGroup.add(wEsc);
     } else if (esc && esc.escType === "4in1") {
+      const escSize = esc.id === "esc_4in1_20a" ? 0.35 : 0.52;
       const escMesh = tagCat(
         new THREE.Mesh(
-          new THREE.BoxGeometry(0.52, 0.08, 0.52),
+          new THREE.BoxGeometry(escSize, 0.08, escSize),
           makeFlatMat(THREE, isElecErr ? palette.err : palette.esc)
         ),
         "esc"
@@ -566,12 +579,25 @@
       droneGroup.add(wFc);
     } else if (fc) {
       const fcColor = flags.fcChannelShortage || flags.stackMountMismatch ? palette.err : palette.fc;
-      const fcMesh = tagCat(
-        new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.5), makeFlatMat(THREE, fcColor)),
-        "fc"
-      );
-      fcMesh.position.y = 0.29;
-      droneGroup.add(fcMesh);
+      const fcMat = makeFlatMat(THREE, fcColor);
+      if (fc.id === "fc_cube_orange") {
+        // Carrier board + raised iconic Cube block
+        const carrier = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.72), makeFlatMat(THREE, palette.frame)), "fc");
+        carrier.position.y = 0.26;
+        droneGroup.add(carrier);
+        const cube = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.38), fcMat), "fc");
+        cube.position.y = 0.36;
+        droneGroup.add(cube);
+      } else if (fc.id === "fc_pixhawk_6c") {
+        const pxMesh = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.66), fcMat), "fc");
+        pxMesh.position.y = 0.3;
+        droneGroup.add(pxMesh);
+      } else {
+        const fcSize = fc.id === "fc_f4_mini" ? 0.34 : 0.5;
+        const fcMesh = tagCat(new THREE.Mesh(new THREE.BoxGeometry(fcSize, 0.08, fcSize), fcMat), "fc");
+        fcMesh.position.y = 0.28;
+        droneGroup.add(fcMesh);
+      }
     }
 
     // 3. Battery underneath (--c-battery)
@@ -588,54 +614,184 @@
       droneGroup.add(batMesh);
     }
 
-    // 4. Low-poly GPS Mast & 8-sided Puck on Top Plate (--c-nav)
-    if (nav && nav.hasGps && !flags.navExcluded) {
-      const mast = tagCat(
-        new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.38, 6), makeFlatMat(THREE, palette.frame)),
-        "nav"
-      );
-      mast.position.set(0.18, 0.62, 0.18);
-      droneGroup.add(mast);
+    // 4. Navigation / GPS / Dual GPS / RTK / ELRS (--c-nav)
+    if (nav && !flags.navExcluded) {
+      const navMat = makeFlatMat(THREE, palette.nav);
+      const mastMat = makeFlatMat(THREE, palette.frame);
+      const addGpsMast = (x, z, height, puckR, isRtk) => {
+        const mast = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, height, 6), mastMat), "nav");
+        mast.position.set(x, 0.44 + height / 2, z);
+        droneGroup.add(mast);
 
-      const puck = tagCat(
-        new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.07, 8), makeFlatMat(THREE, palette.nav)),
-        "nav"
-      );
-      puck.position.set(0.18, 0.82, 0.18);
-      droneGroup.add(puck);
+        const puck = tagCat(
+          new THREE.Mesh(new THREE.CylinderGeometry(puckR, puckR * (isRtk ? 1.08 : 1), isRtk ? 0.11 : 0.07, 10), navMat),
+          "nav"
+        );
+        puck.position.set(x, 0.44 + height + (isRtk ? 0.05 : 0.03), z);
+        droneGroup.add(puck);
+
+        if (isRtk) {
+          // RTK ground-plane dish ring & helical top cap
+          const dish = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(puckR * 1.35, puckR * 1.35, 0.02, 12), mastMat), "nav");
+          dish.position.set(x, 0.44 + height - 0.01, z);
+          droneGroup.add(dish);
+          const cap = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(puckR * 0.55, puckR * 0.72, 0.08, 8), navMat), "nav");
+          cap.position.set(x, 0.44 + height + 0.13, z);
+          droneGroup.add(cap);
+        }
+      };
+      const addTelemWhip = (x, z) => {
+        const base = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.18), mastMat), "nav");
+        base.position.set(x, 0.47, z);
+        droneGroup.add(base);
+        const whip = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.52, 6), navMat), "nav");
+        whip.position.set(x, 0.74, z);
+        droneGroup.add(whip);
+      };
+      const addElrsT = (zPos) => {
+        const stem = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.16, 6), mastMat), "nav");
+        stem.rotation.x = Math.PI / 2;
+        stem.position.set(0, 0.43, zPos);
+        droneGroup.add(stem);
+        const bar = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 6), navMat), "nav");
+        bar.rotation.z = Math.PI / 2;
+        bar.position.set(0, 0.43, zPos + 0.08);
+        droneGroup.add(bar);
+      };
+
+      if (nav.id === "nav_elrs_only") {
+        // ELRS 2.4GHz T-antenna only (no GPS dome)
+        addElrsT(0.68);
+      } else if (nav.id === "nav_m10_dual_telem") {
+        // Dual GPS pucks (left/right) + 915MHz telemetry whip
+        addGpsMast(-0.26, 0.16, 0.36, 0.16, false);
+        addGpsMast(0.26, 0.16, 0.36, 0.16, false);
+        addTelemWhip(0, 0.52);
+      } else if (nav.id === "nav_rtk_telem") {
+        // Precision RTK helical dome + secondary backup GPS + 915MHz telemetry whip + dual Rx
+        addGpsMast(0.24, 0.14, 0.46, 0.22, true);
+        addGpsMast(-0.26, 0.26, 0.28, 0.14, false);
+        addTelemWhip(-0.26, -0.34);
+        addElrsT(0.68);
+      } else if (nav.hasGps) {
+        // Standard single M10 GPS mast + compact ELRS T-antenna
+        addGpsMast(0.18, 0.18, 0.36, 0.18, false);
+        addElrsT(0.66);
+      }
     }
 
-    // 5. Front Payload / Camera (--c-payload)
+    // 5. Payload / Camera / LiDAR / Cargo / Agri Tank (--c-payload)
     if (flags.payloadExcluded) {
-      const wPay = tagCat(
-        new THREE.LineSegments(
-          new THREE.EdgesGeometry(new THREE.BoxGeometry(0.46, 0.28, 0.38)),
-          new THREE.LineBasicMaterial({ color: palette.custom })
-        ),
-        "payload"
-      );
-      wPay.position.set(0, 0.08, -0.92);
-      droneGroup.add(wPay);
+      if ((state && Number(state.customPayloadG) > 0) || (evalResult && evalResult.customPayloadG > 0)) {
+        const wPay = tagCat(
+          new THREE.LineSegments(
+            new THREE.EdgesGeometry(new THREE.BoxGeometry(0.46, 0.28, 0.38)),
+            new THREE.LineBasicMaterial({ color: palette.custom })
+          ),
+          "payload"
+        );
+        wPay.position.set(0, 0.08, -0.92);
+        droneGroup.add(wPay);
+      }
     } else if (payload) {
       const payGroup = new THREE.Group();
       const payMat = makeFlatMat(THREE, palette.payload);
-      const payBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.32), payMat);
-      payGroup.add(payBody);
+      const darkMat = makeFlatMat(THREE, palette.frame);
+      const pid = payload.id;
 
-      // 8-sided low-poly camera lens cone facing -Z
-      const lensGeo = new THREE.CylinderGeometry(0.1, 0.13, 0.14, 8);
-      lensGeo.rotateX(Math.PI / 2);
-      const lensMesh = new THREE.Mesh(lensGeo, payMat);
-      lensMesh.position.set(0, -0.01, -0.2);
-      payGroup.add(lensMesh);
+      if (pid === "pay_micro_hd") {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.18), payMat);
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.09, 8), darkMat);
+        lens.rotation.x = Math.PI / 2;
+        lens.position.set(0, 0, -0.11);
+        payGroup.add(body, lens);
+        payGroup.position.set(0, 0.12, -0.82);
+      } else if (pid === "pay_thermal_dual") {
+        // Underslung dual EO/IR gimbal pod
+        const mount = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.14, 8), darkMat);
+        mount.position.set(0, 0.14, 0);
+        const pod = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.26, 0.3), payMat);
+        const l1 = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 8), darkMat);
+        l1.rotation.x = Math.PI / 2;
+        l1.position.set(-0.1, 0, -0.18);
+        const l2 = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.12, 8), darkMat);
+        l2.rotation.x = Math.PI / 2;
+        l2.position.set(0.11, 0, -0.17);
+        payGroup.add(mount, pod, l1, l2);
+        payGroup.position.set(0, -0.34, -0.68);
+      } else if (pid === "pay_mirrorless_cine") {
+        // 3-axis cinema gimbal + mirrorless body + long cine lens
+        const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.14), darkMat);
+        yoke.position.set(0, 0.2, 0.04);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.3, 0.3), payMat);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.32, 10), darkMat);
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(0, -0.01, -0.28);
+        payGroup.add(yoke, body, barrel);
+        payGroup.position.set(0, -0.28, -0.78);
+      } else if (pid === "pay_lidar_map" || pid === "pay_survey_multi") {
+        // Underslung 3D LiDAR rotating puck + mapping sensor array
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.42), darkMat);
+        housing.position.set(0, 0.06, 0);
+        const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 12), payMat);
+        puck.position.set(0, -0.11, 0);
+        payGroup.add(housing, puck);
+        if (pid === "pay_survey_multi") {
+          const msBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.22), payMat);
+          msBox.position.set(0, -0.12, -0.3);
+          payGroup.add(msBox);
+        }
+        payGroup.position.set(0, -0.44, -0.18);
+      } else if (pid === "pay_cargo_5kg" || pid === "pay_cargo_15kg") {
+        // Underslung cargo winch drop box
+        const isLarge = pid === "pay_cargo_15kg";
+        const bw = isLarge ? 0.92 : 0.68;
+        const bh = isLarge ? 0.56 : 0.42;
+        const bd = isLarge ? 0.92 : 0.68;
+        const box = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), payMat);
+        const band = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.04, 0.07, bd + 0.04), darkMat);
+        band.position.y = bh * 0.25;
+        payGroup.add(box, band);
+        payGroup.position.set(0, -0.62 - bh * 0.35, 0);
+      } else if (pid === "pay_agri_10l" || pid === "pay_agri_20l") {
+        // Agricultural spray tank + side spray booms + 4 downward nozzles
+        const isLarge = pid === "pay_agri_20l";
+        const tw = isLarge ? 0.96 : 0.74;
+        const th = isLarge ? 0.54 : 0.42;
+        const td = isLarge ? 0.84 : 0.68;
+        const tank = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), payMat);
+        const boomW = isLarge ? 2.6 : 2.0;
+        const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, boomW, 6), darkMat);
+        boom.rotation.z = Math.PI / 2;
+        boom.position.set(0, -th * 0.35, 0.15);
+        payGroup.add(tank, boom);
+        [-0.45, -0.2, 0.2, 0.45].forEach((frac) => {
+          const noz = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.12, 6), darkMat);
+          noz.position.set(boomW * frac, -th * 0.35 - 0.08, 0.15);
+          payGroup.add(noz);
+        });
+        payGroup.position.set(0, -0.6 - th * 0.3, 0);
+      } else {
+        // Default 4K Action Cam + 2-axis gimbal
+        const payBody = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.24, 0.3), payMat);
+        const lensGeo = new THREE.CylinderGeometry(0.095, 0.12, 0.14, 8);
+        lensGeo.rotateX(Math.PI / 2);
+        const lensMesh = new THREE.Mesh(lensGeo, darkMat);
+        lensMesh.position.set(0, -0.01, -0.19);
+        payGroup.add(payBody, lensMesh);
+        payGroup.position.set(0, 0.08, -0.9);
+      }
 
-      payGroup.position.set(0, 0.08, -0.9);
       tagCat(payGroup, "payload");
       droneGroup.add(payGroup);
     }
 
-    // Deadcat 3D FOV Cone
-    if (frame.layoutType === "quad_deadcat") {
+    // Forward FOV Cone (Deadcat or Y6 with optical camera mounted)
+    const hasOpticalCam =
+      !flags.payloadExcluded &&
+      payload &&
+      ["pay_micro_hd", "pay_action_gimbal", "pay_thermal_dual", "pay_mirrorless_cine"].includes(payload.id);
+    if ((frame.layoutType === "quad_deadcat" || frame.layoutType === "coax_y6") && hasOpticalCam) {
       const coneGeo = new THREE.ConeGeometry(1.15, 2.5, 12, 1, true);
       coneGeo.rotateX(Math.PI / 2);
       const coneMat = new THREE.MeshBasicMaterial({

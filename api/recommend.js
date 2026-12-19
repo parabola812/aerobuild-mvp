@@ -207,6 +207,7 @@ async function handler(req, res) {
       "   - 예: 영화·영상 촬영 사용자에게 '연구용 FC 자체 보유/제외' 같은 무관한 선택지를 절대 넣지 마세요.",
       "   - 예: 액션 영화·차량 추격·스포츠 추적처럼 고속 비행이 필요한 경우 카메라 체급, 추격 속도대, 화각 간섭(데드캣 vs True-X), 비행시간을 묻고 확정 시 mission='action_chase', windLevel='chase'로 지정하세요.",
       "   - 예: 미러리스(750g), 5kg 중형 물류(5500g), 10L 방제(11000g), 15kg 카고(15800g), 20L 방제(21500g) 등 구체적 장비·하중이나 '7인치'·'22인치'처럼 희망 프롭 크기가 있으면 targetPayloadG(g) 및 targetPropInch(인치)에 정확히 숫자를 넣고, customPayloadG는 사용자가 자체 보유(exclude.payload=true)한 연구용 장비일 때만 넣으세요(그 외 0).",
+      "   - 예: 교육용·실습용·조종 연습·순수 비행 등 카메라나 별도 임무장비가 필요 없는 요청에는 mission='education', exclude.payload=true로 설정해 카메라를 강제 장착하지 마세요.",
       reqMode === "refine"
         ? "2. [추가 수정 모드] 현재 확정된 설계 요약과 전체 대화 맥락을 모두 유지하면서, 마지막 사용자 요청만 정확히 반영한 새로운 설계를 즉시 확정하세요. 반드시 status='ready'를 반환하고, rationale과 designPoints에 무엇이 왜 변경되었는지 간결히 설명하세요."
         : "2. 이미 첫 발화나 2턴 내에 임무·환경·체급·구조가 충분히 구체화되었다면 바로 status='ready'를 반환하세요.",
@@ -215,7 +216,7 @@ async function handler(req, res) {
       "Case A (재질문):",
       '{"status":"clarify","stageTitle":"string","assistantMessage":"string","questions":[{"id":"string","label":"string","options":["string"]}]}',
       "Case B (설계 확정):",
-      '{"status":"ready","spec":{"mission":"ultra_light|cinematic|action_chase|long_range|inspection|heavy_lift|ultra_heavy|research","layoutPreference":"auto|quad_x|quad_deadcat|hexa_6|coax_y6|coax_x8|octa_8","windLevel":"calm|moderate|strong|chase","flightTimeGoal":"short|standard|long","weightTarget":"under250g|under2kg|any","purpose":"nonprofit|commercial","redundancy":boolean,"preferDeadcat":boolean,"indoorNoGps":boolean,"customPayloadG":number,"targetPayloadG":number,"targetPropInch":number,"exclude":{"fc":boolean,"esc":boolean,"power":boolean,"nav":boolean,"payload":boolean},"summaryTitle":"string","rationale":"string","designPoints":["string","string","string"]}}'
+      '{"status":"ready","spec":{"mission":"ultra_light|education|cinematic|action_chase|long_range|inspection|heavy_lift|ultra_heavy|research","layoutPreference":"auto|quad_x|quad_deadcat|hexa_6|coax_y6|coax_x8|octa_8","windLevel":"calm|moderate|strong|chase","flightTimeGoal":"short|standard|long","weightTarget":"under250g|under2kg|any","purpose":"nonprofit|commercial","redundancy":boolean,"preferDeadcat":boolean,"indoorNoGps":boolean,"customPayloadG":number,"targetPayloadG":number,"targetPropInch":number,"exclude":{"fc":boolean,"esc":boolean,"power":boolean,"nav":boolean,"payload":boolean},"summaryTitle":"string","rationale":"string","designPoints":["string","string","string"]}}'
     ];
     const systemInstruction = baseRules.join("\n");
 

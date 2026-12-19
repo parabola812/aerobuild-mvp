@@ -2,6 +2,7 @@
   function detectDomain(text) {
     if (/250g|초경량|무자격|면제|손바닥|한손|초소형|타이니|시네우프|whoop|미니\s*드론|작은\s*드론/.test(text)) return "ultra_light";
     if (/연구|실험|베어본|jetson|pixhawk|모션캡처|자율비행|보유\s*중인/.test(text)) return "research";
+    if (/교육|실습|수업|강의|학부|연습|입문|훈련|조종\s*연습|비행\s*연습/.test(text) && !/열화상|라이다|lidar|방제|물류|배송|추격|미러리스/.test(text)) return "education";
     if (/액션|추격|따라가|차량|자동차|드리프트|레이싱|고속|스포츠|질주|시속/.test(text)) return "action_chase";
     if (/점검|열화상|측량|라이다|lidar|방제|매핑|송전선|교량|구조물|풍력|터빈|발전기|태양광|검사|진단|외벽|배관|플랜트|감시|물류|배송|택배|카고|화물|농업/.test(text)) return "industrial";
     if (/촬영|영화|영상|시네마|풍경|여행|카메라|짐벌|미러리스/.test(text)) return "cinematic";
@@ -75,33 +76,50 @@
     const wantBudgetLight = /예산.*줄|저렴|가성비|경량화/.test(lastUserText);
     const wantHeavy = /라이다|lidar|고중량|운반|매핑|측량/.test(text);
 
+    const isEducation = domain === "education";
+    const wantNoPayload = /(?:카메라|촬영|임무장비|장비|짐벌)(?:[은는이가을를도]|\s)*(?:없|제외|빼|불필요|안\s*달)|순수\s*비행|기체만|무장비/.test(text);
+    const hasExplicitPayload =
+      customPayloadG > 0 ||
+      targetPayloadG > 0 ||
+      /카메라|짐벌|고프로|액션캠|미러리스|열화상|라이다|lidar|멀티스펙트럴|촬영|영상|영화|방제|배송|카고|화물/.test(text);
+
     let mission = "cinematic";
     if (wantUltra) mission = "ultra_light";
     else if (isResearch) mission = "research";
+    else if (isEducation) mission = "education";
     else if (domain === "action_chase") mission = "action_chase";
     else if (/20l|15kg|10l|5kg|20kg|30kg|40kg|1종|초대형|농업\s*방제|방제|카고|화물|물류|택배|배송/.test(text)) mission = "ultra_heavy";
     else if (wantCoaxX8 || wantOcta || wantHeavy) mission = "heavy_lift";
     else if (wantHexa || domain === "industrial" || /열화상|점검/.test(text)) mission = "inspection";
     else if (wantLongRange) mission = "long_range";
+    else if (wantNoPayload || (domain === "general" && !hasExplicitPayload)) mission = "education";
 
+    let explicitPropInch = Boolean(propMatch);
     if (/헥사|hexa|이중화/.test(lastUserText) && targetPropInch > 0 && targetPropInch < 8) {
       targetPropInch = 0;
+      explicitPropInch = false;
     }
     if (/비행시간.*길|비행시간.*늘|장시간|롱레인지/.test(lastUserText) && !/(\d+)\s*인치/.test(lastUserText)) {
-      if (targetPropInch > 0 && targetPropInch < 7) targetPropInch = 7;
+      if (targetPropInch > 0 && targetPropInch < 7) {
+        targetPropInch = 7;
+        explicitPropInch = false;
+      }
       if (mission === "cinematic") mission = "long_range";
     }
     if (wantBudgetLight && !/(\d+)\s*인치/.test(lastUserText)) {
       targetPropInch = 4;
+      explicitPropInch = false;
     }
 
     const explicitDeadcat = /데드캣|deadcat|프로펠러\s*안|프롭\s*안|화각|프롭\s*가림/.test(text);
+    const explicitTrueX = /true-x|최고\s*가속/.test(text);
+    const explicitLayout = Boolean(wantCoaxX8 || wantCoaxY6 || wantOcta || wantHexa || explicitTrueX || explicitDeadcat);
     let layoutPreference = "auto";
     if (wantCoaxX8) layoutPreference = "coax_x8";
     else if (wantCoaxY6) layoutPreference = "coax_y6";
     else if (wantOcta) layoutPreference = "octa_8";
     else if (wantHexa) layoutPreference = "hexa_6";
-    else if (/true-x|최고\s*가속/.test(text)) layoutPreference = "quad_x";
+    else if (explicitTrueX) layoutPreference = "quad_x";
     else if (
       explicitDeadcat ||
       (preferDeadcat && (mission === "cinematic" || mission === "long_range" || mission === "action_chase"))
@@ -110,6 +128,7 @@
     }
 
     let weightTarget = "any";
+    const explicitWeightTarget = Boolean(wantUltra || /2kg|4종/.test(text));
     if (wantUltra) weightTarget = "under250g";
     else if (/2kg|4종/.test(text) || wantBudgetLight) weightTarget = "under2kg";
 
@@ -119,7 +138,10 @@
 
     const excludeFc = /보유.*pixhawk|pixhawk.*보유|fc.*제외|fc.*빼|자체\s*fc/.test(text);
     const excludeNav = isIndoor || /gps.*제외|gps.*빼/.test(text);
-    const excludePayload = isResearch && (customPayloadG > 0 || /jetson|보유/.test(text)) && !/fc.*gps.*제외/.test(lastUserText);
+    const excludePayload =
+      wantNoPayload ||
+      ((mission === "education" || domain === "general") && !hasExplicitPayload) ||
+      (isResearch && (customPayloadG > 0 || /jetson|보유/.test(text)) && !/fc.*gps.*제외/.test(lastUserText));
     if (!isResearch) customPayloadG = 0;
     if (isResearch && excludePayload && customPayloadG === 0) customPayloadG = 450;
 
@@ -149,6 +171,13 @@
       designPoints.push("Aero-M180 + 1404 모터(175g/개) + 3인치 3엽 매칭");
       designPoints.push("20×20 4-in-1 20A ESC + 5V Micro PDB 분리");
       designPoints.push("3S 850mAh 포함 MTOW 225g (250g 이하 완벽 준수)");
+    } else if (mission === "education") {
+      summaryTitle = "교육·조종 연습용 순수 비행 쿼드콥터 (임무장비 미장착)";
+      rationale =
+        "카메라나 별도 임무장비 없이 비행 안정성과 정비 편의성에 집중한 교육·실습용 구성으로, 불필요한 페이로드 중량과 비용을 제외했습니다.";
+      designPoints.push("대칭 True-X 쿼드 구조로 직관적인 조종 감각과 쉬운 정비성 확보");
+      designPoints.push("임무장비(카메라·짐벌) 미장착(0g / 0원) — 필요 시 추후 장착 가능");
+      designPoints.push("풍량 기준 적정 TWR과 국내 4종(2kg 이하) 기준 충족");
     } else if (mission === "research") {
       summaryTitle = "대학 연구실·자율비행 R&D 베어본 (4종 · 1,997g)";
       rationale =
@@ -244,6 +273,11 @@
         customPayloadG,
         targetPayloadG,
         targetPropInch,
+        explicit: {
+          layout: explicitLayout,
+          propInch: explicitPropInch,
+          weightTarget: explicitWeightTarget
+        },
         exclude: {
           esc: false,
           power: false,
@@ -643,6 +677,11 @@
       nav: Boolean(base.exclude && base.exclude.nav),
       payload: Boolean(base.exclude && base.exclude.payload)
     };
+    base.explicit = {
+      layout: Boolean(base.explicit && base.explicit.layout),
+      propInch: Boolean(base.explicit && base.explicit.propInch),
+      weightTarget: Boolean(base.explicit && base.explicit.weightTarget)
+    };
 
     const changes = [];
 
@@ -651,6 +690,7 @@
       const pv = parseFloat(propMatch[1]);
       if (pv >= 2.5 && pv <= 36) {
         base.targetPropInch = pv;
+        base.explicit.propInch = true;
         if (pv <= 3.5) {
           base.mission = "ultra_light";
           base.weightTarget = "under250g";
@@ -668,14 +708,28 @@
     if (/250g|초경량|무자격|면제|시네우프/.test(t)) {
       base.mission = "ultra_light";
       base.weightTarget = "under250g";
+      base.explicit.weightTarget = true;
       base.targetPropInch = 0;
+      base.explicit.propInch = false;
       base.layoutPreference = "auto";
+      base.explicit.layout = false;
       base.redundancy = false;
       base.targetPayloadG = 0;
       changes.push("250g 이하 초경량 전환");
     } else if (/2kg|4종/.test(t)) {
       base.weightTarget = "under2kg";
+      base.explicit.weightTarget = true;
       changes.push("2kg 이하(4종) 기준 적용");
+    }
+
+    if (/교육|실습|수업|연습|입문|조종\s*연습/.test(t)) {
+      base.mission = "education";
+      if (!/카메라|짐벌|촬영/.test(t)) {
+        base.exclude.payload = true;
+        base.targetPayloadG = 0;
+        base.customPayloadG = 0;
+      }
+      changes.push("교육·실습용 구성 전환");
     }
 
     if (/고속|추격|액션|레이싱|차량/.test(t)) {
@@ -695,38 +749,57 @@
 
     if (/동축.*x8|x8/.test(t)) {
       base.layoutPreference = "coax_x8";
+      base.explicit.layout = true;
       base.redundancy = true;
       base.mission = "heavy_lift";
       base.weightTarget = "any";
-      if (base.targetPropInch && base.targetPropInch < 8) base.targetPropInch = 0;
+      base.explicit.weightTarget = false;
+      if (base.targetPropInch && base.targetPropInch < 8) {
+        base.targetPropInch = 0;
+        base.explicit.propInch = false;
+      }
       changes.push("동축반전 X8 구조 전환");
     } else if (/y6/.test(t)) {
       base.layoutPreference = "coax_y6";
+      base.explicit.layout = true;
       base.redundancy = true;
       base.weightTarget = "any";
+      base.explicit.weightTarget = false;
       changes.push("동축반전 Y6 구조 전환");
     } else if (/옥타|octa|8모터/.test(t)) {
       base.layoutPreference = "octa_8";
+      base.explicit.layout = true;
       base.redundancy = true;
       base.mission = "heavy_lift";
       base.weightTarget = "any";
-      if (base.targetPropInch && base.targetPropInch < 10) base.targetPropInch = 0;
+      base.explicit.weightTarget = false;
+      if (base.targetPropInch && base.targetPropInch < 10) {
+        base.targetPropInch = 0;
+        base.explicit.propInch = false;
+      }
       changes.push("옥타콥터(8모터) 전환");
     } else if (/헥사|hexa|이중화/.test(t)) {
       base.layoutPreference = "hexa_6";
+      base.explicit.layout = true;
       base.redundancy = true;
       if (base.mission === "ultra_light" || base.mission === "cinematic" || base.mission === "long_range") {
         base.mission = "inspection";
       }
       base.weightTarget = "any";
-      if (base.targetPropInch && base.targetPropInch < 8) base.targetPropInch = 0;
+      base.explicit.weightTarget = false;
+      if (base.targetPropInch && base.targetPropInch < 8) {
+        base.targetPropInch = 0;
+        base.explicit.propInch = false;
+      }
       changes.push("헥사콥터(6모터 이중화) 전환");
     } else if (/데드캣|deadcat|화각/.test(t)) {
       base.layoutPreference = "quad_deadcat";
+      base.explicit.layout = true;
       base.preferDeadcat = true;
       changes.push("데드캣 화각 확보 구조 적용");
     } else if (/true-x|쿼드/.test(t)) {
       base.layoutPreference = "quad_x";
+      base.explicit.layout = true;
       base.redundancy = false;
       changes.push("True-X 쿼드 구조 적용");
     }
@@ -736,16 +809,25 @@
       if (base.mission === "cinematic" || base.mission === "ultra_light") {
         base.mission = "long_range";
         base.weightTarget = "under2kg";
-        if (!propMatch) base.targetPropInch = 7;
+        base.explicit.weightTarget = false;
+        if (!propMatch) {
+          base.targetPropInch = 7;
+          base.explicit.propInch = false;
+        }
       }
       changes.push("장시간 순항 최적화");
     } else if (/예산.*줄|저렴|가성비|경량화/.test(t)) {
       base.flightTimeGoal = "short";
       base.weightTarget = "under2kg";
-      if (!propMatch) base.targetPropInch = 4;
+      base.explicit.weightTarget = false;
+      if (!propMatch) {
+        base.targetPropInch = 4;
+        base.explicit.propInch = false;
+      }
       if (base.mission === "long_range" || base.mission === "inspection") {
         base.mission = "cinematic";
         base.layoutPreference = "quad_deadcat";
+        base.explicit.layout = false;
         base.redundancy = false;
       }
       changes.push("예산 절감·경량화 적용");
@@ -753,19 +835,38 @@
 
     if (/미러리스/.test(t)) {
       base.targetPayloadG = 750;
+      base.exclude.payload = false;
       base.mission = "cinematic";
       base.weightTarget = "any";
-      if (!propMatch) base.targetPropInch = 8;
+      base.explicit.weightTarget = false;
+      if (!propMatch) {
+        base.targetPropInch = 8;
+        base.explicit.propInch = false;
+      }
       changes.push("미러리스(750g) 탑재 대응");
     } else if (/열화상/.test(t)) {
       base.targetPayloadG = 420;
+      base.exclude.payload = false;
       base.mission = "inspection";
       changes.push("열화상 카메라 탑재 대응");
     } else if (/라이다|lidar/.test(t)) {
       base.targetPayloadG = 980;
+      base.exclude.payload = false;
       base.mission = "heavy_lift";
       base.weightTarget = "any";
+      base.explicit.weightTarget = false;
       changes.push("LiDAR(980g) 탑재 대응");
+    }
+
+    if (/(?:카메라|촬영|임무장비|장비|짐벌)(?:[은는이가을를도]|\s)*(?:없|제외|빼|불필요|안\s*달)|순수\s*비행|무장비|기체만/.test(t)) {
+      base.exclude.payload = true;
+      base.targetPayloadG = 0;
+      base.customPayloadG = 0;
+      changes.push("임무장비 미장착(제외)");
+    } else if (/(?:카메라|짐벌)(?:[은는이가을를도]|\s)*(?:추가|포함|넣|달)/.test(t)) {
+      base.exclude.payload = false;
+      if (base.mission === "education") base.mission = "cinematic";
+      changes.push("촬영용 임무장비 포함");
     }
 
     if (/영리|사업/.test(t)) {

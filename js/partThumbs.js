@@ -189,7 +189,34 @@
     </svg>`;
   }
 
-  const exported = { getPartIllustrationSvg };
+  function getCategoryIconSvg(catId) {
+    const attrs =
+      'viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"';
+    switch (catId) {
+      case "frame":
+        return `<svg ${attrs}><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/><circle cx="5" cy="5" r="2.2"/><circle cx="19" cy="5" r="2.2"/><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="19" r="2.2"/><rect x="9.5" y="9.5" width="5" height="5" rx="0.8" fill="currentColor" fill-opacity="0.22"/></svg>`;
+      case "motor":
+        return `<svg ${attrs}><line x1="12" y1="3" x2="12" y2="6.5"/><rect x="6" y="6.5" width="12" height="11" rx="2"/><line x1="6" y1="11.5" x2="18" y2="11.5"/><line x1="9.5" y1="11.5" x2="9.5" y2="17.5"/><line x1="14.5" y1="11.5" x2="14.5" y2="17.5"/><line x1="8" y1="20.5" x2="16" y2="20.5"/></svg>`;
+      case "prop":
+        return `<svg ${attrs}><circle cx="12" cy="12" r="2.1" fill="currentColor" fill-opacity="0.25"/><path d="M12 9.9 C10.4 7.1 10.6 3.8 12 3.2 C13.4 3.8 13.6 7.1 12 9.9 Z"/><path d="M13.8 13.1 C16.9 12.9 19.6 14.6 19.6 16.1 C18.5 17.1 15.5 15.7 13.8 13.1 Z"/><path d="M10.2 13.1 C8.5 15.7 5.5 17.1 4.4 16.1 C4.4 14.6 7.1 12.9 10.2 13.1 Z"/></svg>`;
+      case "esc":
+        return `<svg ${attrs}><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="8.5" y="8.5" width="7" height="7" rx="0.8" fill="currentColor" fill-opacity="0.2"/><line x1="9" y1="2.5" x2="9" y2="5"/><line x1="15" y1="2.5" x2="15" y2="5"/><line x1="9" y1="19" x2="9" y2="21.5"/><line x1="15" y1="19" x2="15" y2="21.5"/></svg>`;
+      case "power":
+        return `<svg ${attrs}><rect x="4" y="4.5" width="16" height="15" rx="2"/><polyline points="13 7.5 9.5 12.5 12.5 12.5 11 16.5"/></svg>`;
+      case "fc":
+        return `<svg ${attrs}><rect x="6" y="6" width="12" height="12" rx="1.8"/><circle cx="12" cy="12" r="2.2"/><line x1="9" y1="2.5" x2="9" y2="6"/><line x1="15" y1="2.5" x2="15" y2="6"/><line x1="9" y1="18" x2="9" y2="21.5"/><line x1="15" y1="18" x2="15" y2="21.5"/><line x1="2.5" y1="9" x2="6" y2="9"/><line x1="2.5" y1="15" x2="6" y2="15"/><line x1="18" y1="9" x2="21.5" y2="9"/><line x1="18" y1="15" x2="21.5" y2="15"/></svg>`;
+      case "battery":
+        return `<svg ${attrs}><rect x="3" y="7" width="16" height="10" rx="1.8"/><line x1="21" y1="10" x2="21" y2="14"/><polyline points="12 9.2 9.8 12.2 12.2 12.2 10.6 14.8"/></svg>`;
+      case "nav":
+        return `<svg ${attrs}><circle cx="12" cy="13" r="3.2"/><line x1="12" y1="16.2" x2="12" y2="20.5"/><line x1="8.5" y1="20.5" x2="15.5" y2="20.5"/><path d="M7.5 8.5a6.5 6.5 0 0 1 9 0"/><path d="M4.8 5.8a10.2 10.2 0 0 1 14.4 0"/></svg>`;
+      case "payload":
+        return `<svg ${attrs}><path d="M4 8.5h3l1.5-2h7l1.5 2h3a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18v-8A1.5 1.5 0 0 1 4 8.5z"/><circle cx="12" cy="13.8" r="3.3"/></svg>`;
+      default:
+        return `<svg ${attrs}><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`;
+    }
+  }
+
+  const exported = { getPartIllustrationSvg, getCategoryIconSvg };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = exported;
   }

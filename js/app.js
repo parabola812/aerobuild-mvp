@@ -403,18 +403,22 @@
       titleWrap.className = "cat-title-wrap";
       const title = document.createElement("span");
       title.className = "cat-title";
-      const swatch = document.createElement("i");
-      swatch.className = "cat-swatch";
-      swatch.setAttribute("aria-hidden", "true");
-      title.appendChild(swatch);
+      const iconWrap = document.createElement("span");
+      iconWrap.className = "cat-icon";
+      iconWrap.setAttribute("aria-hidden", "true");
+      iconWrap.innerHTML = thumbs.getCategoryIconSvg ? thumbs.getCategoryIconSvg(cat.id) : "";
+      title.appendChild(iconWrap);
+      const cleanLabel = String(cat.label || "").replace(/^\d+\.\s*/, "");
       title.appendChild(
-        document.createTextNode(cat.label + (lineTotal && lineTotal.qty > 1 ? ` (×${lineTotal.qty})` : ""))
+        document.createTextNode(cleanLabel + (lineTotal && lineTotal.qty > 1 ? ` (×${lineTotal.qty})` : ""))
       );
 
       const chosen = document.createElement("span");
       chosen.className = "cat-chosen" + (isExcluded ? " is-excluded" : !chosenPart ? " is-missing" : "");
       chosen.textContent = isExcluded
-        ? "자체 보유 / 미포함 (0원)"
+        ? cat.id === "payload" && state.customPayloadG === 0
+          ? "미장착 / 자체보유 (0원)"
+          : "자체 보유 / 미포함 (0원)"
         : chosenPart
         ? `${chosenPart.name} · ${lineTotal.weightG}g`
         : "미선택";
@@ -423,6 +427,14 @@
 
       const actions = document.createElement("div");
       actions.className = "cat-actions";
+      const curCompat =
+        !isExcluded && chosenPart ? engine.checkPartCompatibility(data, state, cat.id, chosenPart) : null;
+      if (curCompat && !curCompat.compatible) {
+        const errDot = document.createElement("span");
+        errDot.className = "cat-status-dot is-err";
+        errDot.title = curCompat.reason || "호환 오류";
+        actions.appendChild(errDot);
+      }
       if (cat.skippable) {
         const skipBtn = document.createElement("button");
         skipBtn.type = "button";
@@ -450,7 +462,9 @@
         const notice = document.createElement("div");
         notice.className = "excluded-notice";
         notice.innerHTML =
-          "<strong>연구용 자체 보유 활성화:</strong> 0원/0g 처리되며 3D 설계도에 파란 와이어프레임 슬롯으로 표시됩니다.";
+          cat.id === "payload" && state.customPayloadG === 0
+            ? "<strong>임무장비 미장착 (순수 비행·교육용):</strong> 0원/0g 처리되며 필요 시 상단 [미포함] 버튼을 눌러 장비를 추가할 수 있습니다."
+            : "<strong>자체 보유 / 제외 활성화:</strong> 0원/0g 처리되며 3D 설계도에 파란 와이어프레임 슬롯으로 표시됩니다.";
         body.appendChild(notice);
       } else {
         const allParts = data.parts[cat.id];
@@ -750,26 +764,192 @@
     document.getElementById("total-price").textContent = `${evalResult.totalPrice.toLocaleString()}원`;
   }
 
+  function buildPartSpecRows(catId, part) {
+    const rows = [];
+    const add = (label, val) => {
+      if (val !== undefined && val !== null && val !== "") rows.push([label, String(val)]);
+    };
+    const layoutMap = data.layoutLabels || {};
+    add("모델명", part.name);
+    add("단품 중량", `${Number(part.weightG || 0).toLocaleString()} g`);
+    add("단품 기준가", `${Number(part.price || 0).toLocaleString()} 원`);
+
+    if (catId === "frame") {
+      add("기체 구조", layoutMap[part.layoutType] || part.layoutType);
+      add("휠베이스 (축간거리)", part.wheelbaseMm ? `${part.wheelbaseMm} mm` : "");
+      add("최대 지원 프롭", part.maxPropInch ? `${part.maxPropInch} inch` : "");
+      add("모터 장착 수", part.motorCount ? `${part.motorCount} EA (${part.armCount || part.motorCount} 암)` : "");
+      add("모터 마운트 패턴", Array.isArray(part.motorMounts) ? part.motorMounts.map((m) => `${m}×${m} mm`).join(", ") : "");
+      add("스택 마운트 규격", Array.isArray(part.stackMounts) ? part.stackMounts.map((m) => `${m}×${m} mm`).join(", ") : "");
+      add("기타 전선·체결류 예상", part.miscWeightG ? `+${part.miscWeightG} g` : "");
+      add("동축 후류 효율", part.coaxial ? `${Math.round((part.coaxialEffFactor || 0.8) * 100)}% (동축반전)` : "100% (단일 로터)");
+      add("모터 이중화", part.redundancy ? "지원 (1모터 이상 시 비상 착륙)" : "미지원");
+    } else if (catId === "motor") {
+      add("KV 등급", part.kv ? `${part.kv} KV` : "");
+      add("최대 정지 추력 (1개)", part.maxThrustG ? `${Number(part.maxThrustG).toLocaleString()} g` : "");
+      add("최대 연속 전류", part.maxCurrentA ? `${part.maxCurrentA} A` : "");
+      add("지원 배터리 전압", part.minCells && part.maxCells ? `${part.minCells}S ~ ${part.maxCells}S LiPo` : "");
+      add("권장 프롭 범위", part.propMin && part.propMax ? `${part.propMin}" ~ ${part.propMax}"` : "");
+      add("마운트 홀 규격", part.mountMm ? `${part.mountMm}×${part.mountMm} mm` : "");
+    } else if (catId === "prop") {
+      add("프로펠러 직경", part.diameterInch ? `${part.diameterInch} inch` : "");
+      add("블레이드 수", part.blades ? `${part.blades}엽` : "");
+      add("추력 보정 계수", part.thrustFactor ? `×${part.thrustFactor}` : "");
+      add("효율 보정 계수", part.effFactor ? `×${part.effFactor}` : "");
+    } else if (catId === "esc") {
+      add("ESC 형식", part.escType === "4in1" ? `4-in-1 통합형 (${part.channels || 4}채널)` : "개별 암-마운트형 (모터당 1개)");
+      add("연속 허용 전류", part.maxCurrentA ? `${part.maxCurrentA} A` : "");
+      add("지원 전압 범위", part.minCells && part.maxCells ? `${part.minCells}S ~ ${part.maxCells}S` : "");
+      add("스택 마운트", part.mountMm ? `${part.mountMm}×${part.mountMm} mm` : "암(Arm) 개별 고정");
+    } else if (catId === "power") {
+      add("최대 총 허용 전류", part.maxTotalCurrentA ? `${part.maxTotalCurrentA} A` : "");
+      add("지원 전압 범위", part.minCells && part.maxCells ? `${part.minCells}S ~ ${part.maxCells}S` : "");
+      add("Pixhawk PMU 호환", part.forPixhawk ? "전용 디지털/아날로그 PMU 지원" : "범용 PDB / BEC");
+    } else if (catId === "fc") {
+      add("최대 모터 출력 채널", part.maxMotorChannels ? `${part.maxMotorChannels} CH` : "");
+      add("마운트 규격", part.mountMm ? `${part.mountMm}×${part.mountMm} mm` : "전용 진동감쇠 마운트");
+      add("전용 PMU 필요 여부", part.requiresPmu ? "필수 (Pixhawk/Cube 계열)" : "일반 5V BEC/PDB 호환");
+    } else if (catId === "battery") {
+      const nomV = part.cells ? (part.cells * 3.7).toFixed(1) : "";
+      const wh = part.cells && part.capacityMah ? ((part.cells * 3.7 * part.capacityMah) / 1000).toFixed(1) : "";
+      const maxContA = part.maxDischargeC && part.capacityMah ? Math.round((part.capacityMah / 1000) * part.maxDischargeC) : "";
+      add("셀 구성 / 정격 전압", part.cells ? `${part.cells}S (${nomV} V)` : "");
+      add("배터리 용량", part.capacityMah ? `${Number(part.capacityMah).toLocaleString()} mAh` : "");
+      add("총 에너지", wh ? `${wh} Wh` : "");
+      add("연속 방전율 (C-rate)", part.maxDischargeC ? `${part.maxDischargeC}C (최대 연속 ${maxContA}A)` : "");
+    } else if (catId === "nav") {
+      add("RTK 정밀 측위", part.hasRtk ? "지원 (cm급 정밀도)" : "표준 GNSS / 수신기");
+    } else if (catId === "payload") {
+      add("탑재 유형", part.kind || "임무장비 모듈");
+    }
+
+    if (part.detail && part.detail.dims) {
+      add("치수 · 상세 제원", part.detail.dims);
+    }
+    return rows;
+  }
+
+  function getPartHeroMetrics(catId, part) {
+    const metrics = [
+      { label: "단품 중량", value: `${Number(part.weightG || 0).toLocaleString()}g` },
+      { label: "단품 가격", value: `${Number(part.price || 0).toLocaleString()}원` }
+    ];
+    if (catId === "frame") {
+      metrics.push({ label: "휠베이스 · 프롭", value: `${part.wheelbaseMm}mm / ${part.maxPropInch}"` });
+    } else if (catId === "motor") {
+      metrics.push({ label: "최대 추력 · KV", value: `${Number(part.maxThrustG || 0).toLocaleString()}g · ${part.kv}KV` });
+    } else if (catId === "prop") {
+      metrics.push({ label: "직경 · 블레이드", value: `${part.diameterInch}" · ${part.blades}엽` });
+    } else if (catId === "esc") {
+      metrics.push({ label: "허용 전류 · 전압", value: `${part.maxCurrentA}A · ${part.minCells}-${part.maxCells}S` });
+    } else if (catId === "power") {
+      metrics.push({ label: "허용 전류 · 전압", value: `${part.maxTotalCurrentA}A · ${part.minCells}-${part.maxCells}S` });
+    } else if (catId === "fc") {
+      metrics.push({ label: "출력 채널", value: `최대 ${part.maxMotorChannels}모터` });
+    } else if (catId === "battery") {
+      metrics.push({ label: "전압 · 용량 · 방전", value: `${part.cells}S · ${part.capacityMah}mAh · ${part.maxDischargeC || "-"}C` });
+    } else {
+      metrics.push({ label: "핵심 규격", value: (part.badges && part.badges[0]) || "표준 모듈" });
+    }
+    return metrics;
+  }
+
   function openDetailModal(cat, part) {
     state.detailTarget = { catId: cat.id, partId: part.id };
+    const cleanCatLabel = String(cat.label || "").replace(/^\d+\.\s*/, "");
     document.getElementById("detail-title").textContent = part.name;
-    document.getElementById("detail-cat").textContent = cat.label;
+    document.getElementById("detail-cat").textContent = cleanCatLabel;
     const d = part.detail || {};
-    document.getElementById("detail-body").innerHTML = `
-      <div class="detail-hero">
-        <div>${thumbs.getPartIllustrationSvg(cat.id, part, 190)}</div>
+    const heroMetrics = getPartHeroMetrics(cat.id, part);
+    const specRows = buildPartSpecRows(cat.id, part);
+    const badgesHtml = (part.badges || [])
+      .map((b) => `<span class="mini-badge">${escapeHtml(b)}</span>`)
+      .join("");
+
+    const bodyEl = document.getElementById("detail-body");
+    bodyEl.innerHTML = `
+      <div class="detail-showcase" style="--cat-color: var(--c-${cat.id});">
+        <div class="detail-visual-stage">
+          <div class="detail-visual-top">
+            <span class="detail-cat-pill">
+              <span class="detail-cat-pill-icon">${thumbs.getCategoryIconSvg ? thumbs.getCategoryIconSvg(cat.id) : ""}</span>
+              ${escapeHtml(cleanCatLabel)}
+            </span>
+            <span class="detail-cad-tag">CAD SPEC</span>
+          </div>
+          <div class="detail-visual-svg">${thumbs.getPartIllustrationSvg(cat.id, part, 224)}</div>
+        </div>
         <div class="detail-hero-info">
-          <h3>${part.name}</h3>
-          <p>${part.summary || ""}</p>
+          <h3>${escapeHtml(part.name)}</h3>
+          <p class="detail-summary-lead">${escapeHtml(part.summary || "")}</p>
+          <div class="detail-kpi-strip">
+            ${heroMetrics
+              .map(
+                (m) => `
+              <div class="detail-kpi-item">
+                <span>${escapeHtml(m.label)}</span>
+                <strong>${escapeHtml(m.value)}</strong>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+          ${badgesHtml ? `<div class="detail-badge-row">${badgesHtml}</div>` : ""}
         </div>
       </div>
-      <div class="detail-grid">
-        <div class="detail-box"><strong>주요 권장 용도</strong>${d.useCase || "-"}</div>
-        <div class="detail-box"><strong>핵심 장점</strong>${d.pros || "-"}</div>
-        <div class="detail-box"><strong>선택 시 유의사항</strong>${d.caution || "-"}</div>
-        <div class="detail-box"><strong>상세 규격 / 제원</strong>${d.dims || "-"}</div>
+
+      <div class="detail-seg-wrap">
+        <div class="detail-seg-toggle" role="tablist" aria-label="부품 상세 보기 전환" data-active="overview">
+          <span class="detail-seg-slider" aria-hidden="true"></span>
+          <button type="button" class="detail-seg-btn active" data-dtab="overview" role="tab" aria-selected="true">특징 요약</button>
+          <button type="button" class="detail-seg-btn" data-dtab="spec" role="tab" aria-selected="false">Specification</button>
+        </div>
+      </div>
+
+      <div class="detail-pane" data-dpane="overview">
+        <div class="detail-grid">
+          <div class="detail-box"><strong>주요 권장 용도</strong>${escapeHtml(d.useCase || "-")}</div>
+          <div class="detail-box"><strong>핵심 장점</strong>${escapeHtml(d.pros || "-")}</div>
+          <div class="detail-box detail-box-warn"><strong>선택 시 유의사항</strong>${escapeHtml(d.caution || "-")}</div>
+        </div>
+      </div>
+
+      <div class="detail-pane hidden" data-dpane="spec">
+        <table class="detail-spec-table">
+          <tbody>
+            ${specRows
+              .map(
+                ([k, v]) => `
+              <tr>
+                <th>${escapeHtml(k)}</th>
+                <td>${escapeHtml(v)}</td>
+              </tr>
+            `
+              )
+              .join("")}
+          </tbody>
+        </table>
       </div>
     `;
+
+    const seg = bodyEl.querySelector(".detail-seg-toggle");
+    const segBtns = bodyEl.querySelectorAll(".detail-seg-btn");
+    const panes = bodyEl.querySelectorAll(".detail-pane");
+    segBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.dtab;
+        seg.dataset.active = target;
+        segBtns.forEach((b) => {
+          const on = b.dataset.dtab === target;
+          b.classList.toggle("active", on);
+          b.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panes.forEach((p) => {
+          p.classList.toggle("hidden", p.dataset.dpane !== target);
+        });
+      });
+    });
+
     document.getElementById("detail-modal").classList.remove("hidden");
   }
 
@@ -1715,10 +1895,6 @@
     resetInterview();
     render();
   });
-  document.getElementById("btn-reinterview").addEventListener("click", () => {
-    resetInterview();
-    render();
-  });
 
   function toggleRefinePopup(forceOpen) {
     state.refineOpen = typeof forceOpen === "boolean" ? forceOpen : !state.refineOpen;
@@ -1728,7 +1904,6 @@
       if (inp) setTimeout(() => inp.focus(), 30);
     }
   }
-  document.getElementById("btn-open-refine").addEventListener("click", () => toggleRefinePopup(true));
   document.getElementById("ai-fab-btn").addEventListener("click", () => toggleRefinePopup());
   document.getElementById("btn-close-refine").addEventListener("click", () => toggleRefinePopup(false));
   document.getElementById("btn-refine-undo").addEventListener("click", undoLastRefine);

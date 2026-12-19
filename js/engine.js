@@ -690,6 +690,7 @@
       return sorted[0].id;
     }
 
+    if (m === "education") return null;
     if (m === "ultra_light" || spec.weightTarget === "under250g") return "pay_micro_hd";
     if (m === "research") return "pay_micro_hd";
     if (m === "action_chase") {
@@ -746,6 +747,7 @@
 
     const payloadLookupG = !exclude.payload && mission !== "research" ? rawTargetPayloadG || rawCustomPayloadG : rawTargetPayloadG;
     const payloadId = selectPayloadId(data, { ...s, targetPayloadG: payloadLookupG }, exclude);
+    if (!payloadId) exclude.payload = true;
     const navId = selectNavId(s, exclude);
     const chosenPayWeight = payloadId ? getPart(data, "payload", payloadId)?.weightG || 0 : 0;
 
@@ -766,7 +768,7 @@
     const candidates = [];
 
     for (const frame of frames) {
-      if (weightTarget === "under250g" && frame.wheelbaseMm > 220) continue;
+      if (weightTarget === "under250g" && effectivePayloadG <= 100 && frame.wheelbaseMm > 220) continue;
 
       const compatibleMotors = index.motorsByFrame[frame.id] || [];
       for (const motor of compatibleMotors) {
@@ -828,14 +830,22 @@
             }
 
             // 3) 기체 구조(Layout) 적합성
+            const explicitMeta = s.explicit || {};
+            const isExplicitLayout =
+              typeof explicitMeta.layout === "boolean"
+                ? explicitMeta.layout
+                : layoutPref !== "auto" &&
+                  !(layoutPref === "quad_deadcat" && (mission === "cinematic" || mission === "long_range" || mission === "action_chase"));
             if (layoutPref !== "auto") {
-              if (frame.layoutType === layoutPref) score += 320;
-              else score -= 180;
+              if (frame.layoutType === layoutPref) score += isExplicitLayout ? 520 : 280;
+              else score -= isExplicitLayout ? 260 : 120;
             } else {
               if (mission === "research") {
                 if (frame.id === "frame_x500_quad") score += 620;
                 else if (frame.id === "frame_y6_550") score += 360;
                 if (frame.wheelbaseMm < 400) score -= 350;
+              } else if (mission === "education") {
+                if (frame.layoutType === "quad_x" && frame.wheelbaseMm <= 265) score += 260;
               }
               if (redundancy) score += frame.redundancy ? 220 : -180;
               if ((mission === "cinematic" || mission === "long_range" || mission === "action_chase") && preferDeadcat) {
@@ -860,10 +870,13 @@
             }
             if (
               weightTarget === "any" &&
-              (mission === "cinematic" || mission === "long_range" || mission === "research") &&
+              (mission === "cinematic" || mission === "long_range" || mission === "research" || mission === "education") &&
               evalRes.totalWeightG <= 2000
             ) {
-              score += 110;
+              score += mission === "education" ? 260 : 110;
+            }
+            if (mission === "education" && targetPropInch === 0 && frame.wheelbaseMm > 450) {
+              score -= 320;
             }
 
             // 4) 프레임 대비 프롭 직경 활용률 (대형 프레임에 소형 프롭 방지)
@@ -957,38 +970,58 @@
       };
     }
 
-    // 설계 자동 보정 사유(adaptations) 진단
+    // 설계 자동 보정 사유(adaptations) 진단 — 사용자가 명시적으로 요구한 조건이 최종 결과에서 실제로 미충족된 경우만 안내
     const adaptations = [];
     const layoutNames = data.layoutLabels || {};
-    if (layoutPref !== "auto" && best.frame.layoutType !== layoutPref) {
+    const explicitFlags = s.explicit || {};
+    const checkLayoutExplicit =
+      typeof explicitFlags.layout === "boolean"
+        ? explicitFlags.layout
+        : layoutPref !== "auto" &&
+          !(layoutPref === "quad_deadcat" && (mission === "cinematic" || mission === "long_range" || mission === "action_chase"));
+    const checkPropExplicit =
+      typeof explicitFlags.propInch === "boolean" ? explicitFlags.propInch : targetPropInch > 0;
+    const checkWeightExplicit =
+      typeof explicitFlags.weightTarget === "boolean" ? explicitFlags.weightTarget : weightTarget !== "any";
+    const loadClause =
+      effectivePayloadG > 0
+        ? `탑재 하중(${effectivePayloadG.toLocaleString()}g)과 `
+        : "";
+
+    if (checkLayoutExplicit && layoutPref !== "auto" && best.frame.layoutType !== layoutPref) {
       const reqName = layoutNames[layoutPref] || layoutPref;
       const actName = layoutNames[best.frame.layoutType] || best.frame.name;
       const hasRequestedValid = candidates.some((c) => c.frame.layoutType === layoutPref);
       const reasonText = hasRequestedValid
-        ? `현재 비행시간·중량 조건에서 ${actName} 구조의 종합 호환·효율 점수가 더 높아 대체 적용했습니다.`
-        : `요청하신 ${reqName} 프레임군에서는 탑재 하중(${effectivePayloadG.toLocaleString()}g)과 비행 조건(${windProfile.shortLabel}, 최소 TWR ${windProfile.minTwr.toFixed(1)})을 오류 없이 만족하는 조합이 없어, 더 높은 추력을 확보할 수 있는 ${actName} 구조로 자동 보정했습니다.`;
+        ? `요청하신 ${reqName} 조합도 가능하나, 현재 비행시간·중량 제약에서 ${actName} 구조의 종합 호환·효율 점수가 더 높아 대체 제안했습니다.`
+        : `요청하신 ${reqName} 프레임군에서는 ${loadClause}비행 조건(${windProfile.shortLabel}, 최소 TWR ${windProfile.minTwr.toFixed(1)})을 오류 없이 만족하는 조합이 없어, 호환 가능한 ${actName} 구조로 자동 보정했습니다.`;
       adaptations.push({
         kind: "layout",
         title: `기체 구조 자동 보정 (${reqName.split(" ")[0]} → ${actName.split(" ")[0]})`,
         detail: reasonText
       });
     }
-    if (targetPropInch > 0 && Math.abs(best.prop.diameterInch - targetPropInch) >= 2) {
+    if (checkPropExplicit && targetPropInch > 0 && Math.abs(best.prop.diameterInch - targetPropInch) >= 2) {
       adaptations.push({
         kind: "prop",
         title: `프로펠러 치수 보정 (${targetPropInch}" 요청 → ${best.prop.diameterInch}" 적용)`,
-        detail: `요구 하중(${effectivePayloadG.toLocaleString()}g)·추력비 조건을 맞추기 위해 ${targetPropInch}인치 대신 ${best.prop.diameterInch}인치 프롭과 ${best.frame.name} 조합을 선정했습니다.`
+        detail: `${loadClause}비행 조건(${windProfile.shortLabel}) 기준 호환 오류 없는 조합을 구성하기 위해 ${targetPropInch}인치 대신 ${best.prop.diameterInch}인치 프롭과 ${best.frame.name} 조합을 선정했습니다.`
       });
     }
     if (
-      (weightTarget === "under250g" && best.evalRes.totalWeightG > 250) ||
-      (weightTarget === "under2kg" && best.evalRes.totalWeightG > 2000)
+      checkWeightExplicit &&
+      ((weightTarget === "under250g" && best.evalRes.totalWeightG > 250) ||
+        (weightTarget === "under2kg" && best.evalRes.totalWeightG > 2000))
     ) {
       const limitStr = weightTarget === "under250g" ? "250g 이하" : "2kg 이하(4종)";
+      const detailReason =
+        effectivePayloadG > 0
+          ? `요청하신 임무 장비(${effectivePayloadG.toLocaleString()}g)와 추력 여유를 충족하는 조합상 ${limitStr} 규격 내 구성이 불가해 ${best.evalRes.totalWeightG.toLocaleString()}g 체급으로 상향 설계했습니다.`
+          : `요청하신 비행 조건(${windProfile.shortLabel})과 추력 여유를 충족하는 조합상 ${limitStr} 규격 내 구성이 불가해 ${best.evalRes.totalWeightG.toLocaleString()}g 체급으로 상향 설계했습니다.`;
       adaptations.push({
         kind: "weight",
         title: `목표 중량 초과 안내 (${limitStr} → ${best.evalRes.totalWeightG.toLocaleString()}g)`,
-        detail: `요청하신 임무 장비(${effectivePayloadG.toLocaleString()}g)·추력 여유를 충족하는 부품 조합상 ${limitStr} 규격 내에서 구성이 불가해 ${best.evalRes.totalWeightG.toLocaleString()}g 체급으로 상향 설계했습니다.`
+        detail: detailReason
       });
     }
 

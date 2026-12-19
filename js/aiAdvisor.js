@@ -145,12 +145,30 @@
 
     const excludeFc = /보유.*pixhawk|pixhawk.*보유|fc.*제외|fc.*빼|자체\s*fc/.test(text);
     const excludeNav = isIndoor || /gps.*제외|gps.*빼/.test(text);
-    const excludePayload =
+    const specEq = detectCustomSpecialtyEquipment(text);
+    const inferredPt = inferCatalogPayloadType(text);
+    let payloadType = inferredPt !== "none" ? inferredPt : "auto";
+    let customPayloadNote = "";
+    let excludePayload =
       wantNoPayload ||
-      ((mission === "education" || domain === "general") && !hasExplicitPayload) ||
+      ((mission === "education" || domain === "general") && !hasExplicitPayload && !specEq.hasSpecialty) ||
       (isResearch && (customPayloadG > 0 || /jetson|보유/.test(text)) && !/fc.*gps.*제외/.test(lastUserText));
-    if (!isResearch) customPayloadG = 0;
-    if (isResearch && excludePayload && customPayloadG === 0) customPayloadG = 450;
+
+    if (specEq.hasSpecialty) {
+      customPayloadNote = specEq.note;
+      if (inferredPt !== "none") {
+        payloadType = inferredPt;
+        excludePayload = false;
+      } else {
+        payloadType = "custom";
+        excludePayload = true;
+      }
+      if (customPayloadG === 0) customPayloadG = specEq.estimatedG;
+      targetPayloadG = 0;
+    } else {
+      if (!isResearch) customPayloadG = 0;
+      if (isResearch && excludePayload && customPayloadG === 0) customPayloadG = 450;
+    }
 
     let summaryTitle = "맞춤형 멀티콥터 자동 설계 완료";
     let rationale =
@@ -278,6 +296,8 @@
         preferDeadcat,
         indoorNoGps: isIndoor,
         customPayloadG,
+        customPayloadNote,
+        payloadType,
         targetPayloadG,
         targetPropInch,
         explicit: {
@@ -562,6 +582,109 @@
     };
   }
 
+  function detectCustomSpecialtyEquipment(text) {
+    const hits = [];
+    let estG = 0;
+    if (/스피커|확성기|메가폰|사이렌|방송/.test(text)) {
+      hits.push("확성기·스피커 모듈");
+      estG += 550;
+    }
+    if (/서치라이트|투광기|탐조등|고출력\s*조명/.test(text)) {
+      hits.push("서치라이트·조명 모듈");
+      estG += 450;
+    }
+    if (/가스\s*(?:탐지|감지|센서)|방사선|대기질|환경\s*센서/.test(text)) {
+      hits.push("특수 환경·가스 센서");
+      estG += 400;
+    }
+    if (/구명|인명|투하\s*장비|구호/.test(text) && !/물류|배송|택배|카고/.test(text)) {
+      hits.push("구명·구호 투하 장치");
+      estG += 1200;
+    }
+    return {
+      hasSpecialty: hits.length > 0,
+      note: hits.join(" + "),
+      estimatedG: estG
+    };
+  }
+
+  function inferCatalogPayloadType(text) {
+    if (/방제|농약|약제\s*탱크|살포/.test(text)) return "agri";
+    if (/물류|배송|택배|카고|화물|윈치/.test(text)) return "cargo";
+    if (/멀티스펙트럴/.test(text)) return "multispectral";
+    if (/라이다|lidar/.test(text)) return "lidar";
+    if (/열화상/.test(text)) return "thermal";
+    if (/미러리스|시네마\s*카메라/.test(text)) return "mirrorless";
+    if (/카메라|짐벌|고프로|액션캠|촬영|영상|모니터링/.test(text)) return "action_cam";
+    return "none";
+  }
+
+  function sanitizeRemoteSpec(rawSpec, messages) {
+    const s = JSON.parse(JSON.stringify(rawSpec || {}));
+    const uText = (messages || [])
+      .filter((m) => m.role === "user")
+      .map((m) => m.text)
+      .join(" ")
+      .toLowerCase();
+
+    const explicitLayout = /데드캣|deadcat|true-x|헥사|hexa|동축|x8|y6|옥타|octa|8모터|6모터/.test(uText);
+    const explicitPropInch = /(\d+(?:\.\d+)?)\s*(?:인치|inch|")/i.test(uText);
+    const wantTier1 = /1종/.test(uText);
+    const wantTier2 = /2종/.test(uText);
+    const wantTier3 = /3종/.test(uText);
+    const wantUltra = /250g|초경량|무자격/.test(uText);
+    const wantTier4 = /2kg|4종/.test(uText);
+    const explicitWeightTarget = Boolean(wantUltra || wantTier4 || wantTier3 || wantTier2 || wantTier1);
+
+    // 사용자가 명시한 1~4종 체급을 Gemini 오인(예: 2종 -> under2kg)보다 우선 보정
+    if (wantTier1) s.weightTarget = "tier1";
+    else if (wantTier2) s.weightTarget = "tier2";
+    else if (wantTier3) s.weightTarget = "tier3";
+    else if (wantUltra) s.weightTarget = "under250g";
+    else if (wantTier4) s.weightTarget = "under2kg";
+    else if (!explicitWeightTarget) s.weightTarget = "any";
+
+    // 사용자가 데드캣을 직접 요청하지 않았는데 카메라 존재만으로 강제 지정된 경우 auto로 완화
+    if (!explicitLayout && s.layoutPreference === "quad_deadcat") {
+      s.layoutPreference = "auto";
+    }
+
+    // 비물류·비방제 요청에 물류 박스나 방제 탱크가 오매칭되지 않도록 안전 가드 적용
+    const specEq = detectCustomSpecialtyEquipment(uText);
+    const inferredPt = inferCatalogPayloadType(uText);
+    if (s.payloadType === "cargo" && inferredPt !== "cargo") {
+      s.payloadType = inferredPt === "none" ? "custom" : inferredPt;
+    }
+    if (s.payloadType === "agri" && inferredPt !== "agri") {
+      s.payloadType = inferredPt === "none" ? "custom" : inferredPt;
+    }
+    if (specEq.hasSpecialty) {
+      s.exclude = s.exclude || {};
+      if (inferredPt !== "none") {
+        s.payloadType = inferredPt;
+        s.exclude.payload = false;
+      } else {
+        s.payloadType = "custom";
+        s.exclude.payload = true;
+      }
+      if (!s.customPayloadG || s.customPayloadG <= 0) {
+        s.customPayloadG = specEq.estimatedG;
+      }
+      if (!s.customPayloadNote) {
+        s.customPayloadNote = specEq.note;
+      }
+      // 무게 기반 오매칭을 막기 위해 targetPayloadG는 비워둠
+      s.targetPayloadG = 0;
+    }
+
+    s.explicit = {
+      layout: explicitLayout,
+      propInch: explicitPropInch,
+      weightTarget: explicitWeightTarget
+    };
+    return s;
+  }
+
   async function runInterviewTurn(messages, turnCount, options) {
     const opts = options || {};
     let fallbackReason = "로컬 정적 실행 환경";
@@ -594,12 +717,13 @@
           const json = await res.json();
           if (json && json.ok && json.result) {
             if (json.result.status === "ready" && json.result.spec) {
-              const synth = synthesizeBuildAndScope(json.result.spec);
+              const cleanSpec = sanitizeRemoteSpec(json.result.spec, messages);
+              const synth = synthesizeBuildAndScope(cleanSpec);
               return {
                 source: "gemini",
                 model: json.model || "gemini-3.5-flash",
                 status: "ready",
-                spec: json.result.spec,
+                spec: cleanSpec,
                 ...synth
               };
             }
@@ -924,6 +1048,7 @@
     detectDomain,
     extractSpecFromConversation,
     patchSpecWithPrompt,
+    sanitizeRemoteSpec,
     runLocalInterviewTurn,
     synthesizeBuildAndScope,
     runInterviewTurn

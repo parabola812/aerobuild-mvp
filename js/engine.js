@@ -677,29 +677,37 @@
 
   function selectPayloadId(data, spec, exclude) {
     if (exclude.payload) return null;
-    const payloads = data.parts.payload || [];
+    const pt = spec.payloadType || "auto";
     const targetG = Number(spec.targetPayloadG) || 0;
     const m = spec.mission || "cinematic";
 
-    if (targetG > 0) {
-      const sorted = payloads.slice().sort((a, b) => {
-        const diffA = Math.abs(a.weightG - targetG) + (a.weightG < targetG * 0.7 ? 2000 : 0);
-        const diffB = Math.abs(b.weightG - targetG) + (b.weightG < targetG * 0.7 ? 2000 : 0);
-        return diffA - diffB;
-      });
-      return sorted[0].id;
-    }
+    if (pt === "none" || pt === "custom") return null;
+    if (pt === "micro_cam") return "pay_micro_hd";
+    if (pt === "action_cam") return "pay_action_gimbal";
+    if (pt === "thermal") return "pay_thermal_dual";
+    if (pt === "mirrorless") return "pay_mirrorless_cine";
+    if (pt === "lidar") return "pay_lidar_map";
+    if (pt === "multispectral") return "pay_survey_multi";
+    if (pt === "cargo") return targetG >= 10000 ? "pay_cargo_15kg" : "pay_cargo_5kg";
+    if (pt === "agri") return targetG >= 15000 ? "pay_agri_20l" : "pay_agri_10l";
 
     if (m === "education") return null;
     if (m === "ultra_light" || spec.weightTarget === "under250g") return "pay_micro_hd";
     if (m === "research") return "pay_micro_hd";
     if (m === "action_chase") {
-      return Number(spec.customPayloadG) >= 500 ? "pay_mirrorless_cine" : "pay_action_gimbal";
+      return targetG >= 500 ? "pay_mirrorless_cine" : "pay_action_gimbal";
     }
     if (m === "inspection") return "pay_thermal_dual";
-    if (m === "heavy_lift") return "pay_lidar_map";
-    if (m === "ultra_heavy") return "pay_cargo_15kg";
-    return "pay_action_gimbal";
+    if (m === "heavy_lift") {
+      return targetG >= 1400 && targetG <= 2500 ? "pay_survey_multi" : "pay_lidar_map";
+    }
+    if (m === "ultra_heavy") {
+      return targetG >= 10000 ? "pay_cargo_15kg" : "pay_cargo_5kg";
+    }
+    if (m === "cinematic" || m === "long_range") {
+      return targetG >= 500 && targetG <= 1500 ? "pay_mirrorless_cine" : "pay_action_gimbal";
+    }
+    return null;
   }
 
   function selectNavId(spec, exclude) {
@@ -745,20 +753,19 @@
     const preferDeadcat = s.preferDeadcat !== false;
     const redundancy = Boolean(s.redundancy);
 
-    const payloadLookupG = !exclude.payload && mission !== "research" ? rawTargetPayloadG || rawCustomPayloadG : rawTargetPayloadG;
-    const payloadId = selectPayloadId(data, { ...s, targetPayloadG: payloadLookupG }, exclude);
+    const payloadId = selectPayloadId(data, { ...s, targetPayloadG: rawTargetPayloadG }, exclude);
     if (!payloadId) exclude.payload = true;
     const navId = selectNavId(s, exclude);
     const chosenPayWeight = payloadId ? getPart(data, "payload", payloadId)?.weightG || 0 : 0;
 
-    // 연구용/자체보유가 아닐 때는 카탈로그 페이로드와 중복 합산되지 않도록 초과분(>150g)만 가산
+    // 미지원 특수 장비 예측 중량(rawCustomPayloadG)은 카탈로그 장비와 별도로 항상 합산해 오주문 방지 + 중량 정확도 확보
     const customPayloadG =
-      exclude.payload || mission === "research"
+      rawCustomPayloadG > 0
         ? rawCustomPayloadG
+        : !payloadId && rawTargetPayloadG > 0
+        ? rawTargetPayloadG
         : rawTargetPayloadG > 0 && rawTargetPayloadG > chosenPayWeight + 150
         ? Math.round(rawTargetPayloadG - chosenPayWeight)
-        : rawCustomPayloadG > 0 && !rawTargetPayloadG && rawCustomPayloadG > chosenPayWeight + 150
-        ? Math.round(rawCustomPayloadG - chosenPayWeight)
         : 0;
 
     const effectivePayloadG = chosenPayWeight + customPayloadG;
@@ -856,6 +863,7 @@
               if (redundancy) score += frame.redundancy ? 220 : -180;
               if ((mission === "cinematic" || mission === "long_range" || mission === "action_chase") && preferDeadcat) {
                 if (frame.layoutType === "quad_deadcat") score += 170;
+                else if (frame.layoutType === "coax_y6") score += 140;
               }
               if (mission === "inspection" && (frame.layoutType === "hexa_6" || frame.layoutType === "coax_x8")) {
                 score += 170;
@@ -988,12 +996,11 @@
     const checkLayoutExplicit =
       typeof explicitFlags.layout === "boolean"
         ? explicitFlags.layout
-        : layoutPref !== "auto" &&
-          !(layoutPref === "quad_deadcat" && (mission === "cinematic" || mission === "long_range" || mission === "action_chase"));
+        : layoutPref !== "auto" && layoutPref !== "quad_deadcat";
     const checkPropExplicit =
       typeof explicitFlags.propInch === "boolean" ? explicitFlags.propInch : targetPropInch > 0;
     const checkWeightExplicit =
-      typeof explicitFlags.weightTarget === "boolean" ? explicitFlags.weightTarget : weightTarget !== "any";
+      typeof explicitFlags.weightTarget === "boolean" ? explicitFlags.weightTarget : false;
     const loadClause =
       effectivePayloadG > 0
         ? `탑재 하중(${effectivePayloadG.toLocaleString()}g)과 `
@@ -1043,6 +1050,18 @@
         kind: "weight",
         title: `목표 체급 보정 안내 (${limitStr} → ${wG.toLocaleString()}g)`,
         detail: detailReason
+      });
+    }
+    if (s.customPayloadNote && customPayloadG > 0) {
+      const matchedName = best.evalRes.selectedParts.payload ? best.evalRes.selectedParts.payload.name : null;
+      adaptations.push({
+        kind: "payload",
+        title: matchedName
+          ? `임무장비 부분 매칭 + 예측 중량(+${customPayloadG.toLocaleString()}g) 분리 반영`
+          : `특수 임무장비 카탈로그 미등록 — 예측 중량(+${customPayloadG.toLocaleString()}g)만 반영`,
+        detail: matchedName
+          ? `요청하신 장비 중 일치하는 '${matchedName}'만 견적에 포함하고, 카탈로그에 없는 '${s.customPayloadNote}'은(는) 오주문 방지를 위해 임의 대체 없이 자체 탑재 예측 중량(+${customPayloadG.toLocaleString()}g)으로 분리 계산했습니다.`
+          : `요청하신 '${s.customPayloadNote}'은(는) 현재 카탈로그에 일치 모델이 없어 오주문 방지를 위해 부품 견적에서 제외(0원)하고, 예측 중량(+${customPayloadG.toLocaleString()}g)만 이륙중량·TWR 계산에 반영했습니다.`
       });
     }
 

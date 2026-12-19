@@ -75,6 +75,7 @@
     state.lastRefinePrompt = "";
     state.prevBuildSnapshot = null;
     state.prevMetrics = null;
+    try { localStorage.removeItem("aerobuild-saved-state-v1"); } catch (_) {}
     state.messages = [
       {
         role: "assistant",
@@ -570,6 +571,31 @@
   function renderAlerts(evalResult) {
     const feed = document.getElementById("alert-feed");
     feed.innerHTML = "";
+
+    if (evalResult.errors.length > 0 && typeof engine.autoFixBuild === "function") {
+      const bar = document.createElement("div");
+      bar.className = "alert-autofix-bar";
+      bar.innerHTML = `
+        <span><strong>호환 오류 ${evalResult.errors.length}건 감지</strong> · 현재 프레임을 기준으로 호환 부품 조합을 자동 보정할 수 있습니다.</span>
+        <button id="btn-autofix-build" class="btn-autofix" type="button">⚙ 호환 부품으로 자동 맞춤</button>
+      `;
+      bar.querySelector("#btn-autofix-build").addEventListener("click", () => {
+        const prevSnap = snapshotCurrentBuild();
+        const fix = engine.autoFixBuild(data, state);
+        if (fix && fix.ok && fix.changes.length > 0) {
+          state.prevBuildSnapshot = prevSnap;
+          state.selected = { ...fix.selected };
+          const summary = fix.changes.map((c) => `${c.label}→${c.toName.split(" ")[0]}`).join(", ");
+          state.refineLog.push({
+            role: "assistant",
+            text: `호환 오류 자동 맞춤 완료 (${fix.changes.length}개 모듈 보정: ${summary})`,
+            diffs: fix.changes.map((c) => ({ label: c.label, prevName: c.fromName, nextName: c.toName }))
+          });
+          renderBuilder();
+        }
+      });
+      feed.appendChild(bar);
+    }
 
     evalResult.errors.forEach((msg) => {
       const div = document.createElement("div");
@@ -1079,6 +1105,105 @@
     renderAlerts(evalResult);
     renderRightPanel(evalResult);
     renderRefinePopup(evalResult);
+    saveBuilderState();
+  }
+
+  const STORAGE_KEY = "aerobuild-saved-state-v1";
+
+  function saveBuilderState() {
+    if (state.stage !== "builder") return;
+    try {
+      const payload = {
+        v: 1,
+        selected: state.selected,
+        excluded: state.excluded,
+        windLevel: state.windLevel,
+        purpose: state.purpose,
+        labor: state.labor,
+        customPayloadG: state.customPayloadG,
+        scopeMode: state.scopeMode,
+        allowedScope: state.allowedScope,
+        aiMeta: state.aiMeta,
+        adaptations: state.adaptations
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  function restoreSavedState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      if (!saved || !saved.selected || !saved.selected.frame) return false;
+      state.stage = "builder";
+      state.selected = { ...state.selected, ...saved.selected };
+      state.excluded = { ...state.excluded, ...(saved.excluded || {}) };
+      if (saved.windLevel && data.windProfiles[saved.windLevel]) state.windLevel = saved.windLevel;
+      if (saved.purpose === "commercial" || saved.purpose === "nonprofit") state.purpose = saved.purpose;
+      if (saved.labor) state.labor = saved.labor;
+      state.customPayloadG = Math.max(0, Number(saved.customPayloadG) || 0);
+      state.scopeMode = saved.scopeMode === "all" ? "all" : "narrow";
+      state.allowedScope = saved.allowedScope || null;
+      state.aiMeta = saved.aiMeta || null;
+      state.adaptations = Array.isArray(saved.adaptations) ? saved.adaptations : [];
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function encodeBuildShareUrl() {
+    const compact = {
+      s: state.selected,
+      e: state.excluded,
+      w: state.windLevel,
+      p: state.purpose,
+      l: state.labor,
+      c: state.customPayloadG
+    };
+    const json = JSON.stringify(compact);
+    const b64 = btoa(unescape(encodeURIComponent(json)))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.searchParams.set("build", b64);
+    return url.toString();
+  }
+
+  function applySharedBuildFromUrl() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const b64 = params.get("build");
+      if (!b64) return false;
+      const norm = b64.replace(/-/g, "+").replace(/_/g, "/");
+      const pad = norm + "=".repeat((4 - (norm.length % 4)) % 4);
+      const parsed = JSON.parse(decodeURIComponent(escape(atob(pad))));
+      if (!parsed || !parsed.s || !parsed.s.frame) return false;
+      state.stage = "builder";
+      state.scopeMode = "all";
+      state.allowedScope = null;
+      state.selected = { ...state.selected, ...parsed.s };
+      state.excluded = { ...state.excluded, ...(parsed.e || {}) };
+      if (parsed.w && data.windProfiles[parsed.w]) state.windLevel = parsed.w;
+      if (parsed.p === "commercial" || parsed.p === "nonprofit") state.purpose = parsed.p;
+      if (parsed.l) state.labor = parsed.l;
+      state.customPayloadG = Math.max(0, Number(parsed.c) || 0);
+      state.aiMeta = {
+        source: "local",
+        model: "공유 링크 불러옴",
+        spec: {
+          summaryTitle: "공유된 맞춤형 드론 설계안",
+          rationale: "URL 공유 링크로부터 불러온 9모듈 조합입니다. 우측에서 풍량·법규·견적을 확인하거나 AI 추가 수정으로 바로 변경할 수 있습니다.",
+          designPoints: []
+        }
+      };
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   function renderViewerScaleHud(evalResult) {
@@ -1352,6 +1477,7 @@
         {
           mode: "refine",
           currentBuildSummary,
+          prevSpec: state.aiMeta && state.aiMeta.spec ? state.aiMeta.spec : null,
           allowFallback: Boolean(options.allowFallback),
           forceLocal: Boolean(options.forceLocal)
         }
@@ -1770,6 +1896,205 @@
     if (e.target.id === "quote-modal") document.getElementById("quote-modal").classList.add("hidden");
   });
   document.getElementById("btn-print-quote").addEventListener("click", () => window.print());
+  const exportCsvBtn = document.getElementById("btn-export-csv");
+  if (exportCsvBtn) {
+    exportCsvBtn.addEventListener("click", () => {
+      const evalResult = engine.evaluateBuild(data, state);
+      const items = buildStatementItems(evalResult);
+      const csvCell = (val) => `"${String(val === undefined || val === null ? "" : val).replace(/"/g, '""')}"`;
+      const rows = [
+        ["No", "구분/품명", "규격", "수량", "단위", "단가(원)", "소계(원)", "중량(g)"]
+      ];
+      items.forEach((it, idx) => {
+        rows.push([
+          idx + 1,
+          it.name,
+          it.spec || "-",
+          it.isNote ? "-" : it.qty,
+          it.isNote ? "-" : it.unit,
+          it.isNote ? 0 : it.unitPrice,
+          it.isNote ? 0 : it.subtotal,
+          it.weightG || 0
+        ]);
+      });
+      rows.push([]);
+      rows.push(["요약", "총 이륙중량(MTOW)", `${evalResult.totalWeightG}g`, "TWR", evalResult.twr ? `${evalResult.twr.toFixed(2)}:1` : "-", "예상 호버링", evalResult.hoverTimeMin ? `${evalResult.hoverTimeMin.toFixed(1)}분` : "-", ""]);
+      rows.push(["요약", "국내 항공법규", evalResult.regulation.tier, "자격", evalResult.regulation.license, "합계금액(원)", evalResult.totalPrice, ""]);
+      const csvText = "\uFEFF" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `AeroBuild_BOM_${state.statement.date || "export"}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  const COMPARE_KEY = "aerobuild-compare-slots-v1";
+  function loadCompareSlots() {
+    try {
+      const raw = localStorage.getItem(COMPARE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return { A: parsed && parsed.A ? parsed.A : null, B: parsed && parsed.B ? parsed.B : null };
+    } catch (_) {
+      return { A: null, B: null };
+    }
+  }
+  function saveCompareSlots(slots) {
+    try { localStorage.setItem(COMPARE_KEY, JSON.stringify(slots)); } catch (_) {}
+    syncCompareButtonCount(slots);
+  }
+  function syncCompareButtonCount(slots) {
+    const s = slots || loadCompareSlots();
+    const cnt = (s.A ? 1 : 0) + (s.B ? 1 : 0);
+    const btn = document.getElementById("btn-open-compare");
+    if (btn) btn.textContent = cnt > 0 ? `A/B 비교 (${cnt}/2)` : "A/B 비교";
+  }
+  function captureCompareSlot(label) {
+    const ev = engine.evaluateBuild(data, state);
+    const frame = (data.parts.frame || []).find((p) => p.id === state.selected.frame);
+    return {
+      label,
+      savedAt: new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }),
+      title: (state.aiMeta && state.aiMeta.spec && state.aiMeta.spec.summaryTitle) || (frame ? frame.name : "설계안"),
+      selected: { ...state.selected },
+      excluded: { ...state.excluded },
+      windLevel: state.windLevel,
+      purpose: state.purpose,
+      labor: state.labor,
+      customPayloadG: state.customPayloadG,
+      metrics: {
+        weightG: ev.totalWeightG,
+        twr: ev.twr,
+        hoverThrottlePct: ev.hoverThrottlePct,
+        hoverTimeMin: ev.hoverTimeMin,
+        headroomG: ev.payloadHeadroomG,
+        totalPrice: ev.totalPrice,
+        regTier: ev.regulation.tier,
+        overallLabel: ev.overallLabel
+      }
+    };
+  }
+  function renderCompareModal() {
+    const wrap = document.getElementById("compare-content");
+    if (!wrap) return;
+    const slots = loadCompareSlots();
+    syncCompareButtonCount(slots);
+    const colA = slots.A;
+    const colB = slots.B || (colA ? captureCompareSlot("현재 설계") : null);
+    if (!colA && !colB) {
+      wrap.innerHTML = `<div class="compare-empty">아직 저장된 설계안이 없습니다.<br/>상단의 <strong>[현재 설계 → 슬롯 A 저장]</strong> 버튼을 눌러 첫 번째 기준안을 저장해 보세요.</div>`;
+      return;
+    }
+    const aM = colA ? colA.metrics : null;
+    const bM = colB ? colB.metrics : null;
+    const partName = (slot, catId) => {
+      if (!slot) return "-";
+      if (slot.excluded && slot.excluded[catId]) return "제외(자체 보유)";
+      const p = (data.parts[catId] || []).find((item) => item.id === slot.selected[catId]);
+      return p ? p.name : "-";
+    };
+    const winCls = (v1, v2, mode) => {
+      if (v1 === null || v2 === null || v1 === undefined || v2 === undefined || Math.abs(v1 - v2) < 0.01) return ["", ""];
+      if (mode === "lower") return v1 < v2 ? ["compare-win", ""] : ["", "compare-win"];
+      return v1 > v2 ? ["compare-win", ""] : ["", "compare-win"];
+    };
+    const [wA, wB] = aM && bM ? winCls(aM.weightG, bM.weightG, "lower") : ["", ""];
+    const [hA, hB] = aM && bM ? winCls(aM.hoverTimeMin, bM.hoverTimeMin, "higher") : ["", ""];
+    const [pA, pB] = aM && bM ? winCls(aM.totalPrice, bM.totalPrice, "lower") : ["", ""];
+    const rowsHtml = [
+      ["판정 상태", aM ? aM.overallLabel : "-", bM ? bM.overallLabel : "-", "", "", false],
+      ["총 이륙중량", aM ? `${aM.weightG.toLocaleString()} g` : "-", bM ? `${bM.weightG.toLocaleString()} g` : "-", wA, wB, false],
+      ["추중비 (TWR)", aM && aM.twr !== null ? `${aM.twr.toFixed(2)}:1 (호버 ${aM.hoverThrottlePct}%)` : "-", bM && bM.twr !== null ? `${bM.twr.toFixed(2)}:1 (호버 ${bM.hoverThrottlePct}%)` : "-", "", "", false],
+      ["예상 호버링", aM && aM.hoverTimeMin !== null ? `${aM.hoverTimeMin.toFixed(1)} 분` : "-", bM && bM.hoverTimeMin !== null ? `${bM.hoverTimeMin.toFixed(1)} 분` : "-", hA, hB, false],
+      ["페이로드 여유", aM && aM.headroomG !== null ? `+${aM.headroomG.toLocaleString()} g` : "-", bM && bM.headroomG !== null ? `+${bM.headroomG.toLocaleString()} g` : "-", "", "", false],
+      ["국내 항공법규", aM ? aM.regTier : "-", bM ? bM.regTier : "-", "", "", false],
+      ["최종 예상 견적", aM ? `${aM.totalPrice.toLocaleString()}원` : "-", bM ? `${bM.totalPrice.toLocaleString()}원` : "-", pA, pB, false]
+    ];
+    data.categories.forEach((c) => {
+      const nA = partName(colA, c.id);
+      const nB = partName(colB, c.id);
+      rowsHtml.push([c.label.replace(/^\d+\.\s*/, "").split(" (")[0], nA, nB, "", "", Boolean(colA && colB && nA !== nB)]);
+    });
+    wrap.innerHTML = `
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th style="width:130px;">비교 항목</th>
+            <th>
+              <div class="compare-slot-hdr">
+                <span>슬롯 A ${colA ? `(${escapeHtml(colA.savedAt)})` : "(비어있음)"}</span>
+                ${colA ? `<span class="compare-mini-btns"><button class="compare-mini-btn" data-load-slot="A" type="button">불러오기</button><button class="compare-mini-btn" data-clear-slot="A" type="button">비우기</button></span>` : ""}
+              </div>
+            </th>
+            <th>
+              <div class="compare-slot-hdr">
+                <span>${slots.B ? `슬롯 B (${escapeHtml(slots.B.savedAt)})` : "현재 설계 (실시간)"}</span>
+                ${slots.B ? `<span class="compare-mini-btns"><button class="compare-mini-btn" data-load-slot="B" type="button">불러오기</button><button class="compare-mini-btn" data-clear-slot="B" type="button">비우기</button></span>` : ""}
+              </div>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml.map(([lbl, vA, vB, cA, cB, diff]) => `<tr class="${diff ? "compare-row-diff" : ""}"><td><strong>${escapeHtml(lbl)}</strong></td><td class="${cA}">${escapeHtml(vA)}</td><td class="${cB}">${escapeHtml(vB)}</td></tr>`).join("")}
+        </tbody>
+      </table>
+    `;
+    wrap.querySelectorAll("[data-load-slot]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const slot = loadCompareSlots()[btn.dataset.loadSlot];
+        if (!slot) return;
+        state.prevBuildSnapshot = snapshotCurrentBuild();
+        state.selected = { ...slot.selected };
+        state.excluded = { ...slot.excluded };
+        state.windLevel = slot.windLevel;
+        state.purpose = slot.purpose;
+        state.labor = slot.labor;
+        state.customPayloadG = slot.customPayloadG;
+        document.getElementById("compare-modal").classList.add("hidden");
+        renderBuilder();
+      });
+    });
+    wrap.querySelectorAll("[data-clear-slot]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const s = loadCompareSlots();
+        s[btn.dataset.clearSlot] = null;
+        saveCompareSlots(s);
+        renderCompareModal();
+      });
+    });
+  }
+
+  const openCompareBtn = document.getElementById("btn-open-compare");
+  if (openCompareBtn) {
+    openCompareBtn.addEventListener("click", () => {
+      renderCompareModal();
+      document.getElementById("compare-modal").classList.remove("hidden");
+    });
+  }
+  document.getElementById("btn-close-compare").addEventListener("click", () => {
+    document.getElementById("compare-modal").classList.add("hidden");
+  });
+  document.getElementById("compare-modal").addEventListener("click", (e) => {
+    if (e.target.id === "compare-modal") document.getElementById("compare-modal").classList.add("hidden");
+  });
+  document.getElementById("btn-save-slot-a").addEventListener("click", () => {
+    const s = loadCompareSlots();
+    s.A = captureCompareSlot("슬롯 A");
+    saveCompareSlots(s);
+    renderCompareModal();
+  });
+  document.getElementById("btn-save-slot-b").addEventListener("click", () => {
+    const s = loadCompareSlots();
+    s.B = captureCompareSlot("슬롯 B");
+    saveCompareSlots(s);
+    renderCompareModal();
+  });
+  syncCompareButtonCount();
+
   document.getElementById("btn-copy-quote").addEventListener("click", () => {
     const evalResult = engine.evaluateBuild(data, state);
     const items = buildStatementItems(evalResult);
@@ -1796,7 +2121,43 @@
     setTimeout(() => { btn.textContent = "명세서 텍스트 복사"; }, 1400);
   });
 
-  applyQueryScene();
+  const shareBtn = document.getElementById("btn-share-build");
+  if (shareBtn) {
+    shareBtn.addEventListener("click", () => {
+      const shareUrl = encodeBuildShareUrl();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(shareUrl).catch(() => {});
+      }
+      try { window.history.replaceState(null, "", shareUrl); } catch (_) {}
+      shareBtn.textContent = "링크 복사됨!";
+      setTimeout(() => { shareBtn.textContent = "공유 링크"; }, 1500);
+    });
+  }
+
+  if (viewer3d.setOnPartClick) {
+    viewer3d.setOnPartClick((catId) => {
+      if (!data.categories.some((c) => c.id === catId)) return;
+      state.openCategory = catId;
+      const evalResult = engine.evaluateBuild(data, state);
+      renderCategories(evalResult);
+      const listEl = document.getElementById("category-list");
+      if (listEl) {
+        const idx = data.categories.findIndex((c) => c.id === catId);
+        const target = listEl.children[idx];
+        if (target && target.scrollIntoView) {
+          target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      }
+    });
+  }
+
+  const loadedShared = applySharedBuildFromUrl();
+  if (!loadedShared) {
+    applyQueryScene();
+    if (state.stage === "interview") {
+      restoreSavedState();
+    }
+  }
   syncThemeButton();
   render();
   if (state.camPreset !== "iso") {

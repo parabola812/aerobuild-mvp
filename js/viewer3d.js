@@ -15,6 +15,7 @@
   let isSpinning = true;
   let webglFailed = false;
   let highlightedCat = null;
+  let onPartClickCallback = null;
 
   const camState = {
     theta: 0.68,
@@ -22,7 +23,9 @@
     radius: 8.2,
     dragging: false,
     lastX: 0,
-    lastY: 0
+    lastY: 0,
+    downX: 0,
+    downY: 0
   };
 
   const DEFAULT_COLORS = {
@@ -322,11 +325,43 @@
         window.addEventListener("resize", syncRendererSize);
       }
 
+      const raycaster = new THREE.Raycaster();
+      const pointerNdc = new THREE.Vector2();
+
+      function pickPartCategory(clientX, clientY) {
+        if (!droneGroup || !camera || !dom) return null;
+        const r = dom.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return null;
+        pointerNdc.x = ((clientX - r.left) / r.width) * 2 - 1;
+        pointerNdc.y = -((clientY - r.top) / r.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects(droneGroup.children, true);
+        for (const h of hits) {
+          const catId = h.object && h.object.userData ? h.object.userData.catId : null;
+          if (catId) return catId;
+        }
+        return null;
+      }
+
       dom.addEventListener("pointerdown", (e) => {
         camState.dragging = true;
         camState.lastX = e.clientX;
         camState.lastY = e.clientY;
+        camState.downX = e.clientX;
+        camState.downY = e.clientY;
         dom.style.cursor = "grabbing";
+      });
+      dom.addEventListener("pointermove", (e) => {
+        if (camState.dragging) return;
+        const cat = pickPartCategory(e.clientX, e.clientY);
+        dom.style.cursor = cat ? "pointer" : "grab";
+      });
+      dom.addEventListener("pointerup", (e) => {
+        const moved = Math.hypot(e.clientX - camState.downX, e.clientY - camState.downY);
+        if (moved <= 5 && typeof onPartClickCallback === "function") {
+          const cat = pickPartCategory(e.clientX, e.clientY);
+          if (cat) onPartClickCallback(cat);
+        }
       });
       window.addEventListener("pointerup", () => {
         camState.dragging = false;
@@ -705,5 +740,9 @@
     }
   }
 
-  root.AEROBUILD_3D = { render3D, setCameraPreset, applyTheme, setHighlightCategory };
+  function setOnPartClick(cb) {
+    onPartClickCallback = typeof cb === "function" ? cb : null;
+  }
+
+  root.AEROBUILD_3D = { render3D, setCameraPreset, applyTheme, setHighlightCategory, setOnPartClick };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1094,13 +1094,174 @@
     };
   }
 
+  function autoFixBuild(data, state) {
+    const curEval = evaluateBuild(data, state);
+    if (curEval.errors.length === 0) {
+      return { ok: true, selected: { ...state.selected }, changes: [], evalResult: curEval };
+    }
+
+    const index = buildCatalogIndex(data);
+    const curFrame = getPart(data, "frame", state.selected.frame) || data.parts.frame[0];
+    const excluded = state.excluded || {};
+    const windProfiles = data.windProfiles || {};
+    const windLevel = windProfiles[state.windLevel] ? state.windLevel : "moderate";
+    const baseWind = windProfiles[windLevel] || { minTwr: 2.0, optMaxTwr: 3.2, warnMaxTwr: 4.0 };
+
+    function searchForFrame(frame) {
+      const mList = index.motorsByFrame[frame.id] || [];
+      const escs = excluded.esc
+        ? [null]
+        : (data.parts.esc || []).filter(
+            (e) => e.escType === "individual" || (e.channels || 4) >= frame.motorCount
+          );
+      const fcs = excluded.fc
+        ? [null]
+        : (data.parts.fc || []).filter((f) => (f.maxMotorChannels || 4) >= frame.motorCount);
+      const navPart = excluded.nav ? null : getPart(data, "nav", state.selected.nav);
+      const payPart = excluded.payload ? null : getPart(data, "payload", state.selected.payload);
+
+      let best = null;
+      const optMidTwr = (baseWind.minTwr + baseWind.optMaxTwr) / 2;
+
+      for (const motor of mList) {
+        const key = `${frame.id}::${motor.id}`;
+        const pList =
+          (index.propsByFrameMotor && index.propsByFrameMotor[key]) ||
+          (data.parts.prop || []).filter(
+            (p) =>
+              p.diameterInch <= frame.maxPropInch &&
+              p.diameterInch >= motor.minPropInch &&
+              p.diameterInch <= motor.maxPropInch &&
+              motor.allowedBlades.includes(p.blades) &&
+              motor.shaftType === p.hubType
+          );
+        if (pList.length === 0) continue;
+
+        // 현재 선택된 프로펠러가 호환되면 우선 후보
+        const sortedProps = [...pList].sort((a, b) => {
+          if (a.id === state.selected.prop) return -1;
+          if (b.id === state.selected.prop) return 1;
+          return b.diameterInch - a.diameterInch;
+        });
+        const prop = sortedProps[0];
+
+        const validBats = (data.parts.battery || []).filter(
+          (b) => b.cells >= motor.minCells && b.cells <= motor.maxCells
+        );
+        const totalPeakA = motor.maxCurrentA * frame.motorCount;
+
+        for (const bat of validBats) {
+          if (bat.maxDischargeC && bat.capacityMah) {
+            const maxA = (bat.capacityMah / 1000) * bat.maxDischargeC;
+            if (totalPeakA > maxA * 1.15) continue;
+          }
+
+          const compatEscs = excluded.esc
+            ? [null]
+            : escs.filter(
+                (e) =>
+                  bat.cells >= e.minCells &&
+                  bat.cells <= e.maxCells &&
+                  motor.maxCurrentA <= e.maxCurrentA
+              );
+          if (compatEscs.length === 0) continue;
+          const esc =
+            compatEscs.find((e) => e && e.id === state.selected.esc) ||
+            compatEscs.sort((a, b) => a.price - b.price)[0];
+
+          const compatPowers = excluded.power
+            ? [null]
+            : (data.parts.power || []).filter(
+                (pw) =>
+                  bat.cells >= pw.minCells &&
+                  bat.cells <= pw.maxCells &&
+                  totalPeakA <= pw.maxTotalCurrentA
+              );
+          if (!excluded.power && compatPowers.length === 0) continue;
+          const power =
+            compatPowers.find((pw) => pw && pw.id === state.selected.power) ||
+            compatPowers.sort((a, b) => a.price - b.price)[0];
+
+          const fc = excluded.fc
+            ? null
+            : fcs.find((f) => f && f.id === state.selected.fc) ||
+              fcs.find((f) => f && (!f.requiresPmu || (power && power.forPixhawk))) ||
+              fcs[0];
+          if (!excluded.fc && !fc) continue;
+
+          const candSelected = {
+            ...state.selected,
+            frame: frame.id,
+            motor: motor.id,
+            prop: prop.id,
+            esc: esc ? esc.id : state.selected.esc,
+            power: power ? power.id : state.selected.power,
+            fc: fc ? fc.id : state.selected.fc,
+            battery: bat.id,
+            nav: navPart ? navPart.id : state.selected.nav,
+            payload: payPart ? payPart.id : state.selected.payload
+          };
+
+          const ev = evaluateBuild(data, { ...state, selected: candSelected });
+          if (ev.errors.length > 0) continue;
+
+          let diffCount = 0;
+          ["frame", "motor", "prop", "esc", "power", "fc", "battery"].forEach((k) => {
+            if (candSelected[k] !== state.selected[k]) diffCount += 1;
+          });
+
+          const twrPenalty = ev.twr !== null ? Math.abs(ev.twr - optMidTwr) * 15 : 50;
+          const warnPenalty = ev.warnings.length * 12;
+          const score = 1000 - diffCount * 60 - twrPenalty - warnPenalty + (ev.hoverTimeMin || 0) * 0.5;
+
+          if (!best || score > best.score) {
+            best = { score, selected: candSelected, evalResult: ev };
+          }
+        }
+      }
+      return best;
+    }
+
+    let winner = searchForFrame(curFrame);
+    if (!winner) {
+      for (const f of data.parts.frame) {
+        if (f.id === curFrame.id) continue;
+        const cand = searchForFrame(f);
+        if (cand && (!winner || cand.score > winner.score)) {
+          winner = cand;
+        }
+      }
+    }
+
+    if (!winner) {
+      return { ok: false, selected: { ...state.selected }, changes: [], evalResult: curEval };
+    }
+
+    const changes = [];
+    data.categories.forEach((c) => {
+      if (state.selected[c.id] !== winner.selected[c.id]) {
+        const fromP = getPart(data, c.id, state.selected[c.id]);
+        const toP = getPart(data, c.id, winner.selected[c.id]);
+        changes.push({
+          catId: c.id,
+          label: c.label.replace(/^\d+\.\s*/, "").split(" (")[0],
+          fromName: fromP ? fromP.name : "미선택",
+          toName: toP ? toP.name : "미선택"
+        });
+      }
+    });
+
+    return { ok: true, selected: winner.selected, changes, evalResult: winner.evalResult };
+  }
+
   const exported = {
     evaluateBuild,
     evaluateRegulation,
     checkPartCompatibility,
     getQtyAndUnit,
     buildCatalogIndex,
-    solveOptimalBuild
+    solveOptimalBuild,
+    autoFixBuild
   };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = exported;

@@ -596,6 +596,21 @@
       };
     }
 
+    if (opts.mode === "refine" && opts.prevSpec) {
+      const userMsgs = (messages || []).filter((m) => m.role === "user");
+      const lastText = userMsgs.length ? String(userMsgs[userMsgs.length - 1].text || "") : "";
+      const patchedSpec = patchSpecWithPrompt(opts.prevSpec, lastText);
+      const synth = synthesizeBuildAndScope(patchedSpec);
+      return {
+        source: "local",
+        fallbackReason,
+        model: "내장 스펙 패치 엔진",
+        status: "ready",
+        spec: patchedSpec,
+        ...synth
+      };
+    }
+
     const effectiveTurn = opts.mode === "refine" ? Math.max(3, turnCount) : turnCount;
     const localRes = runLocalInterviewTurn(messages, effectiveTurn);
     if (localRes.status === "ready") {
@@ -618,9 +633,177 @@
     };
   }
 
+  function patchSpecWithPrompt(prevSpec, promptText) {
+    const base = JSON.parse(JSON.stringify(prevSpec || {}));
+    const t = String(promptText || "").toLowerCase();
+    base.exclude = {
+      fc: Boolean(base.exclude && base.exclude.fc),
+      esc: Boolean(base.exclude && base.exclude.esc),
+      power: Boolean(base.exclude && base.exclude.power),
+      nav: Boolean(base.exclude && base.exclude.nav),
+      payload: Boolean(base.exclude && base.exclude.payload)
+    };
+
+    const changes = [];
+
+    const propMatch = t.match(/(\d+(?:\.\d+)?)\s*(?:인치|inch|")/i);
+    if (propMatch) {
+      const pv = parseFloat(propMatch[1]);
+      if (pv >= 2.5 && pv <= 36) {
+        base.targetPropInch = pv;
+        if (pv <= 3.5) {
+          base.mission = "ultra_light";
+          base.weightTarget = "under250g";
+        } else if (pv >= 7 && pv <= 8 && base.mission === "ultra_light") {
+          base.mission = "long_range";
+          base.weightTarget = "under2kg";
+        } else if (base.mission === "ultra_light") {
+          base.mission = "cinematic";
+          base.weightTarget = "under2kg";
+        }
+        changes.push(`${pv}인치 체급 반영`);
+      }
+    }
+
+    if (/250g|초경량|무자격|면제|시네우프/.test(t)) {
+      base.mission = "ultra_light";
+      base.weightTarget = "under250g";
+      base.targetPropInch = 0;
+      base.layoutPreference = "auto";
+      base.redundancy = false;
+      base.targetPayloadG = 0;
+      changes.push("250g 이하 초경량 전환");
+    } else if (/2kg|4종/.test(t)) {
+      base.weightTarget = "under2kg";
+      changes.push("2kg 이하(4종) 기준 적용");
+    }
+
+    if (/고속|추격|액션|레이싱|차량/.test(t)) {
+      base.mission = "action_chase";
+      base.windLevel = "chase";
+      changes.push("고속 추격 프로파일 적용");
+    } else if (/강풍|해안|산악|바람/.test(t)) {
+      base.windLevel = "strong";
+      changes.push("강풍 대응 TWR 상향");
+    } else if (/약풍|실내|무풍/.test(t)) {
+      base.windLevel = "calm";
+      changes.push("약풍·실내 프로파일 적용");
+    } else if (/보통\s*야외/.test(t)) {
+      base.windLevel = "moderate";
+      changes.push("보통 야외 프로파일 적용");
+    }
+
+    if (/동축.*x8|x8/.test(t)) {
+      base.layoutPreference = "coax_x8";
+      base.redundancy = true;
+      base.mission = "heavy_lift";
+      base.weightTarget = "any";
+      if (base.targetPropInch && base.targetPropInch < 8) base.targetPropInch = 0;
+      changes.push("동축반전 X8 구조 전환");
+    } else if (/y6/.test(t)) {
+      base.layoutPreference = "coax_y6";
+      base.redundancy = true;
+      base.weightTarget = "any";
+      changes.push("동축반전 Y6 구조 전환");
+    } else if (/옥타|octa|8모터/.test(t)) {
+      base.layoutPreference = "octa_8";
+      base.redundancy = true;
+      base.mission = "heavy_lift";
+      base.weightTarget = "any";
+      if (base.targetPropInch && base.targetPropInch < 10) base.targetPropInch = 0;
+      changes.push("옥타콥터(8모터) 전환");
+    } else if (/헥사|hexa|이중화/.test(t)) {
+      base.layoutPreference = "hexa_6";
+      base.redundancy = true;
+      if (base.mission === "ultra_light" || base.mission === "cinematic" || base.mission === "long_range") {
+        base.mission = "inspection";
+      }
+      base.weightTarget = "any";
+      if (base.targetPropInch && base.targetPropInch < 8) base.targetPropInch = 0;
+      changes.push("헥사콥터(6모터 이중화) 전환");
+    } else if (/데드캣|deadcat|화각/.test(t)) {
+      base.layoutPreference = "quad_deadcat";
+      base.preferDeadcat = true;
+      changes.push("데드캣 화각 확보 구조 적용");
+    } else if (/true-x|쿼드/.test(t)) {
+      base.layoutPreference = "quad_x";
+      base.redundancy = false;
+      changes.push("True-X 쿼드 구조 적용");
+    }
+
+    if (/비행시간.*길|비행시간.*늘|장시간|롱레인지|오래/.test(t)) {
+      base.flightTimeGoal = "long";
+      if (base.mission === "cinematic" || base.mission === "ultra_light") {
+        base.mission = "long_range";
+        base.weightTarget = "under2kg";
+        if (!propMatch) base.targetPropInch = 7;
+      }
+      changes.push("장시간 순항 최적화");
+    } else if (/예산.*줄|저렴|가성비|경량화/.test(t)) {
+      base.flightTimeGoal = "short";
+      base.weightTarget = "under2kg";
+      if (!propMatch) base.targetPropInch = 4;
+      if (base.mission === "long_range" || base.mission === "inspection") {
+        base.mission = "cinematic";
+        base.layoutPreference = "quad_deadcat";
+        base.redundancy = false;
+      }
+      changes.push("예산 절감·경량화 적용");
+    }
+
+    if (/미러리스/.test(t)) {
+      base.targetPayloadG = 750;
+      base.mission = "cinematic";
+      base.weightTarget = "any";
+      if (!propMatch) base.targetPropInch = 8;
+      changes.push("미러리스(750g) 탑재 대응");
+    } else if (/열화상/.test(t)) {
+      base.targetPayloadG = 420;
+      base.mission = "inspection";
+      changes.push("열화상 카메라 탑재 대응");
+    } else if (/라이다|lidar/.test(t)) {
+      base.targetPayloadG = 980;
+      base.mission = "heavy_lift";
+      base.weightTarget = "any";
+      changes.push("LiDAR(980g) 탑재 대응");
+    }
+
+    if (/영리|사업/.test(t)) {
+      base.purpose = "commercial";
+      changes.push("영리·사업용 법규 적용");
+    } else if (/비영리|취미/.test(t)) {
+      base.purpose = "nonprofit";
+      changes.push("비영리 법규 적용");
+    }
+
+    if (/fc.*제외|fc.*빼|자체\s*fc|베어본/.test(t)) {
+      base.exclude.fc = true;
+      changes.push("FC 제외(자체 보유)");
+    } else if (/fc.*포함|fc.*넣/.test(t)) {
+      base.exclude.fc = false;
+      changes.push("FC 포함");
+    }
+    if (/gps.*제외|gps.*빼|실내\s*모션/.test(t)) {
+      base.exclude.nav = true;
+      base.indoorNoGps = true;
+      changes.push("GPS/항법 제외");
+    } else if (/gps.*포함|gps.*넣|rtk/.test(t)) {
+      base.exclude.nav = false;
+      base.indoorNoGps = false;
+      changes.push("GPS/항법 포함");
+    }
+
+    base.rationale =
+      changes.length > 0
+        ? `기존 설계를 유지한 채 요청하신 변경 사항(${changes.join(", ")})을 우선 반영해 재최적화했습니다.`
+        : "현재 설계가 요청 조건을 이미 충족하거나 기존 구성을 유지하는 것이 가장 안정적입니다.";
+    return base;
+  }
+
   const exported = {
     detectDomain,
     extractSpecFromConversation,
+    patchSpecWithPrompt,
     runLocalInterviewTurn,
     synthesizeBuildAndScope,
     runInterviewTurn

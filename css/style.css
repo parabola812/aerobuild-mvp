@@ -1169,6 +1169,91 @@ button, input, select { font-family: inherit; }
   .stmt-buyer-pane { border-right: none; border-bottom: 1.5px solid var(--stmt-navy); }
 }
 
+/* ---------------------------------------------- 설계안 A/B 비교 모달 */
+.modal-card.modal-compare { width: 780px; max-width: 96vw; }
+.compare-slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  border: 1.5px solid var(--line-strong);
+}
+.compare-table th,
+.compare-table td {
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.compare-table thead th {
+  background: var(--surface-2);
+  border-bottom: 1.5px solid var(--line-strong);
+  font-weight: 700;
+}
+.compare-slot-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.compare-mini-btns { display: inline-flex; gap: 4px; }
+.compare-mini-btn {
+  padding: 2px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.compare-mini-btn:hover { background: var(--accent-soft); color: var(--accent); }
+.compare-row-diff td:not(:first-child) { background: var(--accent-soft); }
+.compare-win { color: var(--ok); font-weight: 700; }
+.compare-empty {
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--r);
+  font-size: 12.5px;
+}
+
+/* ---------------------------------------------- 오류 원클릭 자동 맞춤 바 */
+.alert-autofix-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--err-bg);
+  border: 1.5px solid var(--err);
+  border-radius: var(--r);
+  font-size: 11.8px;
+  color: var(--text);
+}
+.alert-autofix-bar strong { color: var(--err); }
+.btn-autofix {
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--err);
+  color: #ffffff;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+}
+.btn-autofix:hover { filter: brightness(1.06); }
+.btn-autofix:active { transform: translate(1px, 1px); box-shadow: none; }
+
 /* ---------------------------------------------- 2단계 AI 추가 수정 플로팅 & 팝업 */
 .ai-fab {
   position: fixed;
@@ -1368,6 +1453,7 @@ button, input, select { font-family: inherit; }
   #stage-builder,
   #detail-modal,
   #about-modal,
+  #compare-modal,
   #ai-fab-btn,
   #ai-refine-popup,
   .no-print { display: none !important; }

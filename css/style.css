@@ -455,7 +455,7 @@ button, input, select { font-family: inherit; }
 }
 
 /* -------------------------------------------------- Stage 2 Builder shell */
-.builder-wrap { max-width: 1440px; margin: 12px auto 28px; padding: 0 20px; }
+.builder-wrap { max-width: 1440px; margin: 12px auto 28px; padding: 0 20px 76px; }
 
 .ai-summary-bar {
   background: var(--surface);
@@ -759,6 +759,25 @@ button, input, select { font-family: inherit; }
 .drone-svg { width: 100%; height: auto; display: block; }
 
 .viewer-hud-legend,
+.viewer-hud-scale {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--surface);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 4;
+}
+.viewer-hud-scale strong { color: var(--text); font-weight: 700; }
 .viewer-hud-tip {
   position: absolute;
   bottom: 8px;
@@ -892,7 +911,33 @@ button, input, select { font-family: inherit; }
   flex-direction: column;
   gap: 2px;
 }
+.metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
 .metric-label { display: block; font-size: 10.5px; color: var(--muted); }
+.metric-delta {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.metric-delta.good { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.metric-delta.bad { background: var(--err-bg); color: var(--err); border-color: var(--err); }
+.metric-delta.neutral { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.price-total-lbl { display: inline-flex; align-items: center; gap: 6px; }
+@keyframes kpiFlash {
+  0% { border-color: var(--accent); background: var(--accent-soft); }
+  100% { border-color: var(--line); background: var(--surface-2); }
+}
+.metric-card.kpi-flash { animation: kpiFlash 0.65s ease-out; }
 .metric-value { display: block; font-family: var(--mono); font-size: 17px; font-weight: 700; line-height: 1.2; color: var(--text); }
 .metric-value.ok { color: var(--ok); }
 .metric-value.warn { color: var(--warn); }

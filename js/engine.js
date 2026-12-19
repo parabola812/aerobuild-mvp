@@ -185,6 +185,7 @@
       escChannelMismatch: false,
       voltageMismatch: false,
       currentOverload: false,
+      batteryDischargeOverload: false,
       powerMissing: false,
       fcChannelShortage: false,
       lowTwr: false,
@@ -277,7 +278,9 @@
       notices.push("연구용 자체 보유: ESC를 제외하여 변속기 전압·전류 검증은 사용자 자체 검증으로 전환됩니다.");
     }
 
-    // 5. 배터리 ↔ 모터 전압 검증
+    // 5. 배터리 ↔ 모터 전압 및 C-rate 방전 전류 검증
+    const totalMotorPeakA = motor ? motor.maxCurrentA * motorCount : 0;
+    let maxBatteryDischargeA = null;
     if (battery && motor) {
       if (battery.cells < motor.minCells || battery.cells > motor.maxCells) {
         flags.voltageMismatch = true;
@@ -285,10 +288,23 @@
           `전압 불일치(모터 소손 위험): ${battery.cells}S 배터리는 ${motor.name} 지원 범위(${motor.minCells}S~${motor.maxCells}S)를 벗어납니다.`
         );
       }
+      if (battery.maxDischargeC && battery.capacityMah) {
+        maxBatteryDischargeA = Math.round((battery.capacityMah / 1000) * battery.maxDischargeC);
+        if (totalMotorPeakA > maxBatteryDischargeA * 1.15) {
+          flags.batteryDischargeOverload = true;
+          flags.currentOverload = true;
+          errors.push(
+            `배터리 방전율 부족: ${motorCount}모터 합산 피크(${totalMotorPeakA}A)가 ${battery.name} 최대 연속 방전(${maxBatteryDischargeA}A · ${battery.maxDischargeC}C)을 초과해 급격한 전압 강하·발열 위험이 큽니다.`
+          );
+        } else if (totalMotorPeakA > maxBatteryDischargeA * 0.9) {
+          warnings.push(
+            `배터리 방전 여유 빠듯함: 모터 합산 피크(${totalMotorPeakA}A)가 배터리 연속 방전 한계(${maxBatteryDischargeA}A · ${battery.maxDischargeC}C)에 근접합니다. 급가속 시 전압 강하에 주의하세요.`
+          );
+        }
+      }
     }
 
     // 6. 파워보드(PDB/PMU·BEC) 검증
-    const totalMotorPeakA = motor ? motor.maxCurrentA * motorCount : 0;
     if (power) {
       if (battery && (battery.cells < power.minCells || battery.cells > power.maxCells)) {
         flags.voltageMismatch = true;

@@ -37,6 +37,7 @@
     refineError: null,
     lastRefinePrompt: "",
     prevBuildSnapshot: null,
+    prevMetrics: null,
     statement: {
       buyer: "고객 (기관·연구실)",
       receiver: "담당자",
@@ -73,6 +74,7 @@
     state.refineError = null;
     state.lastRefinePrompt = "";
     state.prevBuildSnapshot = null;
+    state.prevMetrics = null;
     state.messages = [
       {
         role: "assistant",
@@ -655,6 +657,8 @@
         ? `+${evalResult.payloadHeadroomG.toLocaleString()} g`
         : "-";
 
+    updateMetricDeltas(evalResult);
+
     document.getElementById("purpose-nonprofit").classList.toggle("active", state.purpose === "nonprofit");
     document.getElementById("purpose-commercial").classList.toggle("active", state.purpose === "commercial");
 
@@ -1071,9 +1075,89 @@
     });
 
     viewer3d.render3D(document.getElementById("viewer-stage"), evalResult, { spin: state.spin });
+    renderViewerScaleHud(evalResult);
     renderAlerts(evalResult);
     renderRightPanel(evalResult);
     renderRefinePopup(evalResult);
+  }
+
+  function renderViewerScaleHud(evalResult) {
+    const el = document.getElementById("viewer-hud-scale");
+    if (!el) return;
+    const frame = evalResult && evalResult.selectedParts ? evalResult.selectedParts.frame : null;
+    const prop = evalResult && evalResult.selectedParts ? evalResult.selectedParts.prop : null;
+    if (!frame) {
+      el.textContent = "";
+      return;
+    }
+    const wb = frame.wheelbaseMm || 250;
+    const propText = prop ? `${prop.diameterInch}"` : `${frame.maxPropInch}"`;
+    const gridStepMm = Math.max(10, Math.round(wb / 8 / 10) * 10);
+    el.innerHTML = `<span>축간 <strong>${wb.toLocaleString()}mm</strong></span><span>·</span><span>프롭 <strong>${propText}</strong></span><span>·</span><span>그리드 1칸 ≈ ${gridStepMm}mm</span>`;
+  }
+
+  function applyDeltaBadge(badgeId, cardId, diff, formatter, polarity) {
+    const badge = document.getElementById(badgeId);
+    if (!badge) return;
+    if (diff === null || diff === undefined || Math.abs(diff) < 0.005) {
+      return;
+    }
+    const sign = diff > 0 ? "+" : "-";
+    badge.textContent = `${sign}${formatter(Math.abs(diff))}`;
+    let cls = "neutral";
+    if (polarity === "higher-good") cls = diff > 0 ? "good" : "bad";
+    else if (polarity === "lower-good") cls = diff < 0 ? "good" : "bad";
+    badge.className = `metric-delta ${cls}`;
+    if (cardId) {
+      const card = document.getElementById(cardId);
+      if (card) {
+        card.classList.remove("kpi-flash");
+        void card.offsetWidth;
+        card.classList.add("kpi-flash");
+      }
+    }
+  }
+
+  function updateMetricDeltas(evalResult) {
+    const cur = {
+      weight: evalResult.totalWeightG,
+      twr: evalResult.twr,
+      hover: evalResult.hoverTimeMin,
+      headroom: evalResult.payloadHeadroomG,
+      price: evalResult.totalPrice
+    };
+    const prev = state.prevMetrics;
+    if (!prev) {
+      ["delta-weight", "delta-twr", "delta-hover", "delta-headroom", "delta-price"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add("hidden");
+      });
+      state.prevMetrics = cur;
+      return;
+    }
+    const changed =
+      cur.weight !== prev.weight ||
+      cur.price !== prev.price ||
+      (cur.twr !== null && prev.twr !== null && Math.abs(cur.twr - prev.twr) >= 0.01) ||
+      (cur.hover !== null && prev.hover !== null && Math.abs(cur.hover - prev.hover) >= 0.1);
+    if (!changed) return;
+
+    ["delta-weight", "delta-twr", "delta-hover", "delta-headroom", "delta-price"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("hidden");
+    });
+    applyDeltaBadge("delta-weight", "card-metric-weight", cur.weight - prev.weight, (v) => `${Math.round(v).toLocaleString()}g`, "lower-good");
+    if (cur.twr !== null && prev.twr !== null) {
+      applyDeltaBadge("delta-twr", "card-metric-twr", cur.twr - prev.twr, (v) => v.toFixed(2), "neutral");
+    }
+    if (cur.hover !== null && prev.hover !== null) {
+      applyDeltaBadge("delta-hover", "card-metric-hover", cur.hover - prev.hover, (v) => `${v.toFixed(1)}분`, "higher-good");
+    }
+    if (cur.headroom !== null && prev.headroom !== null) {
+      applyDeltaBadge("delta-headroom", "card-metric-headroom", cur.headroom - prev.headroom, (v) => `${Math.round(v).toLocaleString()}g`, "higher-good");
+    }
+    applyDeltaBadge("delta-price", null, cur.price - prev.price, (v) => `${Math.round(v).toLocaleString()}원`, "lower-good");
+    state.prevMetrics = cur;
   }
 
   function escapeHtml(str) {

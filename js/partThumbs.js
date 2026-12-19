@@ -84,17 +84,18 @@
     } else if (catId === "prop") {
       const c = "var(--c-prop, #0ea5e9)";
       const blades = p.blades || 2;
+      const angles = blades === 3 ? [-90, 30, 150] : [0, 180];
+      const bladeSvg = angles
+        .map(
+          (deg) =>
+            `<polygon points="100,66 154,62 158,70 152,75 100,74" fill="${fill1}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="miter" transform="rotate(${deg} 100 70)"/>`
+        )
+        .join("");
       inner = `
         <circle cx="100" cy="70" r="46" fill="${c}" fill-opacity="0.1" stroke="${c}" stroke-width="1.5" stroke-dasharray="4 3"/>
-        <polygon points="100,66 32,62 28,74 100,74" fill="${fill1}" stroke="${stroke}" stroke-width="1.8"/>
-        <polygon points="100,66 168,62 172,74 100,74" fill="${fill1}" stroke="${stroke}" stroke-width="1.8"/>
-        ${
-          blades === 3
-            ? `<polygon points="95,70 92,24 106,22 104,70" fill="${fill1}" stroke="${stroke}" stroke-width="1.8"/>`
-            : ""
-        }
-        <circle cx="100" cy="70" r="9" fill="${c}" stroke="${stroke}" stroke-width="2"/>
-        <text x="100" y="132" text-anchor="middle" fill="${ink}" font-size="11.5" font-weight="700">${p.diameterInch || 5}" · ${blades}엽</text>
+        ${bladeSvg}
+        <circle cx="100" cy="70" r="8.5" fill="${c}" stroke="${stroke}" stroke-width="2"/>
+        <text x="100" y="133" text-anchor="middle" fill="${ink}" font-size="11.5" font-weight="700">${p.diameterInch || 5}" · ${blades}엽</text>
       `;
     } else if (catId === "esc") {
       const c = "var(--c-esc, #4f46e5)";

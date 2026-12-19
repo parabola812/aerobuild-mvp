@@ -176,6 +176,7 @@
 
         <div class="viewer-stage-wrap">
           <div id="viewer-stage" class="viewer-stage"></div>
+          <div id="viewer-hud-scale" class="viewer-hud-scale" aria-label="기체 실측 치수 및 그리드 스케일"></div>
           <div class="viewer-hud-legend" aria-label="3D 상태 범례">
             <span><i class="dot dot-coax"></i>동축하부</span>
             <span><i class="dot dot-custom"></i>자체슬롯</span>
@@ -192,23 +193,35 @@
         <div id="status-banner" class="status-banner"></div>
 
         <div class="metrics-grid">
-          <div class="metric-card">
-            <span class="metric-label">총 이륙중량</span>
+          <div class="metric-card" id="card-metric-weight">
+            <div class="metric-head">
+              <span class="metric-label">총 이륙중량</span>
+              <span id="delta-weight" class="metric-delta hidden"></span>
+            </div>
             <strong id="metric-weight" class="metric-value">0 g</strong>
             <span id="metric-weight-sub" class="metric-sub">전선 포함</span>
           </div>
-          <div class="metric-card">
-            <span class="metric-label">추중비 (TWR)</span>
+          <div class="metric-card" id="card-metric-twr">
+            <div class="metric-head">
+              <span class="metric-label">추중비 (TWR)</span>
+              <span id="delta-twr" class="metric-delta hidden"></span>
+            </div>
             <strong id="metric-twr" class="metric-value">-</strong>
             <span id="metric-twr-sub" class="metric-sub-badge">-</span>
           </div>
-          <div class="metric-card">
-            <span class="metric-label">예상 호버링</span>
+          <div class="metric-card" id="card-metric-hover">
+            <div class="metric-head">
+              <span class="metric-label">예상 호버링</span>
+              <span id="delta-hover" class="metric-delta hidden"></span>
+            </div>
             <strong id="metric-hover" class="metric-value">-</strong>
             <span class="metric-sub">80% 방전 기준</span>
           </div>
-          <div class="metric-card">
-            <span class="metric-label">페이로드 여유</span>
+          <div class="metric-card" id="card-metric-headroom">
+            <div class="metric-head">
+              <span class="metric-label">페이로드 여유</span>
+              <span id="delta-headroom" class="metric-delta hidden"></span>
+            </div>
             <strong id="metric-headroom" class="metric-value">-</strong>
             <span class="metric-sub">추가 탑재 가능</span>
           </div>
@@ -288,8 +301,8 @@
               <span>부품 + 조립 공임</span>
               <span id="price-breakdown-line">0원 + 0원</span>
             </div>
-            <div class="price-total-row">
-              <span>최종 예상 견적</span>
+            <div class="price-total-row" id="card-metric-price">
+              <span class="price-total-lbl">최종 예상 견적 <span id="delta-price" class="metric-delta hidden"></span></span>
               <strong id="total-price">0원</strong>
             </div>
           </div>

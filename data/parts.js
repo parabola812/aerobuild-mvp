@@ -1492,9 +1492,10 @@ const AEROBUILD_DATA = {
         weightG: 68,
         cells: 3,
         capacityMah: 850,
+        maxDischargeC: 75,
         summary: "기체 총중량을 250g 이하로 맞추기 위한 68g 초경량 3셀 배터리",
-        detail: { useCase: "250g 미만 3인치 초경량 드론", pros: "68g으로 무자격 기준(250g) 준수에 최적", caution: "중·대형 기체에는 전압·용량 부족", dims: "3S 11.1V · 850mAh · 68g" },
-        badges: ["3S (11.1V)", "850mAh", "250g급"]
+        detail: { useCase: "250g 미만 3인치 초경량 드론", pros: "68g으로 무자격 기준(250g) 준수에 최적", caution: "중·대형 기체에는 전압·용량 부족", dims: "3S 11.1V · 850mAh (75C) · 68g" },
+        badges: ["3S (11.1V)", "850mAh", "75C", "250g급"]
       },
       {
         id: "bat_4s_1500",
@@ -1503,9 +1504,10 @@ const AEROBUILD_DATA = {
         weightG: 175,
         cells: 4,
         capacityMah: 1500,
+        maxDischargeC: 100,
         summary: "가볍고 순간 출력이 높아 5인치 민첩한 비행이나 짧은 테스트에 적합한 배터리",
-        detail: { useCase: "5인치 단시간 기동·테스트 비행", pros: "가벼워 민첩성 우수", caution: "대용량 4500mAh 대비 비행시간은 짧음(약 7~9분)", dims: "4S 14.8V · 1,500mAh · 175g" },
-        badges: ["4S (14.8V)", "1,500mAh", "단시간 기동"]
+        detail: { useCase: "5인치 단시간 기동·테스트 비행", pros: "가벼워 민첩성 우수 · 100C 고방전", caution: "대용량 4500mAh 대비 비행시간은 짧음(약 7~9분)", dims: "4S 14.8V · 1,500mAh (100C) · 175g" },
+        badges: ["4S (14.8V)", "1,500mAh", "100C"]
       },
       {
         id: "bat_4s_3000_liion",
@@ -1514,9 +1516,10 @@ const AEROBUILD_DATA = {
         weightG: 198,
         cells: 4,
         capacityMah: 3000,
+        maxDischargeC: 12,
         summary: "4인치/5인치 경량 기체에서 에너지 밀도를 극대화해 20~25분 장거리 순항을 만드는 리튬이온 팩",
-        detail: { useCase: "4인치 서브250~400g 장시간 순항, 여행 촬영", pros: "198g 무게에 3,000mAh 고용량 확보", caution: "최대 방전율(C레이트)이 낮아 급가속 레이싱에는 부적합", dims: "4S 14.8V · 3,000mAh Li-Ion · 198g" },
-        badges: ["4S (14.8V)", "3,000mAh", "Li-Ion 순항"]
+        detail: { useCase: "4인치 서브250~400g 장시간 순항, 여행 촬영", pros: "198g 무게에 3,000mAh 고용량 확보", caution: "최대 방전율(12C · 약 36A)이 낮아 고전류 모터·급가속 레이싱에는 부적합", dims: "4S 14.8V · 3,000mAh Li-Ion (12C) · 198g" },
+        badges: ["4S (14.8V)", "3,000mAh", "12C Li-Ion"]
       },
       {
         id: "bat_4s_4500",
@@ -1525,9 +1528,10 @@ const AEROBUILD_DATA = {
         weightG: 340,
         cells: 4,
         capacityMah: 4500,
+        maxDischargeC: 45,
         summary: "5인치 데드캣 촬영 기체에서 15~20분 이상 안정적으로 체공할 수 있는 표준 고용량 팩",
-        detail: { useCase: "5인치 데드캣 4K 영상 촬영", pros: "4S 저전압 모터와 조합 시 2kg 이하(4종) 유지 + 긴 비행시간", caution: "총중량 여유가 적은 프레임에서는 중량 확인 필요", dims: "4S 14.8V · 4,500mAh · 340g" },
-        badges: ["4S (14.8V)", "4,500mAh", "장시간 촬영"]
+        detail: { useCase: "5인치 데드캣 4K 영상 촬영", pros: "4S 저전압 모터와 조합 시 2kg 이하(4종) 유지 + 긴 비행시간", caution: "총중량 여유가 적은 프레임에서는 중량 확인 필요", dims: "4S 14.8V · 4,500mAh (45C) · 340g" },
+        badges: ["4S (14.8V)", "4,500mAh", "45C"]
       },
       {
         id: "bat_6s_2200",
@@ -1536,9 +1540,10 @@ const AEROBUILD_DATA = {
         weightG: 335,
         cells: 6,
         capacityMah: 2200,
+        maxDischargeC: 120,
         summary: "6S 고출력 5~7인치 고속 추격 촬영에서 폭발적인 가속과 민첩한 무게 배분을 만드는 팩",
-        detail: { useCase: "5~7인치 고속 차량 추격, 액션 스포츠", pros: "335g 경량 6S 고전압으로 높은 스로틀 응답성", caution: "고출력 비행 시 체공시간 약 7~10분", dims: "6S 22.2V · 2,200mAh · 335g" },
-        badges: ["6S (22.2V)", "2,200mAh", "고속 추격"]
+        detail: { useCase: "5~7인치 고속 차량 추격, 액션 스포츠", pros: "335g 경량 6S 고전압 · 120C 초고방전 응답성", caution: "고출력 비행 시 체공시간 약 7~10분", dims: "6S 22.2V · 2,200mAh (120C) · 335g" },
+        badges: ["6S (22.2V)", "2,200mAh", "120C"]
       },
       {
         id: "bat_6s_4500",
@@ -1547,9 +1552,10 @@ const AEROBUILD_DATA = {
         weightG: 540,
         cells: 6,
         capacityMah: 4500,
+        maxDischargeC: 50,
         summary: "7인치 순항·8인치 시네리프터에서 중량과 체공시간 균형이 가장 뛰어난 6S 표준 팩",
-        detail: { useCase: "7인치 장거리, 8인치 미러리스 시네리프터(CL8)", pros: "6000mAh 대비 100g 가벼워 시네리프터 가속 여유 증대", caution: "4S 전용 모터에 연결 금지", dims: "6S 22.2V · 4,500mAh · 540g" },
-        badges: ["6S (22.2V)", "4,500mAh", "7~8\"표준"]
+        detail: { useCase: "7인치 장거리, 8인치 미러리스 시네리프터(CL8)", pros: "6000mAh 대비 100g 가벼워 시네리프터 가속 여유 증대", caution: "4S 전용 모터에 연결 금지", dims: "6S 22.2V · 4,500mAh (50C) · 540g" },
+        badges: ["6S (22.2V)", "4,500mAh", "50C"]
       },
       {
         id: "bat_6s_6000",
@@ -1558,9 +1564,10 @@ const AEROBUILD_DATA = {
         weightG: 640,
         cells: 6,
         capacityMah: 6000,
+        maxDischargeC: 35,
         summary: "7인치 롱레인지·500급 연구용·680급 헥사에서 전류 손실을 줄이는 6S 표준 팩",
-        detail: { useCase: "7인치 순항, X500 연구용, H680 헥사 시설점검", pros: "22.2V 고전압으로 전선 발열 감소 및 안정적 체공", caution: "4S 전용 모터(2306/2212)에 연결 시 소손 주의", dims: "6S 22.2V · 6,000mAh · 640g" },
-        badges: ["6S (22.2V)", "6,000mAh", "산업·연구"]
+        detail: { useCase: "7인치 순항, X500 연구용, H680 헥사 시설점검", pros: "22.2V 고전압으로 전선 발열 감소 및 안정적 체공", caution: "4S 전용 모터(2306/2212)에 연결 시 소손 주의", dims: "6S 22.2V · 6,000mAh (35C) · 640g" },
+        badges: ["6S (22.2V)", "6,000mAh", "35C"]
       },
       {
         id: "bat_6s_10000",
@@ -1569,9 +1576,10 @@ const AEROBUILD_DATA = {
         weightG: 920,
         cells: 6,
         capacityMah: 10000,
+        maxDischargeC: 25,
         summary: "동축반전 X8 및 장시간 산업 점검 임무를 위한 10Ah 대용량 6S 배터리",
-        detail: { useCase: "동축 X8 고중량 임무, 장시간 헥사 점검", pros: "10,000mAh 용량으로 6~8모터 다로터 기체의 비행시간 확보", caution: "920g으로 중량이 크므로 추력비(TWR) 확인 필수", dims: "6S 22.2V · 10,000mAh · 920g" },
-        badges: ["6S (22.2V)", "10,000mAh", "장시간 산업"]
+        detail: { useCase: "동축 X8 고중량 임무, 장시간 헥사 점검", pros: "10,000mAh 용량으로 6~8모터 다로터 기체의 비행시간 확보", caution: "920g으로 중량이 크므로 추력비(TWR) 확인 필수", dims: "6S 22.2V · 10,000mAh (25C) · 920g" },
+        badges: ["6S (22.2V)", "10,000mAh", "25C"]
       },
       {
         id: "bat_6s_16000",
@@ -1580,9 +1588,10 @@ const AEROBUILD_DATA = {
         weightG: 1420,
         cells: 6,
         capacityMah: 16000,
+        maxDischargeC: 18,
         summary: "680/850급 산업 헥사와 650 X8에서 30분대 장시간 점검·측량을 달성하는 6S 고용량 팩",
-        detail: { useCase: "850급 헥사, 650 X8 장시간 LiDAR/열화상 점검", pros: "반고체 셀 적용으로 동급 리포 대비 에너지 밀도 +22%", caution: "12S 전용 모터(6015/7015/8110)에는 12S 팩 필요", dims: "6S 22.2V · 16,000mAh · 1,420g" },
-        badges: ["6S (22.2V)", "16,000mAh", "반고체 장시간"]
+        detail: { useCase: "850급 헥사, 650 X8 장시간 LiDAR/열화상 점검", pros: "반고체 셀 적용으로 동급 리포 대비 에너지 밀도 +22%", caution: "12S 전용 모터(6015/7015/8110)에는 12S 팩 필요", dims: "6S 22.2V · 16,000mAh (18C) · 1,420g" },
+        badges: ["6S (22.2V)", "16,000mAh", "18C 반고체"]
       },
       {
         id: "bat_12s_10000",
@@ -1591,9 +1600,10 @@ const AEROBUILD_DATA = {
         weightG: 1850,
         cells: 12,
         capacityMah: 10000,
+        maxDischargeC: 25,
         summary: "850/900급 기체에서 12S 고전압 효율을 살리면서 중량 증가를 억제한 10Ah 12S 팩",
-        detail: { useCase: "850 헥사·900 옥타 12S 경량 세팅", pros: "16000mAh 대비 800g 가벼워 강풍 TWR 확보에 유리", caution: "6S 이하 전장 부품 연결 금지", dims: "12S 44.4V · 10,000mAh · 1,850g" },
-        badges: ["12S (44.4V)", "10,000mAh", "경량 12S"]
+        detail: { useCase: "850 헥사·900 옥타 12S 경량 세팅", pros: "16000mAh 대비 800g 가벼워 강풍 TWR 확보에 유리", caution: "6S 이하 전장 부품 연결 금지", dims: "12S 44.4V · 10,000mAh (25C) · 1,850g" },
+        badges: ["12S (44.4V)", "10,000mAh", "25C"]
       },
       {
         id: "bat_12s_16000",
@@ -1602,9 +1612,10 @@ const AEROBUILD_DATA = {
         weightG: 2650,
         cells: 12,
         capacityMah: 16000,
+        maxDischargeC: 25,
         summary: "900급 옥타콥터 전용 44.4V 고전압·고용량 파워 팩",
-        detail: { useCase: "900급 옥타 측량·LiDAR", pros: "전류 부하를 낮추는 12S 구조", caution: "6S 이하 전장 부품 연결 금지", dims: "12S 44.4V · 16,000mAh · 2,650g" },
-        badges: ["12S (44.4V)", "16,000mAh", "중대형"]
+        detail: { useCase: "900급 옥타 측량·LiDAR", pros: "전류 부하를 낮추는 12S 구조", caution: "6S 이하 전장 부품 연결 금지", dims: "12S 44.4V · 16,000mAh (25C) · 2,650g" },
+        badges: ["12S (44.4V)", "16,000mAh", "25C"]
       },
       {
         id: "bat_12s_22000",
@@ -1613,9 +1624,10 @@ const AEROBUILD_DATA = {
         weightG: 4150,
         cells: 12,
         capacityMah: 22000,
+        maxDischargeC: 25,
         summary: "22~24인치 5kg 물류·10L 방제 기체에서 중량과 체공시간을 정밀하게 맞춘 22Ah 12S 팩",
-        detail: { useCase: "1000급 X8, 1050급 헥사(22인치), 1150급 옥타", pros: "28000mAh 대비 1.25kg 가벼워 22인치 기체 TWR 최적화", caution: "12S 지원 ESC(60A/80A/120A) 필수", dims: "12S 44.4V · 22,000mAh · 4,150g" },
-        badges: ["12S (44.4V)", "22,000mAh", "22\"물류최적"]
+        detail: { useCase: "1000급 X8, 1050급 헥사(22인치), 1150급 옥타", pros: "28000mAh 대비 1.25kg 가벼워 22인치 기체 TWR 최적화", caution: "12S 지원 ESC(60A/80A/120A) 필수", dims: "12S 44.4V · 22,000mAh (25C) · 4,150g" },
+        badges: ["12S (44.4V)", "22,000mAh", "25C"]
       },
       {
         id: "bat_12s_28000",
@@ -1624,9 +1636,10 @@ const AEROBUILD_DATA = {
         weightG: 5400,
         cells: 12,
         capacityMah: 28000,
+        maxDischargeC: 25,
         summary: "15kg 물류 X8 및 중량 운반 기체에서 15분 이상 비행시간을 보장하는 28Ah 12S 팩",
-        detail: { useCase: "1200급 15kg 물류 X8, 1종 산업 드론", pros: "대용량 고방전 셀 + 급속 충전·BMS 잔량 모니터링", caution: "5.4kg 중량이므로 8110급 이상 모터 필수", dims: "12S 44.4V · 28,000mAh · 5,400g" },
-        badges: ["12S (44.4V)", "28,000mAh", "1종 물류"]
+        detail: { useCase: "1200급 15kg 물류 X8, 1종 산업 드론", pros: "대용량 고방전 셀 + 급속 충전·BMS 잔량 모니터링", caution: "5.4kg 중량이므로 8110급 이상 모터 필수", dims: "12S 44.4V · 28,000mAh (25C) · 5,400g" },
+        badges: ["12S (44.4V)", "28,000mAh", "25C"]
       },
       {
         id: "bat_14s_30000",
@@ -1635,9 +1648,10 @@ const AEROBUILD_DATA = {
         weightG: 6600,
         cells: 14,
         capacityMah: 30000,
+        maxDischargeC: 30,
         summary: "51.8V 초고전압으로 20L 방제·40kg급 옥타콥터의 800A 부하를 안정 견인하는 팩",
-        detail: { useCase: "1500급 20L 농업 방제 옥타콥터", pros: "14S 고전압 효율 + IP65 방수·방진 하드케이스", caution: "14S 지원 ESC(120A) 및 10010급 모터 전용", dims: "14S 51.8V · 30,000mAh · 6,600g" },
-        badges: ["14S (51.8V)", "30,000mAh", "20L 방제"]
+        detail: { useCase: "1500급 20L 농업 방제 옥타콥터", pros: "14S 고전압 효율 + IP65 방수·방진 하드케이스", caution: "14S 지원 ESC(120A) 및 10010급 모터 전용", dims: "14S 51.8V · 30,000mAh (30C) · 6,600g" },
+        badges: ["14S (51.8V)", "30,000mAh", "30C"]
       }
     ],
     nav: [

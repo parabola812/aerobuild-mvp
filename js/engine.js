@@ -822,11 +822,17 @@
               score += (prop.diameterInch / frame.maxPropInch) * 160;
             }
 
-            // 2) 중량 규제 목표
+            // 2) 중량 규제 목표 (국내 항공안전법 무자격·4종·3종·2종·1종 구간 반영)
             if (weightTarget === "under250g") {
               score += evalRes.totalWeightG <= 250 ? 550 : -1500;
             } else if (weightTarget === "under2kg") {
               score += evalRes.totalWeightG <= 2000 ? 320 : -900;
+            } else if (weightTarget === "tier3") {
+              score += evalRes.totalWeightG > 2000 && evalRes.totalWeightG <= 7000 ? 540 : -1100;
+            } else if (weightTarget === "tier2") {
+              score += evalRes.totalWeightG > 7000 && evalRes.totalWeightG <= 25000 ? 600 : -1250;
+            } else if (weightTarget === "tier1") {
+              score += evalRes.totalWeightG > 25000 ? 600 : -1250;
             }
 
             // 3) 기체 구조(Layout) 적합성
@@ -844,7 +850,7 @@
                 if (frame.id === "frame_x500_quad") score += 620;
                 else if (frame.id === "frame_y6_550") score += 360;
                 if (frame.wheelbaseMm < 400) score -= 350;
-              } else if (mission === "education") {
+              } else if (mission === "education" && (weightTarget === "any" || weightTarget === "under2kg")) {
                 if (frame.layoutType === "quad_x" && frame.wheelbaseMm <= 265) score += 260;
               }
               if (redundancy) score += frame.redundancy ? 220 : -180;
@@ -875,7 +881,12 @@
             ) {
               score += mission === "education" ? 260 : 110;
             }
-            if (mission === "education" && targetPropInch === 0 && frame.wheelbaseMm > 450) {
+            if (
+              mission === "education" &&
+              (weightTarget === "any" || weightTarget === "under2kg") &&
+              targetPropInch === 0 &&
+              frame.wheelbaseMm > 450
+            ) {
               score -= 320;
             }
 
@@ -1008,19 +1019,29 @@
         detail: `${loadClause}비행 조건(${windProfile.shortLabel}) 기준 호환 오류 없는 조합을 구성하기 위해 ${targetPropInch}인치 대신 ${best.prop.diameterInch}인치 프롭과 ${best.frame.name} 조합을 선정했습니다.`
       });
     }
-    if (
-      checkWeightExplicit &&
-      ((weightTarget === "under250g" && best.evalRes.totalWeightG > 250) ||
-        (weightTarget === "under2kg" && best.evalRes.totalWeightG > 2000))
-    ) {
-      const limitStr = weightTarget === "under250g" ? "250g 이하" : "2kg 이하(4종)";
+    const wG = best.evalRes.totalWeightG;
+    const weightMismatch =
+      (weightTarget === "under250g" && wG > 250) ||
+      (weightTarget === "under2kg" && wG > 2000) ||
+      (weightTarget === "tier3" && (wG <= 2000 || wG > 7000)) ||
+      (weightTarget === "tier2" && (wG <= 7000 || wG > 25000)) ||
+      (weightTarget === "tier1" && wG <= 25000);
+    if (checkWeightExplicit && weightMismatch) {
+      const tierLabelMap = {
+        under250g: "250g 이하(무자격)",
+        under2kg: "2kg 이하(4종)",
+        tier3: "3종(2~7kg)",
+        tier2: "2종(7~25kg)",
+        tier1: "1종(25kg 초과)"
+      };
+      const limitStr = tierLabelMap[weightTarget] || weightTarget;
       const detailReason =
         effectivePayloadG > 0
-          ? `요청하신 임무 장비(${effectivePayloadG.toLocaleString()}g)와 추력 여유를 충족하는 조합상 ${limitStr} 규격 내 구성이 불가해 ${best.evalRes.totalWeightG.toLocaleString()}g 체급으로 상향 설계했습니다.`
-          : `요청하신 비행 조건(${windProfile.shortLabel})과 추력 여유를 충족하는 조합상 ${limitStr} 규격 내 구성이 불가해 ${best.evalRes.totalWeightG.toLocaleString()}g 체급으로 상향 설계했습니다.`;
+          ? `요청하신 임무 장비(${effectivePayloadG.toLocaleString()}g)와 추력 여유를 충족하는 현재 카탈로그 조합상 ${limitStr} 구간을 정확히 맞추기 어려워 ${wG.toLocaleString()}g 체급으로 조정했습니다.`
+          : `현재 카탈로그 부품(무장비 기준)과 비행 조건(${windProfile.shortLabel}) 조합상 ${limitStr} 구간을 정확히 맞추기 어려워 ${wG.toLocaleString()}g 체급으로 조정했습니다.`;
       adaptations.push({
         kind: "weight",
-        title: `목표 중량 초과 안내 (${limitStr} → ${best.evalRes.totalWeightG.toLocaleString()}g)`,
+        title: `목표 체급 보정 안내 (${limitStr} → ${wG.toLocaleString()}g)`,
         detail: detailReason
       });
     }

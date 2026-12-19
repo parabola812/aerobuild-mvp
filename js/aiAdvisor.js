@@ -128,9 +128,16 @@
     }
 
     let weightTarget = "any";
-    const explicitWeightTarget = Boolean(wantUltra || /2kg|4종/.test(text));
+    const wantTier1 = /1종/.test(text);
+    const wantTier2 = /2종/.test(text);
+    const wantTier3 = /3종/.test(text);
+    const wantTier4 = /2kg|4종/.test(text);
+    const explicitWeightTarget = Boolean(wantUltra || wantTier4 || wantTier3 || wantTier2 || wantTier1);
     if (wantUltra) weightTarget = "under250g";
-    else if (/2kg|4종/.test(text) || wantBudgetLight) weightTarget = "under2kg";
+    else if (wantTier1) weightTarget = "tier1";
+    else if (wantTier2) weightTarget = "tier2";
+    else if (wantTier3) weightTarget = "tier3";
+    else if (wantTier4 || wantBudgetLight) weightTarget = "under2kg";
 
     let flightTimeGoal = "standard";
     if (wantLongRange || /장시간|오래|길게|늘려/.test(text)) flightTimeGoal = "long";
@@ -716,10 +723,22 @@
       base.redundancy = false;
       base.targetPayloadG = 0;
       changes.push("250g 이하 초경량 전환");
+    } else if (/1종/.test(t)) {
+      base.weightTarget = "tier1";
+      base.explicit.weightTarget = true;
+      changes.push("1종(25kg 초과) 체급 적용");
+    } else if (/2종/.test(t)) {
+      base.weightTarget = "tier2";
+      base.explicit.weightTarget = true;
+      changes.push("2종(7~25kg) 체급 적용");
+    } else if (/3종/.test(t)) {
+      base.weightTarget = "tier3";
+      base.explicit.weightTarget = true;
+      changes.push("3종(2~7kg) 체급 적용");
     } else if (/2kg|4종/.test(t)) {
       base.weightTarget = "under2kg";
       base.explicit.weightTarget = true;
-      changes.push("2kg 이하(4종) 기준 적용");
+      changes.push("4종(2kg 이하) 기준 적용");
     }
 
     if (/교육|실습|수업|연습|입문|조종\s*연습/.test(t)) {

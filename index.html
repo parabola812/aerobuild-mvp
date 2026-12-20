@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AeroBuild v5.4 — AI 대화형 맞춤 드론 설계 · 로우폴리 3D 검증 플랫폼</title>
+  <title>AeroBuild v5.5 — AI 대화형 맞춤 드론 설계 · 로우폴리 3D 검증 플랫폼</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-emblem.svg" />
   <link rel="shortcut icon" href="assets/logo-emblem.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -13,7 +13,9 @@
   <script>
     (function () {
       try {
-        if (localStorage.getItem("aerobuild-theme") === "dark") {
+        var saved = localStorage.getItem("aerobuild-theme");
+        var preferDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (saved === "dark" || (!saved && preferDark)) {
           document.documentElement.setAttribute("data-theme", "dark");
         }
       } catch (_) {}
@@ -44,11 +46,11 @@
         <span class="brand-logotype">
           <span class="brand-word-aero">AERO</span><span class="brand-word-build">BUILD</span>
         </span>
-        <span class="badge-v4">v5.4 AI · 3D</span>
+        <span class="badge-v4">v5.5 AI · 3D</span>
       </div>
 
       <div class="header-actions">
-        <button id="btn-open-hangar" class="hdr-btn" type="button" title="보유 기체 관리 · 3D 스페어 재주문 · AI 용도 전환">⊞ 내 기체</button>
+        <button id="btn-open-hangar" class="hdr-btn hidden" type="button" title="보유 기체 관리 · 3D 스페어 재주문 · AI 용도 전환">⊞ 내 기체</button>
         <button id="btn-open-auth" class="hdr-btn" type="button" title="간편 로그인 · 기관 프로필 전환">◯ 로그인</button>
         <button id="btn-new-design" class="hdr-btn" type="button" title="처음부터 새로 설계하기">↺ 새 설계</button>
         <button id="btn-theme-toggle" class="hdr-btn hdr-icon-btn theme-toggle" type="button" aria-label="테마 전환" title="다크 모드로 전환">☾</button>

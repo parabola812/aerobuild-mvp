@@ -1952,20 +1952,40 @@
     btn.setAttribute("aria-pressed", isDark ? "true" : "false");
   }
 
-  function toggleTheme() {
-    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    const next = isDark ? "light" : "dark";
-    if (next === "dark") {
+  function applyThemeMode(mode) {
+    if (mode === "dark") {
       document.documentElement.setAttribute("data-theme", "dark");
     } else {
       document.documentElement.removeAttribute("data-theme");
     }
-    try {
-      localStorage.setItem("aerobuild-theme", next);
-    } catch (_) {}
     syncThemeButton();
     if (viewer3d.applyTheme) viewer3d.applyTheme();
     if (state.stage === "builder") renderBuilder();
+  }
+
+  function toggleTheme() {
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    const next = isDark ? "light" : "dark";
+    try {
+      localStorage.setItem("aerobuild-theme", next);
+    } catch (_) {}
+    applyThemeMode(next);
+  }
+
+  if (window.matchMedia) {
+    const darkMql = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystemThemeChange = (e) => {
+      let saved = null;
+      try {
+        saved = localStorage.getItem("aerobuild-theme");
+      } catch (_) {}
+      if (!saved) applyThemeMode(e.matches ? "dark" : "light");
+    };
+    if (darkMql.addEventListener) {
+      darkMql.addEventListener("change", onSystemThemeChange);
+    } else if (darkMql.addListener) {
+      darkMql.addListener(onSystemThemeChange);
+    }
   }
 
   // Event bindings
@@ -2475,7 +2495,7 @@
       const metaEl = document.getElementById("compare-print-meta");
       if (metaEl) {
         const today = new Date().toISOString().slice(0, 10);
-        metaEl.textContent = `작성일 ${today} · AeroBuild v5.4 공학·항공안전법 자동 검증 기준`;
+        metaEl.textContent = `작성일 ${today} · AeroBuild v5.5 공학·항공안전법 자동 검증 기준`;
       }
       document.body.classList.add("printing-compare");
       window.print();
@@ -2587,6 +2607,10 @@
       btn.title = p ? `${p.org} · ${p.name} (${p.email})` : "간편 로그인 · 기관 프로필";
       btn.classList.toggle("active", Boolean(p));
     }
+    const hangarBtn = document.getElementById("btn-open-hangar");
+    if (hangarBtn) {
+      hangarBtn.classList.toggle("hidden", !p);
+    }
     const box = document.getElementById("auth-signed-in-box");
     if (box) {
       if (p) {
@@ -2604,6 +2628,8 @@
             saveAuthProfile(null);
             state.statement.buyer = "고객 (기관·연구실)";
             state.statement.receiver = "담당자";
+            const hm = document.getElementById("hangar-modal");
+            if (hm) hm.classList.add("hidden");
             render();
           });
         }
@@ -2702,9 +2728,13 @@
     syncHangarHeaderCount(list);
   }
   function syncHangarHeaderCount(list) {
-    const arr = list || loadHangar();
+    const p = loadAuthProfile();
     const btn = document.getElementById("btn-open-hangar");
-    if (btn) btn.textContent = arr.length > 0 ? `⊞ 내 기체 (${arr.length})` : "⊞ 내 기체";
+    if (!btn) return;
+    btn.classList.toggle("hidden", !p);
+    if (!p) return;
+    const arr = list || loadHangar();
+    btn.textContent = arr.length > 0 ? `⊞ 내 기체 (${arr.length})` : "⊞ 내 기체";
   }
 
   function setHangarTab(tab) {

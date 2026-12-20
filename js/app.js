@@ -1015,16 +1015,6 @@
           weightG: (it.part.weightG || 0) * it.qty
         });
       });
-      r.keptItems.forEach((it) => {
-        items.push({
-          name: `[기존 유지 · 0원] ${it.part.name} (${it.catLabel})`,
-          unit: it.qty > 1 ? "EA" : "SET",
-          qty: it.qty,
-          unitPrice: 0,
-          subtotal: 0,
-          weightG: (it.part.weightG || 0) * it.qty
-        });
-      });
       if (state.statement.note && state.statement.note.trim()) {
         items.push({ name: `비고: ${state.statement.note.trim()}`, unit: "-", qty: "-", unitPrice: 0, subtotal: 0, isNote: true });
       }

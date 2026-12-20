@@ -2578,6 +2578,12 @@
   const HANGAR_KEY_BASE = "aerobuild-hangar-v1";
   let retrofitBaseDrone = null;
   let retrofitLocks = { frame: true, motor: false, prop: false, esc: false, power: false, fc: false, battery: false, nav: false, payload: false };
+  let retrofitSpec = null;
+  let retrofitPriority = "balanced";
+  let retrofitHistory = [];
+  let retrofitMessages = [];
+  let retrofitAiMeta = null;
+  let retrofitLoading = false;
 
   function loadAuthProfile() {
     try {
@@ -2873,32 +2879,110 @@
       cb.addEventListener("change", () => {
         retrofitLocks[cb.dataset.rlock] = cb.checked;
         cb.closest(".retrofit-lock-chip").classList.toggle("locked", cb.checked);
+        if (retrofitSpec && state.lastRetrofitResult) {
+          executeRetrofitWithCurrentSpec(true);
+        }
       });
     });
 
     const resWrap = document.getElementById("retrofit-result-wrap");
     if (!resWrap) return;
+    if (retrofitLoading) {
+      resWrap.classList.remove("hidden");
+      resWrap.innerHTML = `<div class="retrofit-loading">✦ Gemini AI가 보유 기체와 개조 요청을 분석하는 중입니다...</div>`;
+      return;
+    }
     if (!state.lastRetrofitResult) {
       resWrap.classList.add("hidden");
       resWrap.innerHTML = "";
       return;
     }
     resWrap.classList.remove("hidden");
+    const aiNoteHtml =
+      retrofitAiMeta && (retrofitAiMeta.rationale || (retrofitAiMeta.autoUnlocked && retrofitAiMeta.autoUnlocked.length))
+        ? `<div class="retrofit-ai-note">
+            <div class="retrofit-ai-note-head">${
+              retrofitAiMeta.source === "gemini"
+                ? `✦ Gemini AI 개조 해석 (${escapeHtml(retrofitAiMeta.model || "Gemini")})`
+                : `⚙ 내장 문맥 엔진 분석${retrofitAiMeta.fallbackReason ? ` (${escapeHtml(retrofitAiMeta.fallbackReason)})` : ""}`
+            }</div>
+            <div>${escapeHtml(retrofitAiMeta.rationale || "요청 조건을 반영해 최소 비용 개조안을 산출했습니다.")}${
+              retrofitAiMeta.autoUnlocked && retrofitAiMeta.autoUnlocked.length
+                ? ` <strong>(${escapeHtml(retrofitAiMeta.autoUnlocked.join(", "))} 잠금 자동 해제)</strong>`
+                : ""
+            }</div>
+          </div>`
+        : "";
     const r = state.lastRetrofitResult;
     if (!r.feasible) {
-      resWrap.innerHTML = `<div class="retrofit-infeasible"><strong>⚠ 현재 잠금 조건으로는 용도 전환 불가</strong><br/>${escapeHtml(r.reason)}</div>`;
+      resWrap.innerHTML = `
+        ${aiNoteHtml}
+        <div class="retrofit-infeasible">
+          <strong>⚠ 현재 잠금 조건으로는 용도 전환 불가</strong><br/>${escapeHtml(r.reason)}
+          <div class="retrofit-infeasible-actions">
+            ${retrofitLocks.frame ? `<button id="btn-unlock-frame-retry" class="btn-primary-sm" type="button">프레임 잠금 해제 후 재분석</button>` : ""}
+            <button id="btn-unlock-all-retry" class="btn-outline-sm" type="button">전체 잠금 해제 후 재분석</button>
+            <button id="btn-reset-retrofit" class="btn-outline-sm" type="button">✕ 초기화</button>
+          </div>
+        </div>
+      `;
+      const ufBtn = document.getElementById("btn-unlock-frame-retry");
+      if (ufBtn) {
+        ufBtn.addEventListener("click", () => {
+          retrofitLocks.frame = false;
+          executeRetrofitWithCurrentSpec(true);
+        });
+      }
+      const uaBtn = document.getElementById("btn-unlock-all-retry");
+      if (uaBtn) {
+        uaBtn.addEventListener("click", () => {
+          Object.keys(retrofitLocks).forEach((k) => { retrofitLocks[k] = false; });
+          executeRetrofitWithCurrentSpec(true);
+        });
+      }
+      const rsBtn = document.getElementById("btn-reset-retrofit");
+      if (rsBtn) {
+        rsBtn.addEventListener("click", () => {
+          state.lastRetrofitResult = null;
+          retrofitSpec = null;
+          retrofitHistory = [];
+          retrofitMessages = [];
+          retrofitAiMeta = null;
+          renderRetrofitPane();
+        });
+      }
       return;
     }
     const ev = r.evalResult;
+    const bm = r.baseMetrics || {};
     const twrTxt = ev.twr ? `${ev.twr.toFixed(2)}:1` : "-";
     const hoverTxt = ev.hoverTimeMin ? `${ev.hoverTimeMin.toFixed(1)}분` : "-";
+    const baseHover = Number(bm.hoverTimeMin) || 0;
+    const curHover = Number(ev.hoverTimeMin) || 0;
+    const hoverDiff = baseHover > 0 && curHover > 0 ? curHover - baseHover : null;
+    const hoverDiffHtml = hoverDiff !== null
+      ? `<span class="${hoverDiff >= -1.5 ? "retrofit-delta-up" : "retrofit-delta-down"}">(${hoverDiff >= 0 ? "+" : ""}${hoverDiff.toFixed(1)}분)</span>`
+      : "";
+    const prioItems = [
+      { id: "balanced", label: "⚖ 균형 추천" },
+      { id: "flight_time", label: "⏱ 비행시간 최우선" },
+      { id: "portability", label: "🎒 휴대성·소형화" },
+      { id: "cost", label: "₩ 비용 최소화" },
+      { id: "thrust", label: "💨 강풍·고추력" }
+    ];
     resWrap.innerHTML = `
+      ${aiNoteHtml}
       <div class="retrofit-savings-banner">
         <div>
           <div class="retrofit-cost-main">개조 추가 비용 ${r.retrofitCost.toLocaleString()}원</div>
-          <div class="retrofit-cost-sub">신규 기체 구매(${r.fullBuildCost.toLocaleString()}원) 대비 <strong>${r.savedCost.toLocaleString()}원 절감</strong> · 개조 후 ${ev.totalWeightG.toLocaleString()}g · TWR ${twrTxt} · 비행 ${hoverTxt}</div>
+          <div class="retrofit-cost-sub">신규 기체 구매(${r.fullBuildCost.toLocaleString()}원) 대비 <strong>${r.savedCost.toLocaleString()}원 절감</strong> · 기존 ${r.keptItems.length}종 재사용</div>
         </div>
         <span class="retrofit-tag">${escapeHtml(ev.regulation.tier)}</span>
+      </div>
+      <div class="retrofit-compare-strip">
+        <span class="retrofit-cmp-pill">무게 <strong>${(bm.weightG || 0).toLocaleString()}g → ${ev.totalWeightG.toLocaleString()}g</strong></span>
+        <span class="retrofit-cmp-pill">추중비 <strong>${bm.twr ? bm.twr.toFixed(2) : "-"} → ${twrTxt}</strong></span>
+        <span class="retrofit-cmp-pill">비행시간 <strong>${baseHover > 0 ? baseHover.toFixed(1) + "분" : "-"} → ${hoverTxt}</strong> ${hoverDiffHtml}</span>
       </div>
       <div class="retrofit-result-grid">
         <div class="retrofit-col">
@@ -2914,11 +2998,68 @@
           </ul>
         </div>
       </div>
+      <div class="retrofit-refine-box">
+        <div class="retrofit-prio-row">
+          <span class="retrofit-prio-label">개조 기준 즉시 변경:</span>
+          ${prioItems.map((p) => `<button class="retrofit-prio-chip${retrofitPriority === p.id ? " active" : ""}" data-rprio="${p.id}" type="button">${p.label}</button>`).join("")}
+        </div>
+        <div class="retrofit-input-row">
+          <input id="retrofit-refine-input" type="text" placeholder="마음에 안 드는 점을 추가 요청하세요 (예: 비행시간 20분 이상, 배터리 더 큰 걸로, 예산 줄여줘)" />
+          <button id="btn-refine-retrofit" class="btn-outline-sm" type="button">✦ 조건 반영 재분석</button>
+        </div>
+      </div>
       <div class="retrofit-actions-row">
-        <button id="btn-apply-retrofit" class="btn-outline" type="button">이 개조안 3D에 적용</button>
-        <button id="btn-quote-retrofit" class="btn-primary-sm" type="button" ${r.newItems.length === 0 ? "disabled" : ""}>신규 개조 부품만 견적서 출력</button>
+        <div class="retrofit-actions-left">
+          ${retrofitHistory.length > 0 ? `<button id="btn-undo-retrofit" class="btn-outline-sm" type="button">↺ 이전 개조안</button>` : ""}
+          <button id="btn-reset-retrofit" class="btn-outline-sm" type="button">✕ 초기화</button>
+        </div>
+        <div class="retrofit-actions-right">
+          <button id="btn-apply-retrofit" class="btn-outline" type="button">이 개조안 3D에 적용</button>
+          <button id="btn-quote-retrofit" class="btn-primary-sm" type="button" ${r.newItems.length === 0 ? "disabled" : ""}>신규 개조 부품만 견적서 출력</button>
+        </div>
       </div>
     `;
+    resWrap.querySelectorAll("[data-rprio]").forEach((pb) => {
+      pb.addEventListener("click", () => {
+        const nextPrio = pb.dataset.rprio;
+        if (nextPrio === retrofitPriority) return;
+        retrofitPriority = nextPrio;
+        executeRetrofitWithCurrentSpec(true);
+      });
+    });
+    const refBtn = document.getElementById("btn-refine-retrofit");
+    const refInp = document.getElementById("retrofit-refine-input");
+    if (refBtn && refInp) {
+      refBtn.addEventListener("click", () => applyRetrofitFollowUp(refInp.value));
+      refInp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") applyRetrofitFollowUp(e.target.value);
+      });
+    }
+    const undoBtn = document.getElementById("btn-undo-retrofit");
+    if (undoBtn) {
+      undoBtn.addEventListener("click", () => {
+        const prev = retrofitHistory.pop();
+        if (!prev) return;
+        retrofitSpec = prev.spec;
+        retrofitPriority = prev.priority;
+        retrofitLocks = { ...prev.locks };
+        state.lastRetrofitResult = prev.result;
+        retrofitAiMeta = prev.aiMeta || null;
+        renderRetrofitPane();
+      });
+    }
+    const resetBtn = document.getElementById("btn-reset-retrofit");
+    if (resetBtn) {
+      resetBtn.addEventListener("click", () => {
+        state.lastRetrofitResult = null;
+        retrofitSpec = null;
+        retrofitHistory = [];
+        retrofitMessages = [];
+        retrofitAiMeta = null;
+        retrofitPriority = "balanced";
+        renderRetrofitPane();
+      });
+    }
     const applyBtn = document.getElementById("btn-apply-retrofit");
     if (applyBtn) {
       applyBtn.addEventListener("click", () => {
@@ -2950,7 +3091,101 @@
     }
   }
 
-  function runRetrofitAnalysis(promptText) {
+  function parseRetrofitFlightMinutes(text) {
+    const m = (text || "").match(/(\d+)\s*분/);
+    if (!m) return 0;
+    const mins = parseInt(m[1], 10);
+    return mins >= 5 && mins <= 90 ? mins : 0;
+  }
+
+  function buildRetrofitBaseSummary(base) {
+    const ev = engine.evaluateBuild(data, {
+      purpose: base.purpose || "nonprofit",
+      windLevel: base.windLevel || "moderate",
+      labor: "diy",
+      customPayloadG: Number(base.customPayloadG) || 0,
+      selected: { ...(base.selected || {}) },
+      excluded: { ...(base.excluded || {}) }
+    });
+    const partLines = data.categories.map((c) => {
+      const label = c.label.replace(/^\d+\.\s*/, "").split(" (")[0];
+      const part = ev.selectedParts[c.id];
+      const lockMark = retrofitLocks[c.id] ? " [유지 잠금]" : "";
+      return `- ${label}(${c.id}): ${part ? part.name : "미장착"}${lockMark}`;
+    });
+    return [
+      `기체명: ${base.name}`,
+      `현재 성능: 총중량 ${ev.totalWeightG}g, TWR ${ev.twr ? ev.twr.toFixed(2) : "-"}, 호버링 ${ev.hoverTimeMin ? ev.hoverTimeMin.toFixed(1) + "분" : "-"}, 체급 ${ev.regulation ? ev.regulation.tier : "-"}`,
+      ...partLines
+    ].join("\n");
+  }
+
+  function applySuggestedUnlocks(suggestedUnlocks) {
+    const unlockedLabels = [];
+    (suggestedUnlocks || []).forEach((cid) => {
+      if (retrofitLocks[cid]) {
+        retrofitLocks[cid] = false;
+        const cat = data.categories.find((c) => c.id === cid);
+        unlockedLabels.push(cat ? cat.label.replace(/^\d+\.\s*/, "").split(" (")[0] : cid);
+      }
+    });
+    return unlockedLabels;
+  }
+
+  function executeRetrofitWithCurrentSpec(pushHistory) {
+    if (!retrofitSpec) return;
+    if (pushHistory && state.lastRetrofitResult) {
+      retrofitHistory.push({
+        spec: { ...retrofitSpec },
+        priority: retrofitPriority,
+        locks: { ...retrofitLocks },
+        result: state.lastRetrofitResult,
+        aiMeta: retrofitAiMeta ? { ...retrofitAiMeta } : null
+      });
+      if (retrofitHistory.length > 8) retrofitHistory.shift();
+    }
+    const base = getActiveRetrofitBase();
+    state.lastRetrofitResult = engine.solveRetrofitBuild(data, base, retrofitLocks, {
+      ...retrofitSpec,
+      retrofitPriority
+    });
+    renderRetrofitPane();
+    const resWrap = document.getElementById("retrofit-result-wrap");
+    if (resWrap && resWrap.scrollIntoView) {
+      resWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  async function applyRetrofitFollowUp(followUpText) {
+    const txt = (followUpText || "").trim();
+    if (!txt || !retrofitSpec || retrofitLoading) return;
+    const base = getActiveRetrofitBase();
+    retrofitMessages.push({ role: "user", text: txt });
+    retrofitLoading = true;
+    renderRetrofitPane();
+    const turnRes = await aiAdvisor.runRetrofitTurn(retrofitMessages, buildRetrofitBaseSummary(base), retrofitSpec);
+    retrofitLoading = false;
+    const nextSpec = { ...(turnRes.spec || retrofitSpec) };
+    const explicitMin = parseRetrofitFlightMinutes(txt);
+    if (explicitMin > 0) nextSpec.minFlightTimeMin = explicitMin;
+    const autoUnlocked = applySuggestedUnlocks(turnRes.suggestedUnlocks);
+    if (nextSpec.retrofitPriority) {
+      retrofitPriority = nextSpec.retrofitPriority;
+    } else if (explicitMin >= 18) {
+      retrofitPriority = "flight_time";
+    }
+    retrofitAiMeta = {
+      source: turnRes.source,
+      model: turnRes.model,
+      rationale: turnRes.rationale,
+      fallbackReason: turnRes.fallbackReason || "",
+      autoUnlocked
+    };
+    retrofitSpec = nextSpec;
+    executeRetrofitWithCurrentSpec(true);
+  }
+
+  async function runRetrofitAnalysis(promptText) {
     const text = (promptText || "").trim();
     const resWrap = document.getElementById("retrofit-result-wrap");
     if (!text) {
@@ -2962,14 +3197,27 @@
       }
       return;
     }
+    if (retrofitLoading) return;
     const base = getActiveRetrofitBase();
-    const extracted = aiAdvisor.extractSpecFromConversation([{ role: "user", text }]);
-    const parsedSpec = extracted && extracted.spec ? extracted.spec : extracted;
-    state.lastRetrofitResult = engine.solveRetrofitBuild(data, base, retrofitLocks, parsedSpec);
+    retrofitMessages = [{ role: "user", text }];
+    retrofitLoading = true;
     renderRetrofitPane();
-    if (resWrap && resWrap.scrollIntoView) {
-      resWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
+    const turnRes = await aiAdvisor.runRetrofitTurn(retrofitMessages, buildRetrofitBaseSummary(base), null);
+    retrofitLoading = false;
+    const parsedSpec = { ...(turnRes.spec || {}) };
+    const explicitMin = parseRetrofitFlightMinutes(text);
+    if (explicitMin > 0 && !parsedSpec.minFlightTimeMin) parsedSpec.minFlightTimeMin = explicitMin;
+    const autoUnlocked = applySuggestedUnlocks(turnRes.suggestedUnlocks);
+    retrofitSpec = parsedSpec;
+    retrofitPriority = parsedSpec.retrofitPriority || (explicitMin >= 18 ? "flight_time" : "balanced");
+    retrofitAiMeta = {
+      source: turnRes.source,
+      model: turnRes.model,
+      rationale: turnRes.rationale,
+      fallbackReason: turnRes.fallbackReason || "",
+      autoUnlocked
+    };
+    executeRetrofitWithCurrentSpec(Boolean(state.lastRetrofitResult));
   }
 
   const openHangarBtn = document.getElementById("btn-open-hangar");

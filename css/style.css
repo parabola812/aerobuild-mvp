@@ -1984,9 +1984,112 @@ button, input, select { font-family: inherit; }
   font-weight: 700;
   white-space: nowrap;
 }
+.retrofit-loading {
+  padding: 16px 14px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  text-align: center;
+}
+.retrofit-ai-note {
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border: 1.5px solid var(--line-strong);
+  border-left: 3.5px solid var(--accent);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text);
+}
+.retrofit-ai-note-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--accent);
+}
+.retrofit-compare-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.retrofit-cmp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: 11.5px;
+  font-family: var(--mono);
+  color: var(--text);
+}
+.retrofit-cmp-pill strong { font-weight: 700; }
+.retrofit-delta-up { color: #0f766e; font-weight: 700; }
+.retrofit-delta-down { color: #b91c1c; font-weight: 700; }
+[data-theme="dark"] .retrofit-delta-up { color: #5eead4; }
+[data-theme="dark"] .retrofit-delta-down { color: #fca5a5; }
+.retrofit-refine-box {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.retrofit-prio-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.retrofit-prio-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.retrofit-prio-chip {
+  padding: 4px 9px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.retrofit-prio-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.retrofit-infeasible-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
 .retrofit-actions-row {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.retrofit-actions-left,
+.retrofit-actions-right {
+  display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }

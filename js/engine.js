@@ -1346,17 +1346,57 @@
     const baseSel = (baseState && baseState.selected) || {};
     const baseExcl = (baseState && baseState.excluded) || {};
 
+    // 0. 기준 기체 성능 먼저 계산 (비행시간 급감 방지 및 Before/After 비교용)
+    const baseEval = evaluateBuild(data, {
+      purpose: (baseState && baseState.purpose) || "nonprofit",
+      windLevel: (baseState && baseState.windLevel) || "moderate",
+      labor: "diy",
+      customPayloadG: Math.max(0, Number(baseState && baseState.customPayloadG) || 0),
+      selected: { ...baseSel },
+      excluded: { ...baseExcl }
+    });
+    const baseHoverMin = Number(baseEval.hoverTimeMin) || 0;
+    const baseMetrics = {
+      weightG: baseEval.totalWeightG || 0,
+      twr: baseEval.twr || null,
+      hoverTimeMin: baseEval.hoverTimeMin || null,
+      tier: baseEval.regulation ? baseEval.regulation.tier : "-"
+    };
+
     const mission = s.mission || "cinematic";
+    const priority = s.retrofitPriority || "balanced"; // balanced | flight_time | cost | thrust
     const windLevel =
-      data.windProfiles && data.windProfiles[s.windLevel]
+      priority === "thrust"
+        ? "strong"
+        : data.windProfiles && data.windProfiles[s.windLevel]
         ? s.windLevel
         : (baseState && baseState.windLevel) || "moderate";
     const windProfile = data.windProfiles[windLevel];
-    const flightTimeGoal = s.flightTimeGoal || "standard";
+    const flightTimeGoal = priority === "flight_time" ? "long" : s.flightTimeGoal || "standard";
     const weightTarget = s.weightTarget || "any";
     const purpose = s.purpose === "commercial" ? "commercial" : (baseState && baseState.purpose) || "nonprofit";
     const rawCustomPayloadG = Math.max(0, Number(s.customPayloadG) || 0);
     const rawTargetPayloadG = Math.max(0, Number(s.targetPayloadG) || 0);
+    const explicitMinHover = Math.max(0, Number(s.minFlightTimeMin) || 0);
+
+    // 실사용 최소 비행시간 하한선 (비행시간 1/7 급감 같은 비현실 조합 차단)
+    const missionFloor =
+      mission === "action_chase" || mission === "ultra_light" || weightTarget === "under250g"
+        ? 6
+        : mission === "inspection" || mission === "heavy_lift" || mission === "long_range"
+        ? 10
+        : 8;
+    const baseProtectFloor =
+      mission === "action_chase" || mission === "ultra_light" || weightTarget === "under250g" || baseHoverMin <= 0
+        ? 0
+        : Math.min(14, Math.round(baseHoverMin * 0.55 * 10) / 10);
+    const hardMinHover = Math.max(missionFloor, baseProtectFloor);
+    const targetFlightMin =
+      explicitMinHover > 0
+        ? explicitMinHover
+        : flightTimeGoal === "long"
+        ? Math.max(18, Math.round(baseHoverMin))
+        : Math.max(hardMinHover + 2, Math.round(baseHoverMin * 0.85));
 
     const exclude = {
       esc: locks.esc ? Boolean(baseExcl.esc) : Boolean(s.exclude && s.exclude.esc),
@@ -1373,11 +1413,19 @@
       : selectPayloadId(data, { ...s, targetPayloadG: rawTargetPayloadG }, exclude);
     if (!payloadId) exclude.payload = true;
 
+    const idealNavId = selectNavId(s, exclude);
+    const baseNavPart = !baseExcl.nav && baseSel.nav ? getPart(data, "nav", baseSel.nav) : null;
+    const needHighGradeNav = mission === "inspection" || mission === "heavy_lift";
+    const canKeepBaseNav =
+      Boolean(baseNavPart) &&
+      (!needHighGradeNav || /rtk|dual|gps/i.test(baseNavPart.id + " " + baseNavPart.name));
     const navId = locks.nav
       ? baseExcl.nav
         ? null
         : baseSel.nav || null
-      : selectNavId(s, exclude);
+      : canKeepBaseNav
+      ? baseNavPart.id
+      : idealNavId;
 
     const chosenPayWeight = payloadId ? (getPart(data, "payload", payloadId)?.weightG || 0) : 0;
     const customPayloadG = locks.payload
@@ -1397,8 +1445,17 @@
       ? [getPart(data, "battery", baseSel.battery)].filter(Boolean)
       : data.parts.battery || [];
 
-    const optMidTwr = (windProfile.minTwr + windProfile.maxTwr) / 2;
+    const baseFcPart = !baseExcl.fc && baseSel.fc ? getPart(data, "fc", baseSel.fc) : null;
+    const baseEscPart = !baseExcl.esc && baseSel.esc ? getPart(data, "esc", baseSel.esc) : null;
+    const basePowerPart = !baseExcl.power && baseSel.power ? getPart(data, "power", baseSel.power) : null;
+
+    const optMidTwr =
+      priority === "thrust"
+        ? (windProfile.minTwr + windProfile.maxTwr) / 2 + 0.35
+        : (windProfile.minTwr + windProfile.maxTwr) / 2;
+
     let best = null;
+    let bestShortHover = null; // 호환은 되지만 비행시간 하한 미달인 최선 후보(원인 안내용)
 
     for (const frame of framesPool) {
       const allMotors = index.motorsByFrame[frame.id] || [];
@@ -1418,26 +1475,59 @@
           for (const battery of batteriesPool) {
             if (battery.cells < motor.minCells || battery.cells > motor.maxCells) continue;
 
-            const fc = exclude.fc
-              ? null
-              : locks.fc
-              ? getPart(data, "fc", baseSel.fc)
-              : pickBestFc(data, frame, mission);
-            if (!exclude.fc && !fc) continue;
+            // 잠금되지 않은 전장(FC/ESC/Power)도 기존 부품이 호환되면 우선 재사용(불필요한 교체 방지)
+            let fc = null;
+            if (!exclude.fc) {
+              if (locks.fc) {
+                fc = getPart(data, "fc", baseSel.fc);
+              } else if (
+                baseFcPart &&
+                (!baseFcPart.maxMotors || baseFcPart.maxMotors >= frame.motorCount) &&
+                (!frame.fcMount || !baseFcPart.mount || baseFcPart.mount === frame.fcMount || frame.fcMount === "any")
+              ) {
+                fc = baseFcPart;
+              } else {
+                fc = pickBestFc(data, frame, mission);
+              }
+              if (!fc) continue;
+            }
 
-            const esc = exclude.esc
-              ? null
-              : locks.esc
-              ? getPart(data, "esc", baseSel.esc)
-              : pickBestEsc(data, frame, motor, battery, 1.15);
-            if (!exclude.esc && !esc) continue;
+            let esc = null;
+            if (!exclude.esc) {
+              const reqAmp = (motor.maxCurrentA || 20) * 1.15;
+              const baseEscOk =
+                baseEscPart &&
+                battery.cells >= (baseEscPart.minCells || 2) &&
+                battery.cells <= (baseEscPart.maxCells || 12) &&
+                (baseEscPart.maxCurrentA || 0) >= reqAmp &&
+                (baseEscPart.type !== "4in1" || frame.motorCount === 4);
+              if (locks.esc) {
+                esc = getPart(data, "esc", baseSel.esc);
+              } else if (baseEscOk) {
+                esc = baseEscPart;
+              } else {
+                esc = pickBestEsc(data, frame, motor, battery, 1.15);
+              }
+              if (!esc) continue;
+            }
 
-            const power = exclude.power
-              ? null
-              : locks.power
-              ? getPart(data, "power", baseSel.power)
-              : pickBestPower(data, frame, motor, battery, fc, exclude.esc);
-            if (!exclude.power && !power) continue;
+            let power = null;
+            if (!exclude.power) {
+              const totalReqA = (motor.maxCurrentA || 20) * frame.motorCount;
+              const basePowerOk =
+                basePowerPart &&
+                battery.cells >= (basePowerPart.minCells || 2) &&
+                battery.cells <= (basePowerPart.maxCells || 14) &&
+                (basePowerPart.maxTotalCurrentA || basePowerPart.maxCurrentA || 999) >= totalReqA * 0.7;
+              if (locks.power) {
+                power = getPart(data, "power", baseSel.power);
+              } else if (basePowerOk) {
+                power = basePowerPart;
+              } else {
+                power = pickBestPower(data, frame, motor, battery, fc, exclude.esc);
+              }
+              if (!power) continue;
+            }
 
             const selected = {
               frame: frame.id,
@@ -1462,7 +1552,15 @@
             const evalRes = evaluateBuild(data, candState);
             if (evalRes.errors.length > 0) continue;
 
-            // 재사용 부품 개수 보너스 + 개조 추가 비용 최소화
+            const hoverMin = evalRes.hoverTimeMin !== null ? evalRes.hoverTimeMin : 0;
+            if (hoverMin < hardMinHover) {
+              if (!bestShortHover || hoverMin > bestShortHover.hoverMin) {
+                bestShortHover = { hoverMin, evalResult: evalRes };
+              }
+              continue;
+            }
+
+            // 재사용 부품 개수 + 개조 추가 비용 계산
             let reuseCount = 0;
             let newPartsCost = 0;
             data.categories.forEach((c) => {
@@ -1481,14 +1579,38 @@
               }
             });
 
-            let score = 1000 + reuseCount * 110 - newPartsCost / 28000;
-            if (evalRes.twr !== null) {
-              score -= Math.abs(evalRes.twr - optMidTwr) * 28;
+            // 우선순위별 가중치: 비행시간 급감을 막고 실용적인 개조안을 최우선 선정
+            const reuseW = priority === "cost" ? 130 : priority === "flight_time" ? 45 : priority === "portability" ? 40 : 75;
+            const costDiv = priority === "cost" ? 24000 : priority === "flight_time" ? 130000 : priority === "portability" ? 90000 : 60000;
+            const hoverW = priority === "flight_time" ? 30 : priority === "cost" ? 11 : priority === "portability" ? 13 : 17;
+
+            let score = 1000 + reuseCount * reuseW - newPartsCost / costDiv;
+            score += Math.min(hoverMin, 48) * hoverW;
+
+            // 휴대성·접이식·소형화 우선순위 반영
+            if (priority === "portability" || s.preferFoldable) {
+              if (/접이식|폴더블|fold/i.test(frame.name || "")) score += 220;
+              if (frame.wheelbaseMm) score -= frame.wheelbaseMm * 0.45;
+              score -= evalRes.totalWeightG * 0.14;
             }
-            if (flightTimeGoal === "long" && evalRes.hoverTimeMin !== null) {
-              score += Math.min(evalRes.hoverTimeMin, 45) * 4.5;
-            } else if (evalRes.hoverTimeMin !== null) {
-              score += Math.min(evalRes.hoverTimeMin, 30) * 1.5;
+            if (s.targetPropInch > 0 && frame.maxPropInch) {
+              score -= Math.abs(frame.maxPropInch - s.targetPropInch) * 25;
+            }
+
+            // 명시적/목표 비행시간 미달 페널티
+            if (hoverMin < targetFlightMin) {
+              score -= (targetFlightMin - hoverMin) * (explicitMinHover > 0 ? 45 : 22);
+            } else if (explicitMinHover > 0) {
+              score += 180;
+            }
+
+            // 기준 기체 대비 비행시간 급감 페널티
+            if (baseHoverMin > 0 && hoverMin < baseHoverMin * 0.8 && mission !== "action_chase") {
+              score -= (baseHoverMin * 0.8 - hoverMin) * 26;
+            }
+
+            if (evalRes.twr !== null) {
+              score -= Math.abs(evalRes.twr - optMidTwr) * (priority === "thrust" ? 40 : 22);
             }
             if (weightTarget === "under250g") {
               score += evalRes.totalWeightG <= 250 ? 450 : -1200;
@@ -1497,7 +1619,7 @@
             } else if (weightTarget === "under7kg") {
               score += evalRes.totalWeightG <= 7000 ? 250 : -500;
             }
-            score -= evalRes.warnings.length * 22;
+            score -= evalRes.warnings.length * 24;
 
             if (!best || score > best.score) {
               best = { score, state: candState, evalResult: evalRes };
@@ -1512,13 +1634,21 @@
         .filter((c) => locks[c.id])
         .map((c) => c.label.replace(/^\d+\.\s*/, "").split(" (")[0]);
       const frameObj = getPart(data, "frame", baseSel.frame);
-      const reason = locks.frame && frameObj
-        ? `현재 고정된 프레임(${frameObj.name} · 최대 프롭 ${frameObj.maxPropInch}") 및 잠금 부품(${lockedNames.join(", ")}) 조건으로는 새 임무의 추력·전압·하중 안전 기준을 충족할 수 없습니다. 프레임 또는 동력계 잠금을 해제하고 다시 시도해 보세요.`
-        : `현재 잠금 조건(${lockedNames.join(", ")})으로는 새 임무의 호환·추력 기준을 충족하는 조합이 없습니다. 일부 잠금을 해제해 주세요.`;
+      let reason = "";
+      if (bestShortHover) {
+        reason = `현재 고정된 조건(${lockedNames.join(", ") || "없음"})으로 새 임무를 구성하면 최대 비행시간이 ${bestShortHover.hoverMin.toFixed(1)}분에 그쳐 실사용 기준(${hardMinHover}분 이상)을 충족하지 못합니다. 프레임 또는 배터리 잠금을 해제하거나 임무 중량을 줄여 다시 분석해 보세요.`;
+      } else if (locks.frame && frameObj) {
+        reason = `현재 고정된 프레임(${frameObj.name} · 최대 프롭 ${frameObj.maxPropInch}") 및 잠금 부품(${lockedNames.join(", ")}) 조건으로는 새 임무의 추력·전압·하중 안전 기준을 충족할 수 없습니다. 프레임 또는 동력계 잠금을 해제하고 다시 시도해 보세요.`;
+      } else {
+        reason = `현재 잠금 조건(${lockedNames.join(", ")})으로는 새 임무의 호환·추력·비행시간 기준을 충족하는 조합이 없습니다. 일부 잠금을 해제해 주세요.`;
+      }
       return {
         feasible: false,
         reason,
         lockedNames,
+        baseMetrics,
+        priority,
+        hardMinHover,
         keptItems: [],
         newItems: [],
         retrofitCost: 0,
@@ -1580,6 +1710,10 @@
       feasible: true,
       build: best.state,
       evalResult: best.evalResult,
+      baseMetrics,
+      priority,
+      hardMinHover,
+      targetFlightMin,
       keptItems,
       newItems,
       retrofitCost,

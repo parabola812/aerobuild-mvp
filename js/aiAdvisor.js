@@ -1037,11 +1037,113 @@
       changes.push("GPS/항법 포함");
     }
 
+    if (/휴대성|접이식|폴더블|컴팩트|소형화|배낭|들고\s*다니|작고\s*가볍/.test(t)) {
+      base.retrofitPriority = "portability";
+      base.preferFoldable = true;
+      changes.push("휴대성·소형·접이식 최적화");
+    }
+    const minMatch = t.match(/(\d+)\s*분/);
+    if (minMatch) {
+      const mins = parseInt(minMatch[1], 10);
+      if (mins >= 5 && mins <= 90) {
+        base.minFlightTimeMin = mins;
+        if (mins >= 18) base.flightTimeGoal = "long";
+        changes.push(`목표 비행시간 ${mins}분 반영`);
+      }
+    }
+
     base.rationale =
       changes.length > 0
         ? `기존 설계를 유지한 채 요청하신 변경 사항(${changes.join(", ")})을 우선 반영해 재최적화했습니다.`
         : "현재 설계가 요청 조건을 이미 충족하거나 기존 구성을 유지하는 것이 가장 안정적입니다.";
     return base;
+  }
+
+  async function runRetrofitTurn(messages, currentBuildSummary, prevSpec) {
+    let fallbackReason = "";
+    const userMsgs = (messages || []).filter((m) => m.role === "user");
+    const lastText = userMsgs.length ? String(userMsgs[userMsgs.length - 1].text || "") : "";
+
+    if (typeof fetch === "function" && typeof window !== "undefined" && window.location.protocol !== "file:") {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 32000);
+        const res = await fetch("/api/recommend", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            mode: "retrofit",
+            turnCount: 3,
+            messages,
+            currentBuildSummary: currentBuildSummary || ""
+          })
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.ok && json.result && json.result.spec) {
+            const rawSpec = json.result.spec;
+            const cleanSpec = sanitizeRemoteSpec(rawSpec, messages);
+            cleanSpec.retrofitPriority = [
+              "balanced",
+              "flight_time",
+              "cost",
+              "thrust",
+              "portability"
+            ].includes(rawSpec.retrofitPriority)
+              ? rawSpec.retrofitPriority
+              : "balanced";
+            cleanSpec.minFlightTimeMin = Math.max(0, Number(rawSpec.minFlightTimeMin) || 0);
+            cleanSpec.preferFoldable = Boolean(rawSpec.preferFoldable);
+            const suggestedUnlocks = Array.isArray(json.result.suggestedUnlocks)
+              ? json.result.suggestedUnlocks.filter((k) => typeof k === "string")
+              : [];
+            return {
+              source: "gemini",
+              model: json.model || "Gemini",
+              spec: cleanSpec,
+              suggestedUnlocks,
+              rationale: String(rawSpec.rationale || cleanSpec.rationale || "").trim()
+            };
+          }
+          fallbackReason = (json && json.reason) || "API 응답 형식 오류";
+        } else if (res.status === 404 || res.status === 501) {
+          fallbackReason = "정적 로컬 서버 환경 (/api 미탑재)";
+        } else {
+          fallbackReason = `/api/recommend HTTP ${res.status}`;
+        }
+      } catch (err) {
+        fallbackReason =
+          err && err.name === "AbortError" ? "API 응답 시간 초과" : "API 서버 연결 지연";
+      }
+    } else {
+      fallbackReason = "로컬 정적 실행 환경";
+    }
+
+    // 로컬 폴백: 직전 스펙이 있으면 패치, 없으면 문맥 추출
+    const localSpec = prevSpec
+      ? patchSpecWithPrompt(prevSpec, lastText)
+      : (() => {
+          const ex = extractSpecFromConversation(messages);
+          const base = ex && ex.spec ? { ...ex.spec } : {};
+          return patchSpecWithPrompt(base, lastText);
+        })();
+    const suggestedUnlocks = [];
+    if (/휴대성|접이식|폴더블|컴팩트|소형화|작게|프레임.*(바꿔|해제|교체)/.test(lastText)) {
+      suggestedUnlocks.push("frame");
+    }
+    if (/배터리.*(큰|용량|늘|업그레이드)|비행시간.*(늘|길|더|확보)/.test(lastText)) {
+      suggestedUnlocks.push("battery");
+    }
+    return {
+      source: "local",
+      model: "내장 문맥 엔진",
+      fallbackReason,
+      spec: localSpec,
+      suggestedUnlocks,
+      rationale: String(localSpec.rationale || "").trim()
+    };
   }
 
   const exported = {
@@ -1051,7 +1153,8 @@
     sanitizeRemoteSpec,
     runLocalInterviewTurn,
     synthesizeBuildAndScope,
-    runInterviewTurn
+    runInterviewTurn,
+    runRetrofitTurn
   };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = exported;

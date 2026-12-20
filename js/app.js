@@ -2952,12 +2952,24 @@
 
   function runRetrofitAnalysis(promptText) {
     const text = (promptText || "").trim();
-    if (!text) return;
+    const resWrap = document.getElementById("retrofit-result-wrap");
+    if (!text) {
+      const inp = document.getElementById("retrofit-prompt-input");
+      if (inp) inp.focus();
+      if (resWrap) {
+        resWrap.classList.remove("hidden");
+        resWrap.innerHTML = `<div class="retrofit-infeasible">전환하려는 새 임무나 용도를 입력하거나 위의 추천 칩을 클릭해 주세요.</div>`;
+      }
+      return;
+    }
     const base = getActiveRetrofitBase();
-    const extracted = ai.extractSpecFromConversation([{ role: "user", text }]);
+    const extracted = aiAdvisor.extractSpecFromConversation([{ role: "user", text }]);
     const parsedSpec = extracted && extracted.spec ? extracted.spec : extracted;
     state.lastRetrofitResult = engine.solveRetrofitBuild(data, base, retrofitLocks, parsedSpec);
     renderRetrofitPane();
+    if (resWrap && resWrap.scrollIntoView) {
+      resWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   }
 
   const openHangarBtn = document.getElementById("btn-open-hangar");

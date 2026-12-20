@@ -48,11 +48,11 @@
       </div>
 
       <div class="header-actions">
-        <button id="btn-open-hangar" class="hdr-btn" type="button" title="보유 기체 차고 · 3D 스페어 재주문 · AI 용도 전환">⊞ 내 기체 차고</button>
+        <button id="btn-open-hangar" class="hdr-btn" type="button" title="보유 기체 관리 · 3D 스페어 재주문 · AI 용도 전환">⊞ 내 기체</button>
         <button id="btn-open-auth" class="hdr-btn" type="button" title="간편 로그인 · 기관 프로필 전환">◯ 로그인</button>
-        <button id="btn-new-design" class="hdr-btn" type="button">↺ 새로 설계하기</button>
-        <button id="btn-theme-toggle" class="hdr-btn theme-toggle" type="button" aria-label="테마 전환">☾ 다크</button>
-        <button id="btn-open-about" class="hdr-btn hdr-ghost" type="button">? 서비스 안내</button>
+        <button id="btn-new-design" class="hdr-btn" type="button" title="처음부터 새로 설계하기">↺ 새 설계</button>
+        <button id="btn-theme-toggle" class="hdr-btn hdr-icon-btn theme-toggle" type="button" aria-label="테마 전환" title="다크 모드로 전환">☾</button>
+        <button id="btn-open-about" class="hdr-btn hdr-icon-btn hdr-ghost" type="button" aria-label="서비스 안내" title="서비스 안내">?</button>
       </div>
     </div>
   </header>
@@ -494,26 +494,26 @@
     </div>
   </div>
 
-  <!-- 내 기체 차고 (My Hangar) & AI 기체 용도 전환 (Retrofit) 모달 -->
+  <!-- 내 기체 & AI 기체 용도 전환 (Retrofit) 모달 -->
   <div id="hangar-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hangar-modal-title">
     <div class="modal-card modal-hangar">
       <div class="modal-head">
         <div>
-          <h2 id="hangar-modal-title">내 기체 차고 (My Hangar) · AI 용도 전환</h2>
+          <h2 id="hangar-modal-title">내 기체 · AI 용도 전환</h2>
           <p class="modal-meta">보유 기체를 저장·정비 관리하고, 프레임·부품을 유지한 채 새 임무로 최소 비용 개조(Retrofit)합니다.</p>
         </div>
         <button id="btn-close-hangar" class="modal-close" type="button" aria-label="닫기">✕</button>
       </div>
       <div class="hangar-tabs" role="tablist">
-        <button class="hangar-tab active" data-htab="list" type="button" role="tab">⊞ 보유 기체 목록</button>
+        <button class="hangar-tab active" data-htab="list" type="button" role="tab">⊞ 내 기체 목록</button>
         <button class="hangar-tab" data-htab="retrofit" type="button" role="tab">🔄 AI 기체 용도 전환 (개조 매칭)</button>
       </div>
       <div class="modal-body">
-        <!-- 탭 1: 보유 기체 목록 -->
+        <!-- 탭 1: 내 기체 목록 -->
         <div id="hangar-pane-list" class="hangar-pane">
           <div class="hangar-save-bar">
             <input id="hangar-name-input" type="text" placeholder="현재 설계 기체 별칭 (예: 연구실 680 매핑기 #1)" />
-            <button id="btn-save-to-hangar" class="btn-primary-sm" type="button">+ 현재 기체 차고에 등록</button>
+            <button id="btn-save-to-hangar" class="btn-primary-sm" type="button">+ 현재 기체 등록</button>
           </div>
           <div id="hangar-list-wrap" class="hangar-list"></div>
         </div>
@@ -565,7 +565,7 @@
       <div class="modal-head">
         <div>
           <h2 id="auth-modal-title">간편 로그인 · 기관 프로필</h2>
-          <p class="modal-meta">계정별로 내 기체 차고(My Hangar)와 거래명세표 공급받는자·용도 설정이 자동 연동됩니다.</p>
+          <p class="modal-meta">계정별로 내 기체 목록과 거래명세표 공급받는자·용도 설정이 자동 연동됩니다.</p>
         </div>
         <button id="btn-close-auth" class="modal-close" type="button" aria-label="닫기">✕</button>
       </div>
@@ -575,7 +575,7 @@
         <div class="retrofit-section">
           <div class="retrofit-sec-head">
             <strong>빠른 데모 계정 전환 (시연용 1-Click)</strong>
-            <span class="retrofit-sec-sub">기관·사업자별 차고와 법규/명세표 자동 연동</span>
+            <span class="retrofit-sec-sub">기관·사업자별 내 기체와 법규/명세표 자동 연동</span>
           </div>
           <div class="auth-demo-grid">
             <button class="auth-demo-card" data-demo-auth="lab" type="button">

@@ -1651,7 +1651,7 @@
         return {
           ...opt,
           price: rtfPrice,
-          calcTag: `${tierLabel} 시세 70% 기준${rtfAxisAdd ? ` + ${mc}모터(+${(rtfAxisAdd / 10000)}만)` : ""}`
+          calcTag: `${tierLabel} 조립 기준${rtfAxisAdd ? ` + ${mc}모터(+${(rtfAxisAdd / 10000)}만)` : ""}`
         };
       }
       if (opt.id === "barebone") {
@@ -1664,7 +1664,7 @@
       return {
         ...opt,
         price: 0,
-        calcTag: "체급 무관 조립 공임 없음"
+        calcTag: "조립 공임 없음"
       };
     });
   }

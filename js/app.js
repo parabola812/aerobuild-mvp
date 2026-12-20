@@ -1945,7 +1945,10 @@
     const btn = document.getElementById("btn-theme-toggle");
     if (!btn) return;
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    btn.textContent = isDark ? "☀ 라이트" : "☾ 다크";
+    btn.textContent = isDark ? "☀" : "☾";
+    const label = isDark ? "라이트 모드로 전환" : "다크 모드로 전환";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
     btn.setAttribute("aria-pressed", isDark ? "true" : "false");
   }
 
@@ -2580,7 +2583,8 @@
     const p = loadAuthProfile();
     const btn = document.getElementById("btn-open-auth");
     if (btn) {
-      btn.textContent = p ? `● ${p.name} (${p.org.length > 8 ? p.org.slice(0, 8) + "…" : p.org})` : "◯ 로그인";
+      btn.textContent = p ? `● ${p.name}` : "◯ 로그인";
+      btn.title = p ? `${p.org} · ${p.name} (${p.email})` : "간편 로그인 · 기관 프로필";
       btn.classList.toggle("active", Boolean(p));
     }
     const box = document.getElementById("auth-signed-in-box");
@@ -2700,7 +2704,7 @@
   function syncHangarHeaderCount(list) {
     const arr = list || loadHangar();
     const btn = document.getElementById("btn-open-hangar");
-    if (btn) btn.textContent = arr.length > 0 ? `⊞ 내 기체 차고 (${arr.length})` : "⊞ 내 기체 차고";
+    if (btn) btn.textContent = arr.length > 0 ? `⊞ 내 기체 (${arr.length})` : "⊞ 내 기체";
   }
 
   function setHangarTab(tab) {
@@ -2716,7 +2720,7 @@
     if (!wrap) return;
     const list = loadHangar();
     if (list.length === 0) {
-      wrap.innerHTML = `<div class="hangar-empty">등록된 보유 기체가 없습니다.<br/>상단에서 현재 설계 기체를 차고에 등록하면 <strong>배터리 사이클 점검 · 3D 스페어 재주문 · AI 용도 전환(개조)</strong>을 언제든 바로 실행할 수 있습니다.</div>`;
+      wrap.innerHTML = `<div class="hangar-empty">등록된 보유 기체가 없습니다.<br/>상단에서 현재 설계 기체를 등록하면 <strong>배터리 사이클 점검 · 3D 스페어 재주문 · AI 용도 전환(개조)</strong>을 언제든 바로 실행할 수 있습니다.</div>`;
       return;
     }
     wrap.innerHTML = list

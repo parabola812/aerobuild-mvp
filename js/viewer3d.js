@@ -807,7 +807,14 @@
 
     // 6. Arms, Individual ESCs, Low-poly Motors, Coaxial Pairs & Propellers
     const arms = getArmPoints(frame);
-    const propRadius = prop ? Math.max(0.38, Math.min(1.15, prop.diameterInch * 0.088)) : 0.55;
+    const avgArmRadius =
+      arms.reduce((acc, a) => acc + Math.hypot(a.x, a.z), 0) / Math.max(1, arms.length);
+    const propRadius =
+      prop && frame && frame.wheelbaseMm
+        ? Math.max(0.28, Math.min(2.6, avgArmRadius * ((prop.diameterInch * 25.4) / frame.wheelbaseMm)))
+        : prop
+          ? Math.max(0.35, Math.min(2.2, prop.diameterInch * 0.088))
+          : 0.55;
     const armMat = makeFlatMat(THREE, palette.frame);
 
     arms.forEach((a) => {

@@ -73,9 +73,16 @@
     const center = 220;
     const layout = frame ? frame.layoutType : "quad_x";
     const arms = getArmGeometry(frame, center);
+    const avgArmPx =
+      arms.reduce((acc, a) => acc + Math.hypot(a.x - center, a.y - center), 0) / Math.max(1, arms.length);
 
-    // 프로펠러 반경 스케일링 (18인치 대형도 캔버스 내 안정적으로 들어가게)
-    const propRadius = prop ? Math.max(20, Math.min(64, Math.round(prop.diameterInch * 4.1))) : 30;
+    // 프레임 휠베이스 대비 실제 프로펠러 직경 비율로 스케일링 (14·16·18·32인치 차이 명확 반영)
+    const propRadius =
+      prop && frame && frame.wheelbaseMm
+        ? Math.max(16, Math.min(110, Math.round(avgArmPx * ((prop.diameterInch * 25.4) / frame.wheelbaseMm))))
+        : prop
+          ? Math.max(20, Math.min(96, Math.round(prop.diameterInch * 4.1)))
+          : 30;
     const isElectricalError =
       flags.voltageMismatch || flags.currentOverload || flags.escChannelMismatch || flags.powerMissing;
     const isMechError =

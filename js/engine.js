@@ -1449,10 +1449,9 @@
     const baseEscPart = !baseExcl.esc && baseSel.esc ? getPart(data, "esc", baseSel.esc) : null;
     const basePowerPart = !baseExcl.power && baseSel.power ? getPart(data, "power", baseSel.power) : null;
 
-    const optMidTwr =
-      priority === "thrust"
-        ? (windProfile.minTwr + windProfile.maxTwr) / 2 + 0.35
-        : (windProfile.minTwr + windProfile.maxTwr) / 2;
+    const wpMinTwr = Number(windProfile && windProfile.minTwr) || 2.0;
+    const wpMaxTwr = Number(windProfile && (windProfile.optMaxTwr || windProfile.maxTwr)) || 3.4;
+    const optMidTwr = priority === "thrust" ? (wpMinTwr + wpMaxTwr) / 2 + 0.35 : (wpMinTwr + wpMaxTwr) / 2;
 
     let best = null;
     let bestShortHover = null; // 호환은 되지만 비행시간 하한 미달인 최선 후보(원인 안내용)
@@ -1587,11 +1586,23 @@
             let score = 1000 + reuseCount * reuseW - newPartsCost / costDiv;
             score += Math.min(hoverMin, 48) * hoverW;
 
-            // 휴대성·접이식·소형화 우선순위 반영
+            // 휴대성·접이식·소형화 우선순위 반영 (접이식 프레임은 수납 시 휠베이스 약 55% 축소 효과 반영)
             if (priority === "portability" || s.preferFoldable) {
-              if (/접이식|폴더블|fold/i.test(frame.name || "")) score += 220;
-              if (frame.wheelbaseMm) score -= frame.wheelbaseMm * 0.45;
-              score -= evalRes.totalWeightG * 0.14;
+              const isFoldableFrame = /접이식|폴더블|폴딩|fold/i.test(
+                `${frame.name || ""} ${(frame.detail && frame.detail.dims) || ""} ${(frame.detail && frame.detail.pros) || ""}`
+              );
+              const isFoldableProp = /접이식|폴더블|폴딩|fold/i.test(
+                `${prop.name || ""} ${prop.summary || ""} ${(prop.detail && prop.detail.dims) || ""}`
+              );
+              if (isFoldableFrame) score += 520;
+              if (isFoldableProp) score += 90;
+              const effectiveWb = frame.wheelbaseMm
+                ? isFoldableFrame
+                  ? frame.wheelbaseMm * 0.55
+                  : frame.wheelbaseMm
+                : 0;
+              if (effectiveWb) score -= effectiveWb * 0.4;
+              score -= evalRes.totalWeightG * 0.08;
             }
             if (s.targetPropInch > 0 && frame.maxPropInch) {
               score -= Math.abs(frame.maxPropInch - s.targetPropInch) * 25;
@@ -1621,7 +1632,7 @@
             }
             score -= evalRes.warnings.length * 24;
 
-            if (!best || score > best.score) {
+            if (Number.isFinite(score) && (!best || score > best.score)) {
               best = { score, state: candState, evalResult: evalRes };
             }
           }

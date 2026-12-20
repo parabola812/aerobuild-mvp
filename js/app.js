@@ -3168,7 +3168,11 @@
     const nextSpec = { ...(turnRes.spec || retrofitSpec) };
     const explicitMin = parseRetrofitFlightMinutes(txt);
     if (explicitMin > 0) nextSpec.minFlightTimeMin = explicitMin;
-    const autoUnlocked = applySuggestedUnlocks(turnRes.suggestedUnlocks);
+    const unlocks = [...(turnRes.suggestedUnlocks || [])];
+    if ((nextSpec.preferFoldable || nextSpec.retrofitPriority === "portability") && !unlocks.includes("frame")) {
+      unlocks.push("frame");
+    }
+    const autoUnlocked = applySuggestedUnlocks(unlocks);
     if (nextSpec.retrofitPriority) {
       retrofitPriority = nextSpec.retrofitPriority;
     } else if (explicitMin >= 18) {
@@ -3207,7 +3211,11 @@
     const parsedSpec = { ...(turnRes.spec || {}) };
     const explicitMin = parseRetrofitFlightMinutes(text);
     if (explicitMin > 0 && !parsedSpec.minFlightTimeMin) parsedSpec.minFlightTimeMin = explicitMin;
-    const autoUnlocked = applySuggestedUnlocks(turnRes.suggestedUnlocks);
+    const unlocks = [...(turnRes.suggestedUnlocks || [])];
+    if ((parsedSpec.preferFoldable || parsedSpec.retrofitPriority === "portability") && !unlocks.includes("frame")) {
+      unlocks.push("frame");
+    }
+    const autoUnlocked = applySuggestedUnlocks(unlocks);
     retrofitSpec = parsedSpec;
     retrofitPriority = parsedSpec.retrofitPriority || (explicitMin >= 18 ? "flight_time" : "balanced");
     retrofitAiMeta = {

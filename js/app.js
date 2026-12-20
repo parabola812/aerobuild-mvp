@@ -38,6 +38,11 @@
     lastRefinePrompt: "",
     prevBuildSnapshot: null,
     prevMetrics: null,
+    spareMode: false,
+    spareCart: [],
+    quoteMode: "full",
+    includeConsumables: false,
+    lastRetrofitResult: null,
     statement: {
       buyer: "고객 (기관·연구실)",
       receiver: "담당자",
@@ -728,7 +733,8 @@
 
     const laborWrap = document.getElementById("labor-options");
     laborWrap.innerHTML = "";
-    data.laborOptions.forEach((opt) => {
+    const activeLaborOptions = evalResult.laborOptions || data.laborOptions;
+    activeLaborOptions.forEach((opt) => {
       const isSel = state.labor === opt.id;
       const item = document.createElement("label");
       item.className = "labor-item" + (isSel ? " selected" : "");
@@ -745,6 +751,7 @@
       info.innerHTML = `
         <div class="labor-top"><span>${opt.label}</span><span>+${opt.price.toLocaleString()}원</span></div>
         <div class="labor-desc">${opt.desc}</div>
+        ${opt.calcTag ? `<div class="labor-desc" style="font-family:var(--mono);opacity:0.85;margin-top:2px;">↳ ${escapeHtml(opt.calcTag)}</div>` : ""}
       `;
       item.appendChild(radio);
       item.appendChild(info);
@@ -979,6 +986,51 @@
 
   function buildStatementItems(evalResult) {
     const items = [];
+    if (state.quoteMode === "spare") {
+      state.spareCart.forEach((sc) => {
+        items.push({
+          name: `[스페어 교체] ${sc.partName} (${sc.catLabel})`,
+          unit: "EA",
+          qty: sc.qty,
+          unitPrice: sc.unitPrice,
+          subtotal: sc.unitPrice * sc.qty,
+          weightG: (sc.weightG || 0) * sc.qty
+        });
+      });
+      if (state.statement.note && state.statement.note.trim()) {
+        items.push({ name: `비고: ${state.statement.note.trim()}`, unit: "-", qty: "-", unitPrice: 0, subtotal: 0, isNote: true });
+      }
+      return items;
+    }
+
+    if (state.quoteMode === "retrofit" && state.lastRetrofitResult && state.lastRetrofitResult.feasible) {
+      const r = state.lastRetrofitResult;
+      r.newItems.forEach((it) => {
+        items.push({
+          name: `[개조 신규] ${it.part.name} (${it.catLabel})`,
+          unit: it.qty > 1 ? "EA" : "SET",
+          qty: it.qty,
+          unitPrice: it.unitPrice,
+          subtotal: it.subtotal,
+          weightG: (it.part.weightG || 0) * it.qty
+        });
+      });
+      r.keptItems.forEach((it) => {
+        items.push({
+          name: `[기존 유지 · 0원] ${it.part.name} (${it.catLabel})`,
+          unit: it.qty > 1 ? "EA" : "SET",
+          qty: it.qty,
+          unitPrice: 0,
+          subtotal: 0,
+          weightG: (it.part.weightG || 0) * it.qty
+        });
+      });
+      if (state.statement.note && state.statement.note.trim()) {
+        items.push({ name: `비고: ${state.statement.note.trim()}`, unit: "-", qty: "-", unitPrice: 0, subtotal: 0, isNote: true });
+      }
+      return items;
+    }
+
     data.categories.forEach((cat) => {
       const isEx = cat.skippable && state.excluded[cat.id];
       const part = evalResult.selectedParts[cat.id];
@@ -1028,13 +1080,42 @@
 
     if (evalResult.laborOption.price > 0 || evalResult.laborOption.id !== "diy") {
       items.push({
-        name: `조립·비행 세팅 공임 (${evalResult.laborOption.label})`,
+        name: `서비스·공임 (${evalResult.laborOption.label})`,
         unit: "식",
         qty: 1,
         unitPrice: evalResult.laborOption.price,
         subtotal: evalResult.laborOption.price,
         weightG: 0
       });
+    }
+
+    if (state.includeConsumables) {
+      const propPart = evalResult.selectedParts.prop;
+      const batPart = evalResult.selectedParts.battery;
+      if (propPart) {
+        const pLt = evalResult.lineTotals.prop;
+        const pUnit = pLt && pLt.qty > 0 ? Math.round(pLt.price / pLt.qty) : Number(propPart.unitPrice || propPart.price) || 0;
+        const pQty = (pLt && pLt.qty) || evalResult.motorCount || 4;
+        items.push({
+          name: `[예비 소모품] 여분 프로펠러 1세트 (${propPart.name})`,
+          unit: "EA",
+          qty: pQty,
+          unitPrice: pUnit,
+          subtotal: pUnit * pQty,
+          weightG: 0
+        });
+      }
+      if (batPart) {
+        const bPrice = Number(batPart.price) || 0;
+        items.push({
+          name: `[예비 소모품] 추가 배터리 1팩 (${batPart.name})`,
+          unit: "EA",
+          qty: 1,
+          unitPrice: bPrice,
+          subtotal: bPrice,
+          weightG: 0
+        });
+      }
     }
 
     if (state.statement.note && state.statement.note.trim()) {
@@ -1055,14 +1136,28 @@
     const evalResult = engine.evaluateBuild(data, state);
     const { y, m, d } = parseDateParts(state.statement.date);
     const purposeLabel = state.purpose === "commercial" ? "영리 · 사업용" : "비영리 · 연구용";
+    const modePrefix =
+      state.quoteMode === "spare"
+        ? "[스페어 교체 견적] "
+        : state.quoteMode === "retrofit"
+        ? "[AI 기체 용도 전환·개조 견적] "
+        : "";
     document.getElementById("modal-meta").textContent =
-      `발행일 ${y}-${m}-${d} · ${evalResult.windProfile.label} · ${purposeLabel} · ${evalResult.overallLabel}`;
+      `${modePrefix}발행일 ${y}-${m}-${d} · ${evalResult.windProfile.label} · ${purposeLabel} · ${evalResult.overallLabel}`;
 
-    const totalVatIncl = evalResult.totalPrice;
+    const consWrap = document.getElementById("stmt-consumables-wrap");
+    const consCb = document.getElementById("stmt-consumables-cb");
+    if (consWrap) consWrap.classList.toggle("hidden", state.quoteMode !== "full");
+    if (consCb) consCb.checked = Boolean(state.includeConsumables);
+
+    const items = buildStatementItems(evalResult);
+    const totalVatIncl =
+      state.quoteMode === "spare" || state.quoteMode === "retrofit" || state.includeConsumables
+        ? items.reduce((acc, it) => acc + (it.isNote ? 0 : Number(it.subtotal) || 0), 0)
+        : evalResult.totalPrice;
     const supplyAmount = Math.round(totalVatIncl / 1.1);
     const vatAmount = totalVatIncl - supplyAmount;
     const isSplitVat = state.statement.vatMode === "split";
-    const items = buildStatementItems(evalResult);
 
     let itemRowsHtml = items
       .map((it) => {
@@ -2151,7 +2246,10 @@
     }
   });
 
-  document.getElementById("btn-open-quote").addEventListener("click", openQuoteModal);
+  document.getElementById("btn-open-quote").addEventListener("click", () => {
+    state.quoteMode = "full";
+    openQuoteModal();
+  });
   ["stmt-buyer-input", "stmt-receiver-input", "stmt-date-input", "stmt-vat-mode", "stmt-note-input"].forEach(
     (id) => {
       document.getElementById(id).addEventListener("input", () => {
@@ -2368,12 +2466,540 @@
     saveCompareSlots(s);
     renderCompareModal();
   });
+  const printCompareBtn = document.getElementById("btn-print-compare");
+  if (printCompareBtn) {
+    printCompareBtn.addEventListener("click", () => {
+      const metaEl = document.getElementById("compare-print-meta");
+      if (metaEl) {
+        const today = new Date().toISOString().slice(0, 10);
+        metaEl.textContent = `작성일 ${today} · AeroBuild v5.4 공학·항공안전법 자동 검증 기준`;
+      }
+      document.body.classList.add("printing-compare");
+      window.print();
+      setTimeout(() => document.body.classList.remove("printing-compare"), 400);
+    });
+    window.addEventListener("afterprint", () => document.body.classList.remove("printing-compare"));
+  }
   syncCompareButtonCount();
+
+  // ---------------- 3D 스페어 교체 모드 & 장바구니 ----------------
+  function renderSpareCartBar() {
+    const bar = document.getElementById("spare-cart-bar");
+    const itemsEl = document.getElementById("spare-cart-items");
+    const totalEl = document.getElementById("spare-cart-total");
+    const quoteBtn = document.getElementById("btn-open-spare-quote");
+    const modeBtn = document.getElementById("btn-spare-mode");
+    const tipEl = document.getElementById("viewer-hud-tip");
+    if (modeBtn) {
+      modeBtn.classList.toggle("active", state.spareMode);
+      modeBtn.textContent = state.spareMode ? "🔧 스페어 모드 ON" : "🔧 스페어 모드";
+    }
+    if (tipEl) {
+      tipEl.textContent = state.spareMode
+        ? "🔧 스페어 모드 활성 — 3D에서 파손·교체 부품을 클릭해 담으세요"
+        : "좌측 카드 호버 ↔ 3D 부품 클릭 연동";
+    }
+    if (!bar || !itemsEl || !totalEl || !quoteBtn) return;
+    const show = state.spareMode || state.spareCart.length > 0;
+    bar.classList.toggle("hidden", !show);
+    const total = state.spareCart.reduce((acc, it) => acc + it.unitPrice * it.qty, 0);
+    totalEl.textContent = `${total.toLocaleString()}원`;
+    quoteBtn.disabled = state.spareCart.length === 0;
+
+    if (state.spareCart.length === 0) {
+      itemsEl.innerHTML = `<span class="spare-cart-hint">아직 담긴 스페어 부품이 없습니다. 3D 모델의 프로펠러·모터·암·배터리 등을 클릭해 보세요.</span>`;
+      return;
+    }
+    itemsEl.innerHTML = state.spareCart
+      .map(
+        (it, idx) =>
+          `<span class="spare-chip"><span>${escapeHtml(it.catLabel)}: ${escapeHtml(it.partName)}</span><span class="spare-chip-qty">×${it.qty}</span><button class="spare-chip-rm" data-rm-spare="${idx}" type="button" title="제거">✕</button></span>`
+      )
+      .join("");
+    itemsEl.querySelectorAll("[data-rm-spare]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.dataset.rmSpare);
+        if (!Number.isNaN(i)) {
+          state.spareCart.splice(i, 1);
+          renderSpareCartBar();
+        }
+      });
+    });
+  }
+
+  const spareModeBtn = document.getElementById("btn-spare-mode");
+  if (spareModeBtn) {
+    spareModeBtn.addEventListener("click", () => {
+      state.spareMode = !state.spareMode;
+      renderSpareCartBar();
+    });
+  }
+  const clearSpareBtn = document.getElementById("btn-clear-spare");
+  if (clearSpareBtn) {
+    clearSpareBtn.addEventListener("click", () => {
+      state.spareCart = [];
+      renderSpareCartBar();
+    });
+  }
+  const openSpareQuoteBtn = document.getElementById("btn-open-spare-quote");
+  if (openSpareQuoteBtn) {
+    openSpareQuoteBtn.addEventListener("click", () => {
+      if (state.spareCart.length === 0) return;
+      state.quoteMode = "spare";
+      openQuoteModal();
+    });
+  }
+
+  // ---------------- 간편 로그인 · 기관 프로필 전환 & 계정별 내 기체 차고 ----------------
+  const AUTH_KEY = "aerobuild-auth-profile-v1";
+  const HANGAR_KEY_BASE = "aerobuild-hangar-v1";
+  let retrofitBaseDrone = null;
+  let retrofitLocks = { frame: true, motor: false, prop: false, esc: false, power: false, fc: false, battery: false, nav: false, payload: false };
+
+  function loadAuthProfile() {
+    try {
+      const raw = localStorage.getItem(AUTH_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  function saveAuthProfile(profile) {
+    try {
+      if (profile) localStorage.setItem(AUTH_KEY, JSON.stringify(profile));
+      else localStorage.removeItem(AUTH_KEY);
+    } catch (_) {}
+    syncAuthUi();
+    syncHangarHeaderCount();
+  }
+  function getHangarStorageKey() {
+    const p = loadAuthProfile();
+    return p && p.email ? `${HANGAR_KEY_BASE}:${p.email.toLowerCase()}` : HANGAR_KEY_BASE;
+  }
+  function syncAuthUi() {
+    const p = loadAuthProfile();
+    const btn = document.getElementById("btn-open-auth");
+    if (btn) {
+      btn.textContent = p ? `● ${p.name} (${p.org.length > 8 ? p.org.slice(0, 8) + "…" : p.org})` : "◯ 로그인";
+      btn.classList.toggle("active", Boolean(p));
+    }
+    const box = document.getElementById("auth-signed-in-box");
+    if (box) {
+      if (p) {
+        box.classList.remove("hidden");
+        box.innerHTML = `
+          <div class="auth-profile-meta">
+            <strong>● ${escapeHtml(p.org)} · ${escapeHtml(p.name)}</strong>
+            <span class="auth-profile-sub">${escapeHtml(p.email)} · ${p.role === "commercial" ? "영리 · B2B 사업자" : "비영리 · 연구실/개인"}</span>
+          </div>
+          <button id="btn-auth-logout" class="btn-outline-sm" type="button">로그아웃</button>
+        `;
+        const lo = document.getElementById("btn-auth-logout");
+        if (lo) {
+          lo.addEventListener("click", () => {
+            saveAuthProfile(null);
+            state.statement.buyer = "고객 (기관·연구실)";
+            state.statement.receiver = "담당자";
+            render();
+          });
+        }
+      } else {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+      }
+    }
+  }
+  function applyProfileAndLogin(profile) {
+    saveAuthProfile(profile);
+    state.statement.buyer = profile.org;
+    state.statement.receiver = profile.name;
+    state.purpose = profile.role === "commercial" ? "commercial" : "nonprofit";
+    const modal = document.getElementById("auth-modal");
+    if (modal) modal.classList.add("hidden");
+    render();
+  }
+
+  const openAuthBtn = document.getElementById("btn-open-auth");
+  if (openAuthBtn) {
+    openAuthBtn.addEventListener("click", () => {
+      syncAuthUi();
+      const p = loadAuthProfile();
+      if (p) {
+        const orgEl = document.getElementById("auth-org-input");
+        const nameEl = document.getElementById("auth-name-input");
+        const emailEl = document.getElementById("auth-email-input");
+        const roleEl = document.getElementById("auth-role-select");
+        if (orgEl) orgEl.value = p.org || "";
+        if (nameEl) nameEl.value = p.name || "";
+        if (emailEl) emailEl.value = p.email || "";
+        if (roleEl) roleEl.value = p.role || "nonprofit";
+      }
+      document.getElementById("auth-modal").classList.remove("hidden");
+    });
+  }
+  const closeAuthBtn = document.getElementById("btn-close-auth");
+  if (closeAuthBtn) {
+    closeAuthBtn.addEventListener("click", () => document.getElementById("auth-modal").classList.add("hidden"));
+  }
+  const authModalEl = document.getElementById("auth-modal");
+  if (authModalEl) {
+    authModalEl.addEventListener("click", (e) => {
+      if (e.target.id === "auth-modal") authModalEl.classList.add("hidden");
+    });
+  }
+  const DEMO_PROFILES = {
+    lab: { org: "한국항공대 무인기연구실", name: "김연구", email: "lab@kau.ac.kr", role: "nonprofit" },
+    b2b: { org: "(주)스카이인스펙션", name: "박팀장", email: "ops@skyinspect.kr", role: "commercial" }
+  };
+  document.querySelectorAll("[data-demo-auth]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const prof = DEMO_PROFILES[btn.dataset.demoAuth];
+      if (prof) applyProfileAndLogin(prof);
+    });
+  });
+  const authFormEl = document.getElementById("auth-form");
+  if (authFormEl) {
+    authFormEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const org = (document.getElementById("auth-org-input").value || "").trim();
+      const name = (document.getElementById("auth-name-input").value || "").trim();
+      const email = (document.getElementById("auth-email-input").value || "").trim();
+      const role = document.getElementById("auth-role-select").value || "nonprofit";
+      if (!org || !name || !email) return;
+      applyProfileAndLogin({ org, name, email, role });
+    });
+  }
+  const consumablesCb = document.getElementById("stmt-consumables-cb");
+  if (consumablesCb) {
+    consumablesCb.addEventListener("change", () => {
+      state.includeConsumables = consumablesCb.checked;
+      renderQuoteStatement();
+    });
+  }
+  // 초기 로드 시 저장된 프로필이 있으면 명세표 기본 정보 동기화
+  const initProfile = loadAuthProfile();
+  if (initProfile) {
+    state.statement.buyer = initProfile.org;
+    state.statement.receiver = initProfile.name;
+  }
+  syncAuthUi();
+
+  function loadHangar() {
+    try {
+      const raw = localStorage.getItem(getHangarStorageKey());
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+  function saveHangar(list) {
+    try { localStorage.setItem(getHangarStorageKey(), JSON.stringify(list)); } catch (_) {}
+    syncHangarHeaderCount(list);
+  }
+  function syncHangarHeaderCount(list) {
+    const arr = list || loadHangar();
+    const btn = document.getElementById("btn-open-hangar");
+    if (btn) btn.textContent = arr.length > 0 ? `⊞ 내 기체 차고 (${arr.length})` : "⊞ 내 기체 차고";
+  }
+
+  function setHangarTab(tab) {
+    document.querySelectorAll(".hangar-tab").forEach((b) => b.classList.toggle("active", b.dataset.htab === tab));
+    document.getElementById("hangar-pane-list").classList.toggle("hidden", tab !== "list");
+    document.getElementById("hangar-pane-retrofit").classList.toggle("hidden", tab !== "retrofit");
+    if (tab === "list") renderHangarList();
+    if (tab === "retrofit") renderRetrofitPane();
+  }
+
+  function renderHangarList() {
+    const wrap = document.getElementById("hangar-list-wrap");
+    if (!wrap) return;
+    const list = loadHangar();
+    if (list.length === 0) {
+      wrap.innerHTML = `<div class="hangar-empty">등록된 보유 기체가 없습니다.<br/>상단에서 현재 설계 기체를 차고에 등록하면 <strong>배터리 사이클 점검 · 3D 스페어 재주문 · AI 용도 전환(개조)</strong>을 언제든 바로 실행할 수 있습니다.</div>`;
+      return;
+    }
+    wrap.innerHTML = list
+      .map((item) => {
+        const cycles = Number(item.cycles) || 0;
+        const cycleWarn = cycles >= 150;
+        return `<div class="hangar-card">
+          <div class="hangar-card-top">
+            <div>
+              <div class="hangar-card-title">${escapeHtml(item.name)}</div>
+              <div class="hangar-card-sub">${escapeHtml(item.frameName)} · ${item.weightG.toLocaleString()}g · ${escapeHtml(item.regTier)} · 등록 ${escapeHtml(item.savedAt)}</div>
+            </div>
+            <span class="hangar-cycle-badge${cycleWarn ? " is-warn" : ""}">${cycleWarn ? "⚠ " : ""}누적 비행 ${cycles}회${cycleWarn ? " (배터리 점검 권장)" : ""}</span>
+          </div>
+          <div class="hangar-card-actions">
+            <button class="btn-outline-sm" data-hload="${escapeHtml(item.id)}" type="button">3D 불러오기</button>
+            <button class="btn-outline-sm" data-hspare="${escapeHtml(item.id)}" type="button">🔧 3D 스페어 재주문</button>
+            <button class="btn-primary-sm" data-hretro="${escapeHtml(item.id)}" type="button">🔄 AI 용도 전환</button>
+            <button class="btn-outline-sm" data-hcycle="${escapeHtml(item.id)}" type="button">+10회 비행 기록</button>
+            <button class="btn-outline-sm" data-hdel="${escapeHtml(item.id)}" type="button">삭제</button>
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    const applyHangarItem = (item) => {
+      state.stage = "builder";
+      state.selected = { ...item.selected };
+      state.excluded = { ...item.excluded };
+      state.windLevel = item.windLevel || "moderate";
+      state.purpose = item.purpose || "nonprofit";
+      state.labor = item.labor || "rtf";
+      state.customPayloadG = Number(item.customPayloadG) || 0;
+    };
+
+    wrap.querySelectorAll("[data-hload]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = loadHangar().find((x) => x.id === btn.dataset.hload);
+        if (!item) return;
+        applyHangarItem(item);
+        document.getElementById("hangar-modal").classList.add("hidden");
+        render();
+      });
+    });
+    wrap.querySelectorAll("[data-hspare]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = loadHangar().find((x) => x.id === btn.dataset.hspare);
+        if (!item) return;
+        applyHangarItem(item);
+        state.spareMode = true;
+        document.getElementById("hangar-modal").classList.add("hidden");
+        render();
+        renderSpareCartBar();
+      });
+    });
+    wrap.querySelectorAll("[data-hretro]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = loadHangar().find((x) => x.id === btn.dataset.hretro);
+        if (!item) return;
+        retrofitBaseDrone = item;
+        state.lastRetrofitResult = null;
+        setHangarTab("retrofit");
+      });
+    });
+    wrap.querySelectorAll("[data-hcycle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const arr = loadHangar();
+        const item = arr.find((x) => x.id === btn.dataset.hcycle);
+        if (!item) return;
+        item.cycles = (Number(item.cycles) || 0) + 10;
+        saveHangar(arr);
+        renderHangarList();
+      });
+    });
+    wrap.querySelectorAll("[data-hdel]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const arr = loadHangar().filter((x) => x.id !== btn.dataset.hdel);
+        saveHangar(arr);
+        renderHangarList();
+      });
+    });
+  }
+
+  function getActiveRetrofitBase() {
+    if (retrofitBaseDrone) return retrofitBaseDrone;
+    const ev = engine.evaluateBuild(data, state);
+    const frame = ev.selectedParts.frame;
+    return {
+      name: (state.aiMeta && state.aiMeta.spec && state.aiMeta.spec.summaryTitle) || (frame ? frame.name : "현재 작업 중인 기체"),
+      frameName: frame ? frame.name : "-",
+      weightG: ev.totalWeightG,
+      regTier: ev.regulation.tier,
+      selected: { ...state.selected },
+      excluded: { ...state.excluded },
+      windLevel: state.windLevel,
+      purpose: state.purpose,
+      labor: state.labor,
+      customPayloadG: state.customPayloadG
+    };
+  }
+
+  function renderRetrofitPane() {
+    const base = getActiveRetrofitBase();
+    const nameEl = document.getElementById("retrofit-base-name");
+    const metaEl = document.getElementById("retrofit-base-meta");
+    const gridEl = document.getElementById("retrofit-lock-grid");
+    if (nameEl) nameEl.textContent = base.name;
+    if (metaEl) metaEl.textContent = `${base.frameName} · ${base.weightG.toLocaleString()}g · ${base.regTier}`;
+    if (!gridEl) return;
+
+    gridEl.innerHTML = data.categories
+      .map((c) => {
+        const cid = c.id;
+        const shortLabel = c.label.replace(/^\d+\.\s*/, "").split(" (")[0];
+        const isLocked = Boolean(retrofitLocks[cid]);
+        return `<label class="retrofit-lock-chip${isLocked ? " locked" : ""}"><input type="checkbox" data-rlock="${cid}" ${isLocked ? "checked" : ""} /><span>${escapeHtml(shortLabel)} 유지</span></label>`;
+      })
+      .join("");
+    gridEl.querySelectorAll("[data-rlock]").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        retrofitLocks[cb.dataset.rlock] = cb.checked;
+        cb.closest(".retrofit-lock-chip").classList.toggle("locked", cb.checked);
+      });
+    });
+
+    const resWrap = document.getElementById("retrofit-result-wrap");
+    if (!resWrap) return;
+    if (!state.lastRetrofitResult) {
+      resWrap.classList.add("hidden");
+      resWrap.innerHTML = "";
+      return;
+    }
+    resWrap.classList.remove("hidden");
+    const r = state.lastRetrofitResult;
+    if (!r.feasible) {
+      resWrap.innerHTML = `<div class="retrofit-infeasible"><strong>⚠ 현재 잠금 조건으로는 용도 전환 불가</strong><br/>${escapeHtml(r.reason)}</div>`;
+      return;
+    }
+    const ev = r.evalResult;
+    const twrTxt = ev.twr ? `${ev.twr.toFixed(2)}:1` : "-";
+    const hoverTxt = ev.hoverTimeMin ? `${ev.hoverTimeMin.toFixed(1)}분` : "-";
+    resWrap.innerHTML = `
+      <div class="retrofit-savings-banner">
+        <div>
+          <div class="retrofit-cost-main">개조 추가 비용 ${r.retrofitCost.toLocaleString()}원</div>
+          <div class="retrofit-cost-sub">신규 기체 구매(${r.fullBuildCost.toLocaleString()}원) 대비 <strong>${r.savedCost.toLocaleString()}원 절감</strong> · 개조 후 ${ev.totalWeightG.toLocaleString()}g · TWR ${twrTxt} · 비행 ${hoverTxt}</div>
+        </div>
+        <span class="retrofit-tag">${escapeHtml(ev.regulation.tier)}</span>
+      </div>
+      <div class="retrofit-result-grid">
+        <div class="retrofit-col">
+          <h4><span>기존 유지 부품 (재사용)</span><span>₩0 (${r.keptItems.length}종)</span></h4>
+          <ul class="retrofit-item-list">
+            ${r.keptItems.length ? r.keptItems.map((it) => `<li class="retrofit-item-row"><span><span class="retrofit-item-cat">${escapeHtml(it.catLabel)}</span>${escapeHtml(it.part.name)}</span><span class="retrofit-item-price">0원</span></li>`).join("") : `<li class="retrofit-item-row"><span>유지된 부품 없음</span></li>`}
+          </ul>
+        </div>
+        <div class="retrofit-col">
+          <h4><span>신규 구매 필요 부품</span><span>${r.retrofitCost.toLocaleString()}원 (${r.newItems.length}종)</span></h4>
+          <ul class="retrofit-item-list">
+            ${r.newItems.length ? r.newItems.map((it) => `<li class="retrofit-item-row"><span><span class="retrofit-item-cat">${escapeHtml(it.catLabel)}</span>${escapeHtml(it.part.name)} ×${it.qty}</span><span class="retrofit-item-price">${it.subtotal.toLocaleString()}원</span></li>`).join("") : `<li class="retrofit-item-row"><span>추가 구매 없이 바로 운용 가능</span><span class="retrofit-item-price">0원</span></li>`}
+          </ul>
+        </div>
+      </div>
+      <div class="retrofit-actions-row">
+        <button id="btn-apply-retrofit" class="btn-outline" type="button">이 개조안 3D에 적용</button>
+        <button id="btn-quote-retrofit" class="btn-primary-sm" type="button" ${r.newItems.length === 0 ? "disabled" : ""}>신규 개조 부품만 견적서 출력</button>
+      </div>
+    `;
+    const applyBtn = document.getElementById("btn-apply-retrofit");
+    if (applyBtn) {
+      applyBtn.addEventListener("click", () => {
+        state.stage = "builder";
+        state.prevBuildSnapshot = snapshotCurrentBuild();
+        state.selected = { ...r.build.selected };
+        state.excluded = { ...r.build.excluded };
+        state.windLevel = r.build.windLevel;
+        state.purpose = r.build.purpose;
+        state.customPayloadG = r.build.customPayloadG;
+        document.getElementById("hangar-modal").classList.add("hidden");
+        render();
+      });
+    }
+    const quoteBtn = document.getElementById("btn-quote-retrofit");
+    if (quoteBtn) {
+      quoteBtn.addEventListener("click", () => {
+        state.stage = "builder";
+        state.selected = { ...r.build.selected };
+        state.excluded = { ...r.build.excluded };
+        state.windLevel = r.build.windLevel;
+        state.purpose = r.build.purpose;
+        state.customPayloadG = r.build.customPayloadG;
+        state.quoteMode = "retrofit";
+        document.getElementById("hangar-modal").classList.add("hidden");
+        render();
+        openQuoteModal();
+      });
+    }
+  }
+
+  function runRetrofitAnalysis(promptText) {
+    const text = (promptText || "").trim();
+    if (!text) return;
+    const base = getActiveRetrofitBase();
+    const extracted = ai.extractSpecFromConversation([{ role: "user", text }]);
+    const parsedSpec = extracted && extracted.spec ? extracted.spec : extracted;
+    state.lastRetrofitResult = engine.solveRetrofitBuild(data, base, retrofitLocks, parsedSpec);
+    renderRetrofitPane();
+  }
+
+  const openHangarBtn = document.getElementById("btn-open-hangar");
+  if (openHangarBtn) {
+    openHangarBtn.addEventListener("click", () => {
+      retrofitBaseDrone = null;
+      setHangarTab("list");
+      document.getElementById("hangar-modal").classList.remove("hidden");
+    });
+  }
+  document.getElementById("btn-close-hangar").addEventListener("click", () => {
+    document.getElementById("hangar-modal").classList.add("hidden");
+  });
+  document.getElementById("hangar-modal").addEventListener("click", (e) => {
+    if (e.target.id === "hangar-modal") document.getElementById("hangar-modal").classList.add("hidden");
+  });
+  document.querySelectorAll(".hangar-tab").forEach((tabBtn) => {
+    tabBtn.addEventListener("click", () => setHangarTab(tabBtn.dataset.htab));
+  });
+  document.getElementById("btn-save-to-hangar").addEventListener("click", () => {
+    const input = document.getElementById("hangar-name-input");
+    const ev = engine.evaluateBuild(data, state);
+    const frame = ev.selectedParts.frame;
+    const defaultName = (state.aiMeta && state.aiMeta.spec && state.aiMeta.spec.summaryTitle) || (frame ? frame.name : "내 드론");
+    const name = (input && input.value.trim()) || defaultName;
+    const list = loadHangar();
+    list.unshift({
+      id: `hg_${Date.now()}`,
+      name,
+      frameName: frame ? frame.name : "-",
+      weightG: ev.totalWeightG,
+      regTier: ev.regulation.tier,
+      savedAt: new Date().toISOString().slice(0, 10),
+      cycles: 0,
+      selected: { ...state.selected },
+      excluded: { ...state.excluded },
+      windLevel: state.windLevel,
+      purpose: state.purpose,
+      labor: state.labor,
+      customPayloadG: state.customPayloadG
+    });
+    saveHangar(list);
+    if (input) input.value = "";
+    renderHangarList();
+  });
+  const RETROFIT_PRESETS = {
+    thermal: "기존 프레임 유지하면서 열화상 듀얼 카메라 달고 야간 시설물 점검용으로 개조해줘",
+    mapping: "25분 이상 장시간 정밀 매핑 측량용으로 배터리와 GPS를 업그레이드해줘",
+    delivery: "1kg 소형 물류 투하 임무용으로 개조해줘",
+    edu: "임무장비 빼고 교육 연습용 무장비 경량 기체로 전환해줘"
+  };
+  document.querySelectorAll(".retrofit-preset-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const inp = document.getElementById("retrofit-prompt-input");
+      const txt = RETROFIT_PRESETS[chip.dataset.rpreset] || "";
+      if (inp) inp.value = txt;
+      runRetrofitAnalysis(txt);
+    });
+  });
+  document.getElementById("btn-run-retrofit").addEventListener("click", () => {
+    const inp = document.getElementById("retrofit-prompt-input");
+    runRetrofitAnalysis(inp ? inp.value : "");
+  });
+  document.getElementById("retrofit-prompt-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") runRetrofitAnalysis(e.target.value);
+  });
+  syncHangarHeaderCount();
 
   document.getElementById("btn-copy-quote").addEventListener("click", () => {
     const evalResult = engine.evaluateBuild(data, state);
     const items = buildStatementItems(evalResult);
     const { y, m, d } = parseDateParts(state.statement.date);
+    const copyTotal =
+      state.quoteMode === "spare" || state.quoteMode === "retrofit"
+        ? items.reduce((acc, it) => acc + (it.isNote ? 0 : Number(it.subtotal) || 0), 0)
+        : evalResult.totalPrice;
     const lines = [
       `[AeroBuild 거래명세표 (공급받는자보관용)]`,
       `발행일: ${y}-${m}-${d} / 공급받는자: ${state.statement.buyer} 귀하 / 인수자: ${state.statement.receiver}`,
@@ -2388,7 +3014,7 @@
       `총 이륙중량(전선 +${evalResult.miscWeightG}g 포함): ${evalResult.totalWeightG.toLocaleString()} g`,
       `TWR: ${evalResult.twr ? evalResult.twr.toFixed(2) : "-"}(호버 ${evalResult.hoverThrottlePct}%)`,
       `법규: ${evalResult.regulation.tier} / ${evalResult.regulation.license}`,
-      `합계금액(부가세포함): ${evalResult.totalPrice.toLocaleString()}원`
+      `합계금액(부가세포함): ${copyTotal.toLocaleString()}원`
     ];
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(lines.join("\n"));
     const btn = document.getElementById("btn-copy-quote");
@@ -2412,8 +3038,30 @@
   if (viewer3d.setOnPartClick) {
     viewer3d.setOnPartClick((catId) => {
       if (!data.categories.some((c) => c.id === catId)) return;
-      state.openCategory = catId;
       const evalResult = engine.evaluateBuild(data, state);
+      if (state.spareMode) {
+        const part = evalResult.selectedParts[catId];
+        if (!part) return;
+        const catObj = data.categories.find((c) => c.id === catId);
+        const catLabel = catObj ? catObj.label.replace(/^\d+\.\s*/, "").split(" (")[0] : catId;
+        const existing = state.spareCart.find((it) => it.partId === part.id);
+        if (existing) {
+          existing.qty += 1;
+        } else {
+          state.spareCart.push({
+            catId,
+            catLabel,
+            partId: part.id,
+            partName: part.name,
+            unitPrice: Number(part.unitPrice ?? part.price) || 0,
+            weightG: Number(part.unitWeightG ?? part.weightG) || 0,
+            qty: 1
+          });
+        }
+        renderSpareCartBar();
+        return;
+      }
+      state.openCategory = catId;
       renderCategories(evalResult);
       const listEl = document.getElementById("category-list");
       if (listEl) {
@@ -2435,6 +3083,7 @@
   }
   syncThemeButton();
   render();
+  renderSpareCartBar();
   if (state.camPreset !== "iso") {
     viewer3d.setCameraPreset(state.camPreset);
   }

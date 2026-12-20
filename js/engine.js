@@ -169,8 +169,14 @@
     const customPayloadG = Math.max(0, Number(state.customPayloadG) || 0);
     const totalWeightG = Math.round(partsWeightG + miscWeightG + customPayloadG);
 
+    const dynamicLaborOptions = computeDynamicLaborOptions(
+      data,
+      selectedParts.frame,
+      totalWeightG,
+      state.purpose || "nonprofit"
+    );
     const laborOption =
-      data.laborOptions.find((l) => l.id === state.labor) || data.laborOptions[0];
+      dynamicLaborOptions.find((l) => l.id === state.labor) || dynamicLaborOptions[0];
     const totalPrice = partsPrice + laborOption.price;
 
     const errors = [];
@@ -476,6 +482,7 @@
       customPayloadG,
       totalWeightG,
       laborOption,
+      laborOptions: dynamicLaborOptions,
       totalPrice,
       rawThrustG,
       totalThrustG,
@@ -1326,14 +1333,352 @@
     return { ok: true, selected: winner.selected, changes, evalResult: winner.evalResult };
   }
 
+  /**
+   * AI 기체 용도 전환(Retrofit / 개조 매칭):
+   * 기존 보유 기체(baseState)에서 사용자가 잠근 부품(lockedCats)은 그대로 유지하면서
+   * 새로운 임무(targetSpec)에 맞는 최소 교체·최소 비용 조합을 탐색합니다.
+   * 잠긴 부품으로 새 임무가 물리적으로 불가하면 feasible: false와 원인을 반환합니다.
+   */
+  function solveRetrofitBuild(data, baseState, lockedCats, targetSpec) {
+    const locks = lockedCats || { frame: true };
+    const s = targetSpec || {};
+    const index = buildCatalogIndex(data);
+    const baseSel = (baseState && baseState.selected) || {};
+    const baseExcl = (baseState && baseState.excluded) || {};
+
+    const mission = s.mission || "cinematic";
+    const windLevel =
+      data.windProfiles && data.windProfiles[s.windLevel]
+        ? s.windLevel
+        : (baseState && baseState.windLevel) || "moderate";
+    const windProfile = data.windProfiles[windLevel];
+    const flightTimeGoal = s.flightTimeGoal || "standard";
+    const weightTarget = s.weightTarget || "any";
+    const purpose = s.purpose === "commercial" ? "commercial" : (baseState && baseState.purpose) || "nonprofit";
+    const rawCustomPayloadG = Math.max(0, Number(s.customPayloadG) || 0);
+    const rawTargetPayloadG = Math.max(0, Number(s.targetPayloadG) || 0);
+
+    const exclude = {
+      esc: locks.esc ? Boolean(baseExcl.esc) : Boolean(s.exclude && s.exclude.esc),
+      power: locks.power ? Boolean(baseExcl.power) : Boolean(s.exclude && s.exclude.power),
+      fc: locks.fc ? Boolean(baseExcl.fc) : Boolean(s.exclude && s.exclude.fc),
+      nav: locks.nav ? Boolean(baseExcl.nav) : Boolean(s.exclude && s.exclude.nav),
+      payload: locks.payload ? Boolean(baseExcl.payload) : Boolean(s.exclude && s.exclude.payload)
+    };
+
+    const payloadId = locks.payload
+      ? baseExcl.payload
+        ? null
+        : baseSel.payload || null
+      : selectPayloadId(data, { ...s, targetPayloadG: rawTargetPayloadG }, exclude);
+    if (!payloadId) exclude.payload = true;
+
+    const navId = locks.nav
+      ? baseExcl.nav
+        ? null
+        : baseSel.nav || null
+      : selectNavId(s, exclude);
+
+    const chosenPayWeight = payloadId ? (getPart(data, "payload", payloadId)?.weightG || 0) : 0;
+    const customPayloadG = locks.payload
+      ? Math.max(0, Number(baseState && baseState.customPayloadG) || 0)
+      : rawCustomPayloadG > 0
+      ? rawCustomPayloadG
+      : !payloadId && rawTargetPayloadG > 0
+      ? rawTargetPayloadG
+      : rawTargetPayloadG > 0 && rawTargetPayloadG > chosenPayWeight + 150
+      ? Math.round(rawTargetPayloadG - chosenPayWeight)
+      : 0;
+
+    const framesPool = locks.frame
+      ? [getPart(data, "frame", baseSel.frame)].filter(Boolean)
+      : data.parts.frame || [];
+    const batteriesPool = locks.battery
+      ? [getPart(data, "battery", baseSel.battery)].filter(Boolean)
+      : data.parts.battery || [];
+
+    const optMidTwr = (windProfile.minTwr + windProfile.maxTwr) / 2;
+    let best = null;
+
+    for (const frame of framesPool) {
+      const allMotors = index.motorsByFrame[frame.id] || [];
+      const motorsPool = locks.motor
+        ? allMotors.filter((m) => m.id === baseSel.motor)
+        : allMotors;
+      if (motorsPool.length === 0) continue;
+
+      for (const motor of motorsPool) {
+        const allProps = index.propsByFrameMotor[`${frame.id}|${motor.id}`] || [];
+        const propsPool = locks.prop
+          ? allProps.filter((p) => p.id === baseSel.prop)
+          : allProps;
+        if (propsPool.length === 0) continue;
+
+        for (const prop of propsPool) {
+          for (const battery of batteriesPool) {
+            if (battery.cells < motor.minCells || battery.cells > motor.maxCells) continue;
+
+            const fc = exclude.fc
+              ? null
+              : locks.fc
+              ? getPart(data, "fc", baseSel.fc)
+              : pickBestFc(data, frame, mission);
+            if (!exclude.fc && !fc) continue;
+
+            const esc = exclude.esc
+              ? null
+              : locks.esc
+              ? getPart(data, "esc", baseSel.esc)
+              : pickBestEsc(data, frame, motor, battery, 1.15);
+            if (!exclude.esc && !esc) continue;
+
+            const power = exclude.power
+              ? null
+              : locks.power
+              ? getPart(data, "power", baseSel.power)
+              : pickBestPower(data, frame, motor, battery, fc, exclude.esc);
+            if (!exclude.power && !power) continue;
+
+            const selected = {
+              frame: frame.id,
+              motor: motor.id,
+              prop: prop.id,
+              esc: esc ? esc.id : baseSel.esc || null,
+              power: power ? power.id : baseSel.power || null,
+              fc: fc ? fc.id : baseSel.fc || null,
+              battery: battery.id,
+              nav: navId || baseSel.nav || null,
+              payload: payloadId || baseSel.payload || null
+            };
+
+            const candState = {
+              purpose,
+              windLevel,
+              labor: "diy",
+              customPayloadG,
+              selected,
+              excluded: exclude
+            };
+            const evalRes = evaluateBuild(data, candState);
+            if (evalRes.errors.length > 0) continue;
+
+            // 재사용 부품 개수 보너스 + 개조 추가 비용 최소화
+            let reuseCount = 0;
+            let newPartsCost = 0;
+            data.categories.forEach((c) => {
+              const cid = c.id;
+              const isEx = c.skippable && exclude[cid];
+              if (isEx) return;
+              const wasEx = c.skippable && baseExcl[cid];
+              if (!wasEx && selected[cid] && selected[cid] === baseSel[cid]) {
+                reuseCount += 1;
+              } else if (selected[cid]) {
+                const pObj = getPart(data, cid, selected[cid]);
+                if (pObj) {
+                  const lt = getQtyAndUnit(cid, pObj, frame.motorCount);
+                  newPartsCost += lt.price;
+                }
+              }
+            });
+
+            let score = 1000 + reuseCount * 110 - newPartsCost / 28000;
+            if (evalRes.twr !== null) {
+              score -= Math.abs(evalRes.twr - optMidTwr) * 28;
+            }
+            if (flightTimeGoal === "long" && evalRes.hoverTimeMin !== null) {
+              score += Math.min(evalRes.hoverTimeMin, 45) * 4.5;
+            } else if (evalRes.hoverTimeMin !== null) {
+              score += Math.min(evalRes.hoverTimeMin, 30) * 1.5;
+            }
+            if (weightTarget === "under250g") {
+              score += evalRes.totalWeightG <= 250 ? 450 : -1200;
+            } else if (weightTarget === "under2kg") {
+              score += evalRes.totalWeightG <= 2000 ? 300 : -700;
+            } else if (weightTarget === "under7kg") {
+              score += evalRes.totalWeightG <= 7000 ? 250 : -500;
+            }
+            score -= evalRes.warnings.length * 22;
+
+            if (!best || score > best.score) {
+              best = { score, state: candState, evalResult: evalRes };
+            }
+          }
+        }
+      }
+    }
+
+    if (!best) {
+      const lockedNames = data.categories
+        .filter((c) => locks[c.id])
+        .map((c) => c.label.replace(/^\d+\.\s*/, "").split(" (")[0]);
+      const frameObj = getPart(data, "frame", baseSel.frame);
+      const reason = locks.frame && frameObj
+        ? `현재 고정된 프레임(${frameObj.name} · 최대 프롭 ${frameObj.maxPropInch}") 및 잠금 부품(${lockedNames.join(", ")}) 조건으로는 새 임무의 추력·전압·하중 안전 기준을 충족할 수 없습니다. 프레임 또는 동력계 잠금을 해제하고 다시 시도해 보세요.`
+        : `현재 잠금 조건(${lockedNames.join(", ")})으로는 새 임무의 호환·추력 기준을 충족하는 조합이 없습니다. 일부 잠금을 해제해 주세요.`;
+      return {
+        feasible: false,
+        reason,
+        lockedNames,
+        keptItems: [],
+        newItems: [],
+        retrofitCost: 0,
+        fullBuildCost: 0,
+        savedCost: 0
+      };
+    }
+
+    const frame = best.evalResult.selectedParts.frame;
+    const keptItems = [];
+    const newItems = [];
+    let retrofitCost = 0;
+    let savedCost = 0;
+
+    data.categories.forEach((c) => {
+      const cid = c.id;
+      const catLabel = c.label.replace(/^\d+\.\s*/, "").split(" (")[0];
+      const isEx = c.skippable && best.state.excluded[cid];
+      if (isEx) return;
+      const partObj = getPart(data, cid, best.state.selected[cid]);
+      if (!partObj) return;
+      const lt = getQtyAndUnit(cid, partObj, frame.motorCount);
+      const qty = lt.qty;
+      const unit = qty > 1 ? "EA" : "SET";
+      const subtotal = lt.price;
+      const unitPrice = qty > 0 ? Math.round(subtotal / qty) : subtotal;
+      const wasEx = c.skippable && baseExcl[cid];
+      const isSame = !wasEx && best.state.selected[cid] === baseSel[cid];
+
+      if (isSame) {
+        keptItems.push({
+          catId: cid,
+          catLabel,
+          part: partObj,
+          qty,
+          unit,
+          savedSubtotal: subtotal,
+          locked: Boolean(locks[cid])
+        });
+        savedCost += subtotal;
+      } else {
+        const prevPart = !wasEx && baseSel[cid] ? getPart(data, cid, baseSel[cid]) : null;
+        newItems.push({
+          catId: cid,
+          catLabel,
+          part: partObj,
+          prevName: prevPart ? prevPart.name : "미장착",
+          qty,
+          unit,
+          unitPrice,
+          subtotal
+        });
+        retrofitCost += subtotal;
+      }
+    });
+
+    const fullBuildCost = retrofitCost + savedCost;
+    return {
+      feasible: true,
+      build: best.state,
+      evalResult: best.evalResult,
+      keptItems,
+      newItems,
+      retrofitCost,
+      fullBuildCost,
+      savedCost,
+      customPayloadG: best.state.customPayloadG,
+      customPayloadNote: s.customPayloadNote || ""
+    };
+  }
+
+  /**
+   * 국내 드론 전문업체 조립 시세의 약 70% 선 + 다축(6~8모터) 공임 가산 + 항공안전법 연동 인허가 대행비 산출
+   */
+  function computeDynamicLaborOptions(data, frame, totalWeightG, purpose) {
+    const wb = frame ? Number(frame.wheelbaseMm) || 0 : 0;
+    const mc = frame ? Number(frame.motorCount) || 4 : 4;
+    const wt = Math.max(0, Number(totalWeightG) || 0);
+    const isComm = purpose === "commercial";
+
+    let tierLabel = "소형(4종/FPV)";
+    let rtfBase = 100000;
+    let arfBase = 50000;
+    if (wb > 950 || wt > 25000) {
+      tierLabel = "초대형(1종)";
+      rtfBase = 560000;
+      arfBase = 280000;
+    } else if (wb > 580 || wt > 7000) {
+      tierLabel = "대형(2종)";
+      rtfBase = 350000;
+      arfBase = 180000;
+    } else if (wb > 320 || wt > 2000) {
+      tierLabel = "중형(3종)";
+      rtfBase = 160000;
+      arfBase = 80000;
+    }
+
+    const rtfAxisAdd = mc >= 8 ? 60000 : mc >= 6 ? 30000 : 0;
+    const arfAxisAdd = mc >= 8 ? 30000 : mc >= 6 ? 20000 : 0;
+    const axisLabel = mc >= 6 ? ` · ${mc}모터 다축 가산` : "";
+
+    let regAdd = 0;
+    let regNote = "비영리 2kg 이하 신고 면제(대행비 0원)";
+    if (wt > 25000) {
+      regAdd = 350000;
+      regNote = "1종 안전성인증 실비 22만 + 서류대행 13만";
+    } else if (wt > 7000) {
+      regAdd = 100000;
+      regNote = "2종 기체신고·비행승인 서류 대행(+10만)";
+    } else if (wt > 2000) {
+      regAdd = 70000;
+      regNote = "3종 기체신고·제원표 작성 대행(+7만)";
+    } else if (isComm) {
+      regAdd = 50000;
+      regNote = "영리 기체신고 서류 대행(+5만)";
+    }
+
+    const rtfPrice = rtfBase + rtfAxisAdd;
+    const arfPrice = arfBase + arfAxisAdd;
+
+    return (data.laborOptions || []).map((opt) => {
+      if (opt.id === "turnkey_reg") {
+        return {
+          ...opt,
+          price: rtfPrice + regAdd,
+          calcTag: `${tierLabel}${axisLabel} · ${regNote}`
+        };
+      }
+      if (opt.id === "rtf") {
+        return {
+          ...opt,
+          price: rtfPrice,
+          calcTag: `${tierLabel} 시세 70% 기준${rtfAxisAdd ? ` + ${mc}모터(+${(rtfAxisAdd / 10000)}만)` : ""}`
+        };
+      }
+      if (opt.id === "barebone") {
+        return {
+          ...opt,
+          price: arfPrice,
+          calcTag: `${tierLabel} 반조립 기준${arfAxisAdd ? ` + ${mc}모터(+${(arfAxisAdd / 10000)}만)` : ""}`
+        };
+      }
+      return {
+        ...opt,
+        price: 0,
+        calcTag: "체급 무관 조립 공임 없음"
+      };
+    });
+  }
+
   const exported = {
     evaluateBuild,
     evaluateRegulation,
     checkPartCompatibility,
     getQtyAndUnit,
+    computeDynamicLaborOptions,
     buildCatalogIndex,
     solveOptimalBuild,
-    autoFixBuild
+    autoFixBuild,
+    solveRetrofitBuild
   };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = exported;

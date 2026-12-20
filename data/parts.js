@@ -77,22 +77,28 @@ const AEROBUILD_DATA = {
   ],
   laborOptions: [
     {
+      id: "turnkey_reg",
+      label: "완조립 + 비행 검수 + 인허가 서류 대행",
+      price: 240000,
+      desc: "전장 조립·PID 튜닝·호버링 성적서 발급 + 1~3종 기체신고·안전성인증 제원 서류 일괄 지원"
+    },
+    {
       id: "rtf",
-      label: "완조립 + 비행 세팅 (RTF)",
+      label: "완조립 + 비행 검수 성적서 (RTF)",
       price: 140000,
-      desc: "전장 납땜·ESC 캘리브레이션·FC 튜닝 및 호버링 테스트 출고"
+      desc: "전장 납땜·ESC 캘리브레이션·FC 튜닝 및 실비행 호버링 검수 리포트 출고"
     },
     {
       id: "barebone",
-      label: "연구용 반조립 (Barebone/ARF)",
+      label: "연구용 반조립 + 자체부품 검수 (ARF)",
       price: 80000,
-      desc: "프레임·모터·ESC·파워보드까지 조립 (FC·센서 슬롯 개방)"
+      desc: "프레임·모터·ESC·파워보드 조립 및 보유 부품 호환성 사전 검수(FC·센서 슬롯 개방)"
     },
     {
       id: "diy",
-      label: "부품만 수령 (DIY 키트)",
+      label: "호환 보증 부품 키트 (DIY)",
       price: 0,
-      desc: "호환 검증된 부품 일괄 발송 (조립 공임 없음)"
+      desc: "공학 검증 완료 부품 일괄 발송 (조립 공임 없음)"
     }
   ],
   parts: {

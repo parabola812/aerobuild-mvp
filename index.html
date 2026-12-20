@@ -48,6 +48,8 @@
       </div>
 
       <div class="header-actions">
+        <button id="btn-open-hangar" class="hdr-btn" type="button" title="보유 기체 차고 · 3D 스페어 재주문 · AI 용도 전환">⊞ 내 기체 차고</button>
+        <button id="btn-open-auth" class="hdr-btn" type="button" title="간편 로그인 · 기관 프로필 전환">◯ 로그인</button>
         <button id="btn-new-design" class="hdr-btn" type="button">↺ 새로 설계하기</button>
         <button id="btn-theme-toggle" class="hdr-btn theme-toggle" type="button" aria-label="테마 전환">☾ 다크</button>
         <button id="btn-open-about" class="hdr-btn hdr-ghost" type="button">? 서비스 안내</button>
@@ -171,6 +173,7 @@
             <button class="cam-btn" data-cam="top" type="button">상면</button>
             <button class="cam-btn" data-cam="side" type="button">측면</button>
             <button id="btn-toggle-spin" class="spin-toggle active" type="button">회전 ON</button>
+            <button id="btn-spare-mode" class="spare-mode-btn" type="button" title="3D에서 파손·교체 부품을 클릭해 스페어 장바구니에 담기">🔧 스페어 모드</button>
           </div>
         </div>
 
@@ -182,7 +185,22 @@
             <span><i class="dot dot-custom"></i>자체슬롯</span>
             <span><i class="dot dot-err"></i>오류·간섭</span>
           </div>
-          <div class="viewer-hud-tip">좌측 카드 호버 ↔ 3D 부품 클릭 연동</div>
+          <div id="viewer-hud-tip" class="viewer-hud-tip">좌측 카드 호버 ↔ 3D 부품 클릭 연동</div>
+        </div>
+
+        <div id="spare-cart-bar" class="spare-cart-bar hidden">
+          <div class="spare-cart-head">
+            <div class="spare-cart-title">
+              <strong>🔧 3D 스페어 교체 장바구니</strong>
+              <span id="spare-cart-hint" class="spare-cart-hint">3D 모델에서 파손·교체할 부품을 클릭하면 자동 추가됩니다.</span>
+            </div>
+            <div class="spare-cart-actions">
+              <strong id="spare-cart-total" class="spare-cart-total">0원</strong>
+              <button id="btn-open-spare-quote" class="btn-primary-sm" type="button" disabled>스페어 견적서</button>
+              <button id="btn-clear-spare" class="btn-outline-sm" type="button">비우기</button>
+            </div>
+          </div>
+          <div id="spare-cart-items" class="spare-cart-items"></div>
         </div>
 
         <div id="alert-feed" class="alert-feed"></div>
@@ -436,6 +454,10 @@
             <input id="stmt-note-input" type="text" placeholder="예: 3일 내 납기, 연구실 검수용" />
           </label>
         </div>
+        <label id="stmt-consumables-wrap" class="stmt-consumables-toggle no-print">
+          <input id="stmt-consumables-cb" type="checkbox" />
+          <span>+ 권장 예비 소모품 번들 추가 (여분 프로펠러 1세트 + 예비 배터리 1팩)</span>
+        </label>
         <div id="quote-statement-content"></div>
       </div>
       <div class="modal-foot no-print">
@@ -449,19 +471,153 @@
   <!-- 설계안 A/B 비교 모달 -->
   <div id="compare-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-compare">
-      <div class="modal-head">
+      <div class="modal-head no-print">
         <div>
-          <h2>설계안 A / B 비교 슬롯</h2>
-          <p class="modal-meta">현재 설계안을 A·B 슬롯에 저장해 중량·비행시간·TWR·법규·견적을 나란히 비교합니다.</p>
+          <h2>설계안 A / B 비교 슬롯 · 품의용 비교견적</h2>
+          <p class="modal-meta">현재 설계안을 A·B 슬롯에 저장해 중량·비행시간·TWR·법규·견적을 나란히 비교하고 품의서로 출력합니다.</p>
         </div>
         <button id="btn-close-compare" class="modal-close" type="button">✕</button>
       </div>
       <div class="modal-body">
-        <div class="compare-slot-actions">
+        <div class="compare-print-header">
+          <div class="compare-print-brand">AEROBUILD · B2B/연구실 품의용 기술 비교견적서</div>
+          <h2>맞춤형 드론 설계안 A / B 비교 검토표</h2>
+          <p id="compare-print-meta" class="compare-print-meta"></p>
+        </div>
+        <div class="compare-slot-actions no-print">
           <button id="btn-save-slot-a" class="btn-outline-sm" type="button">현재 설계 → 슬롯 A 저장</button>
           <button id="btn-save-slot-b" class="btn-outline-sm" type="button">현재 설계 → 슬롯 B 저장</button>
+          <button id="btn-print-compare" class="btn-primary-sm" type="button">품의용 비교견적서 인쇄 / PDF</button>
         </div>
         <div id="compare-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 내 기체 차고 (My Hangar) & AI 기체 용도 전환 (Retrofit) 모달 -->
+  <div id="hangar-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hangar-modal-title">
+    <div class="modal-card modal-hangar">
+      <div class="modal-head">
+        <div>
+          <h2 id="hangar-modal-title">내 기체 차고 (My Hangar) · AI 용도 전환</h2>
+          <p class="modal-meta">보유 기체를 저장·정비 관리하고, 프레임·부품을 유지한 채 새 임무로 최소 비용 개조(Retrofit)합니다.</p>
+        </div>
+        <button id="btn-close-hangar" class="modal-close" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="hangar-tabs" role="tablist">
+        <button class="hangar-tab active" data-htab="list" type="button" role="tab">⊞ 보유 기체 목록</button>
+        <button class="hangar-tab" data-htab="retrofit" type="button" role="tab">🔄 AI 기체 용도 전환 (개조 매칭)</button>
+      </div>
+      <div class="modal-body">
+        <!-- 탭 1: 보유 기체 목록 -->
+        <div id="hangar-pane-list" class="hangar-pane">
+          <div class="hangar-save-bar">
+            <input id="hangar-name-input" type="text" placeholder="현재 설계 기체 별칭 (예: 연구실 680 매핑기 #1)" />
+            <button id="btn-save-to-hangar" class="btn-primary-sm" type="button">+ 현재 기체 차고에 등록</button>
+          </div>
+          <div id="hangar-list-wrap" class="hangar-list"></div>
+        </div>
+
+        <!-- 탭 2: AI 기체 용도 전환 (Retrofit) -->
+        <div id="hangar-pane-retrofit" class="hangar-pane hidden">
+          <div class="retrofit-base-bar">
+            <div class="retrofit-base-info">
+              <span class="retrofit-tag">기준 기체</span>
+              <strong id="retrofit-base-name">현재 작업 중인 기체</strong>
+              <span id="retrofit-base-meta" class="retrofit-base-meta"></span>
+            </div>
+          </div>
+
+          <div class="retrofit-section">
+            <div class="retrofit-sec-head">
+              <strong>1. 기존 기체에서 유지(재사용)할 부품 잠금</strong>
+              <span class="retrofit-sec-sub">체크된 부품은 교체하지 않고 0원(기존 보유)으로 고정합니다.</span>
+            </div>
+            <div id="retrofit-lock-grid" class="retrofit-lock-grid"></div>
+          </div>
+
+          <div class="retrofit-section">
+            <div class="retrofit-sec-head">
+              <strong>2. 전환할 새 용도 · 임무 요구사항</strong>
+              <span class="retrofit-sec-sub">예: 연구 종료 후 열화상 점검용, 장시간 매핑, 소형 물류 투하 등</span>
+            </div>
+            <div class="retrofit-presets">
+              <button class="retrofit-preset-chip" data-rpreset="thermal" type="button">열화상 야간 점검 전환</button>
+              <button class="retrofit-preset-chip" data-rpreset="mapping" type="button">25분 장시간 매핑·측량</button>
+              <button class="retrofit-preset-chip" data-rpreset="delivery" type="button">1kg 소형 물류 투하 개조</button>
+              <button class="retrofit-preset-chip" data-rpreset="edu" type="button">교육·연습용 경량화(무장비)</button>
+            </div>
+            <div class="retrofit-input-row">
+              <input id="retrofit-prompt-input" type="text" placeholder="예) 연구 끝나서 이제 열화상 카메라 달고 야간 시설물 점검용으로 바꾸고 싶어" />
+              <button id="btn-run-retrofit" class="btn-primary-sm" type="button">✦ AI 개조 분석</button>
+            </div>
+          </div>
+
+          <div id="retrofit-result-wrap" class="retrofit-result-wrap hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 간편 로그인 · 기관 프로필 전환 모달 (데모 계정 & 로컬 프로필 분리) -->
+  <div id="auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card modal-sm modal-auth">
+      <div class="modal-head">
+        <div>
+          <h2 id="auth-modal-title">간편 로그인 · 기관 프로필</h2>
+          <p class="modal-meta">계정별로 내 기체 차고(My Hangar)와 거래명세표 공급받는자·용도 설정이 자동 연동됩니다.</p>
+        </div>
+        <button id="btn-close-auth" class="modal-close" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="auth-signed-in-box" class="auth-profile-box hidden"></div>
+
+        <div class="retrofit-section">
+          <div class="retrofit-sec-head">
+            <strong>빠른 데모 계정 전환 (시연용 1-Click)</strong>
+            <span class="retrofit-sec-sub">기관·사업자별 차고와 법규/명세표 자동 연동</span>
+          </div>
+          <div class="auth-demo-grid">
+            <button class="auth-demo-card" data-demo-auth="lab" type="button">
+              <strong>한국항공대 무인기연구실</strong>
+              <span>김연구 · 연구실/비영리 · lab@kau.ac.kr</span>
+            </button>
+            <button class="auth-demo-card" data-demo-auth="b2b" type="button">
+              <strong>(주)스카이인스펙션</strong>
+              <span>박팀장 · B2B 영리 사업자 · ops@skyinspect.kr</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="retrofit-section" style="margin-bottom:0;">
+          <div class="retrofit-sec-head">
+            <strong>직접 간편 로그인 / 회원가입</strong>
+          </div>
+          <form id="auth-form" class="auth-form-grid">
+            <label class="stmt-ctrl">
+              <span>소속 기관 / 회사명</span>
+              <input id="auth-org-input" type="text" placeholder="예: 한양대 로보틱스 연구실 / 개인" required />
+            </label>
+            <label class="stmt-ctrl">
+              <span>담당자 / 이름</span>
+              <input id="auth-name-input" type="text" placeholder="예: 홍길동" required />
+            </label>
+            <label class="stmt-ctrl">
+              <span>이메일</span>
+              <input id="auth-email-input" type="email" placeholder="example@org.kr" required />
+            </label>
+            <label class="stmt-ctrl">
+              <span>운용 구분</span>
+              <select id="auth-role-select">
+                <option value="nonprofit">개인 · 대학 연구실 (비영리)</option>
+                <option value="commercial">기업 · 용역 사업자 (영리 B2B)</option>
+              </select>
+            </label>
+            <div class="auth-form-actions">
+              <button id="btn-auth-submit" class="btn-primary-sm" type="submit">프로필 로그인 적용</button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   </div>

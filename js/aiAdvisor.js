@@ -1136,14 +1136,15 @@
       base.exclude.fc = false;
       changes.push("FC 포함");
     }
-    if (/gps.*제외|gps.*빼|실내\s*모션/.test(t)) {
+    if (/실외|야외|옥외|밖에서|외부\s*비행|gps.*(?:포함|추가|넣|달|장착|필요)|rtk|자동\s*귀환|rth/i.test(t) && !/gps.*(?:제외|빼|없)/.test(t)) {
+      base.exclude.nav = false;
+      base.indoorNoGps = false;
+      if (!base.windLevel || base.windLevel === "calm") base.windLevel = "moderate";
+      changes.push("실외 운용·GPS/항법 추가");
+    } else if (/gps.*제외|gps.*빼|실내\s*모션/.test(t)) {
       base.exclude.nav = true;
       base.indoorNoGps = true;
       changes.push("GPS/항법 제외");
-    } else if (/gps.*포함|gps.*넣|rtk/.test(t)) {
-      base.exclude.nav = false;
-      base.indoorNoGps = false;
-      changes.push("GPS/항법 포함");
     }
 
     if (/휴대성|접이식|폴더블|컴팩트|소형화|배낭|들고\s*다니|작고\s*가볍/.test(t)) {
@@ -1187,6 +1188,15 @@
         const json = call.json;
         const rawSpec = json.result.spec;
         const cleanSpec = sanitizeRemoteSpec(rawSpec, messages);
+        const wantOutdoorGps =
+          /실외|야외|옥외|밖에서|외부\s*비행|gps.*(?:포함|추가|넣|달|장착|필요)|rtk|자동\s*귀환|rth/i.test(lastText) &&
+          !/gps.*(?:제외|빼|없)/i.test(lastText);
+        if (wantOutdoorGps) {
+          cleanSpec.indoorNoGps = false;
+          cleanSpec.exclude = cleanSpec.exclude || {};
+          cleanSpec.exclude.nav = false;
+          if (!cleanSpec.windLevel || cleanSpec.windLevel === "calm") cleanSpec.windLevel = "moderate";
+        }
         cleanSpec.retrofitPriority = [
           "balanced",
           "flight_time",
@@ -1201,6 +1211,9 @@
         const suggestedUnlocks = Array.isArray(json.result.suggestedUnlocks)
           ? json.result.suggestedUnlocks.filter((k) => typeof k === "string")
           : [];
+        if (wantOutdoorGps && !suggestedUnlocks.includes("nav")) {
+          suggestedUnlocks.push("nav");
+        }
         return {
           source: "gemini",
           model: json.model || "gemini-3.5-flash-lite",
@@ -1228,6 +1241,9 @@
     }
     if (/배터리.*(큰|용량|늘|업그레이드)|비행시간.*(늘|길|더|확보)/.test(lastText)) {
       suggestedUnlocks.push("battery");
+    }
+    if (/실외|야외|옥외|밖에서|외부\s*비행|gps|rtk|자동\s*귀환|rth/i.test(lastText) && !/gps.*(?:제외|빼|없)/i.test(lastText)) {
+      suggestedUnlocks.push("nav");
     }
     return {
       source: "local",

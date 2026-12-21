@@ -1450,14 +1450,29 @@
 
     const idealNavId = selectNavId(s, exclude);
     const baseNavPart = !baseExcl.nav && baseSel.nav ? getPart(data, "nav", baseSel.nav) : null;
-    const needHighGradeNav = mission === "inspection" || mission === "heavy_lift";
+    const baseHasGps = Boolean(
+      baseNavPart &&
+        baseNavPart.id !== "nav_elrs_only" &&
+        /gps|m10|rtk|gnss/i.test(baseNavPart.id + " " + baseNavPart.name)
+    );
+    const needGpsNav = !exclude.nav && !s.indoorNoGps;
+    const needHighGradeNav =
+      mission === "inspection" || mission === "heavy_lift" || mission === "ultra_heavy";
+    const baseIsHighGradeNav = Boolean(
+      baseNavPart && /rtk|dual/i.test(baseNavPart.id + " " + baseNavPart.name)
+    );
     const canKeepBaseNav =
+      !exclude.nav &&
       Boolean(baseNavPart) &&
-      (!needHighGradeNav || /rtk|dual|gps/i.test(baseNavPart.id + " " + baseNavPart.name));
+      (!needGpsNav || baseHasGps) &&
+      (!needHighGradeNav || baseIsHighGradeNav) &&
+      (!s.indoorNoGps || !baseHasGps);
     const navId = locks.nav
       ? baseExcl.nav
         ? null
         : baseSel.nav || null
+      : exclude.nav
+      ? null
       : canKeepBaseNav
       ? baseNavPart.id
       : idealNavId;

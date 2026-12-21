@@ -4,6 +4,7 @@
   let camera = null;
   let droneGroup = null;
   let gridHelper = null;
+  let gridSpec = { size: 12, divisions: 24 };
   let hemiLight = null;
   let frontArrow = null;
   let rotorGroups = [];
@@ -188,13 +189,7 @@
       hemiLight.groundColor.copy(palette.hemiGround);
     }
 
-    if (gridHelper) {
-      scene.remove(gridHelper);
-      if (gridHelper.geometry) gridHelper.geometry.dispose();
-    }
-    gridHelper = new THREE.GridHelper(12, 24, palette.gridMajor, palette.gridMinor);
-    gridHelper.position.y = -0.85;
-    scene.add(gridHelper);
+    rebuildFloorGrid(THREE, palette);
 
     if (frontArrow && frontArrow.material) {
       frontArrow.material.color.copy(palette.prop);
@@ -288,9 +283,7 @@
       dir2.position.set(-6, 3, -5);
       scene.add(dir2);
 
-      gridHelper = new THREE.GridHelper(12, 24, palette.gridMajor, palette.gridMinor);
-      gridHelper.position.y = -0.85;
-      scene.add(gridHelper);
+      rebuildFloorGrid(THREE, palette);
 
       // Front arrow marker on grid (-Z is front)
       const arrowGeo = new THREE.ConeGeometry(0.18, 0.42, 3);
@@ -451,6 +444,17 @@
     group.add(spinGroup);
     tagCat(group, "prop");
     return { outer: group, spinner: spinGroup };
+  }
+
+  function rebuildFloorGrid(THREE, palette) {
+    if (!scene) return;
+    if (gridHelper) {
+      scene.remove(gridHelper);
+      if (gridHelper.geometry) gridHelper.geometry.dispose();
+    }
+    gridHelper = new THREE.GridHelper(gridSpec.size, gridSpec.divisions, palette.gridMajor, palette.gridMinor);
+    gridHelper.position.y = -0.85;
+    scene.add(gridHelper);
   }
 
   function clearGroup(grp) {
@@ -876,6 +880,14 @@
         }
       }
     });
+
+    // 바닥 격자 1칸 = 실제 100mm(10cm) 고정: 큰 기체는 촘촘하게, 작은 기체는 넓게 보여 체급을 직관적으로 체감
+    const wbMm = Math.max(120, Number(frame.wheelbaseMm) || 500);
+    const cellUnits = (100 * 2 * avgArmRadius) / wbMm;
+    let divisions = Math.max(6, Math.min(60, Math.round(12 / cellUnits)));
+    if (divisions % 2 !== 0) divisions += 1;
+    gridSpec = { size: divisions * cellUnits, divisions };
+    rebuildFloorGrid(THREE, palette);
 
     applyHighlightToScene();
     syncRendererSize();

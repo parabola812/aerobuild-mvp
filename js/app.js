@@ -1506,8 +1506,7 @@
     }
     const wb = frame.wheelbaseMm || 250;
     const propText = prop ? `${prop.diameterInch}"` : `${frame.maxPropInch}"`;
-    const gridStepMm = Math.max(10, Math.round(wb / 8 / 10) * 10);
-    el.innerHTML = `<span>축간 <strong>${wb.toLocaleString()}mm</strong></span><span>·</span><span>프롭 <strong>${propText}</strong></span><span>·</span><span>그리드 1칸 ≈ ${gridStepMm}mm</span>`;
+    el.innerHTML = `<span>축간 <strong>${wb.toLocaleString()}mm</strong></span><span>·</span><span>프롭 <strong>${propText}</strong></span><span>·</span><span>격자 1칸 = <strong>100mm</strong></span>`;
   }
 
   function applyDeltaBadge(badgeId, cardId, diff, formatter, polarity) {

@@ -2504,7 +2504,7 @@
       const metaEl = document.getElementById("compare-print-meta");
       if (metaEl) {
         const today = new Date().toISOString().slice(0, 10);
-        metaEl.textContent = `작성일 ${today} · AeroBuild v5.5 공학·항공안전법 자동 검증 기준`;
+        metaEl.textContent = `작성일 ${today} · AeroBuild v5.6 공학·항공안전법 자동 검증 기준`;
       }
       document.body.classList.add("printing-compare");
       window.print();
@@ -2581,9 +2581,16 @@
     const quoteBtn = document.getElementById("btn-open-spare-quote");
     const modeBtn = document.getElementById("btn-spare-mode");
     const tipEl = document.getElementById("viewer-hud-tip");
+    const totalQty = state.spareCart.reduce((acc, it) => acc + (Number(it.qty) || 0), 0);
     if (modeBtn) {
       modeBtn.classList.toggle("active", state.spareMode);
-      modeBtn.textContent = state.spareMode ? "🔧 스페어 모드 ON" : "🔧 스페어 모드";
+      modeBtn.textContent = state.spareMode
+        ? totalQty > 0
+          ? `🔧 스페어 모드 ON (${totalQty})`
+          : "🔧 스페어 모드 ON"
+        : totalQty > 0
+        ? `🔧 스페어 모드 (${totalQty})`
+        : "🔧 스페어 모드";
     }
     if (tipEl) {
       tipEl.textContent = state.spareMode
@@ -2591,7 +2598,7 @@
         : "좌측 카드 호버 ↔ 3D 부품 클릭 연동";
     }
     if (!bar || !itemsEl || !totalEl || !quoteBtn) return;
-    const show = state.spareMode || state.spareCart.length > 0;
+    const show = state.spareMode;
     bar.classList.toggle("hidden", !show);
     const total = state.spareCart.reduce((acc, it) => acc + it.unitPrice * it.qty, 0);
     totalEl.textContent = `${total.toLocaleString()}원`;
@@ -2645,7 +2652,13 @@
     spareModeBtn.addEventListener("click", () => {
       state.spareMode = !state.spareMode;
       renderSpareCartBar();
-      showToast(state.spareMode ? "스페어 모드 ON — 3D 부품을 클릭해 담으세요." : "스페어 모드를 종료했습니다.");
+      showToast(
+        state.spareMode
+          ? "스페어 모드 ON — 3D 부품을 클릭해 담으세요."
+          : state.spareCart.length > 0
+          ? "스페어 모드를 닫았습니다. 담은 부품은 유지되며 다시 켜면 이어서 견적할 수 있습니다."
+          : "스페어 모드를 종료했습니다."
+      );
     });
   }
   const clearSpareBtn = document.getElementById("btn-clear-spare");

@@ -267,6 +267,53 @@
             <div id="wind-desc" class="wind-desc"></div>
           </div>
 
+          <div class="env-sim-box" aria-label="실전 운용 환경 시뮬레이터">
+            <div class="env-sim-head">
+              <strong>실전 운용 시뮬레이터</strong>
+              <div class="env-mode-tabs" role="group" aria-label="비행 패턴">
+                <button class="env-mode-btn" data-env-mode="hover" type="button">호버</button>
+                <button class="env-mode-btn active" data-env-mode="cruise" type="button">순항</button>
+                <button class="env-mode-btn" data-env-mode="fast" type="button">고속</button>
+              </div>
+            </div>
+            <div class="env-sliders">
+              <label class="env-slider-row">
+                <span class="env-slider-lbl">기온 <strong id="env-temp-val" class="mono">20℃</strong></span>
+                <input id="env-temp-range" type="range" min="-10" max="35" step="5" value="20" />
+              </label>
+              <label class="env-slider-row">
+                <span class="env-slider-lbl">풍속 <strong id="env-wind-val" class="mono">5 m/s</strong></span>
+                <input id="env-wind-range" type="range" min="0" max="15" step="1" value="5" />
+              </label>
+            </div>
+            <div class="env-packs-row">
+              <span class="env-packs-lbl">운용 배터리 팩</span>
+              <div class="env-packs-ctrl">
+                <button id="env-packs-dec" class="env-step-btn" type="button" aria-label="배터리 팩 감소">−</button>
+                <span id="env-packs-val" class="mono">1팩</span>
+                <button id="env-packs-inc" class="env-step-btn" type="button" aria-label="배터리 팩 증가">+</button>
+              </div>
+            </div>
+            <div class="env-kpi-grid">
+              <div class="env-kpi">
+                <span class="env-kpi-lbl">실전 비행</span>
+                <strong id="env-out-flight" class="env-kpi-val mono">-</strong>
+                <span id="env-out-delta" class="env-kpi-sub">-</span>
+              </div>
+              <div class="env-kpi">
+                <span class="env-kpi-lbl">RTH 반경</span>
+                <strong id="env-out-rth" class="env-kpi-val mono">-</strong>
+                <span class="env-kpi-sub">여유 30%</span>
+              </div>
+              <div class="env-kpi">
+                <span class="env-kpi-lbl">총 현장 운용</span>
+                <strong id="env-out-total" class="env-kpi-val mono">-</strong>
+                <span id="env-out-batcost" class="env-kpi-sub">1팩 기준</span>
+              </div>
+            </div>
+            <div id="env-sim-note" class="env-sim-note"></div>
+          </div>
+
           <button id="reg-mini-summary" class="reg-mini-card" type="button" title="항공법규 탭에서 자세히 보기">
             <div>
               <span class="reg-mini-lbl">국내 법규 요약</span>
@@ -290,6 +337,9 @@
             </div>
             <ul id="reg-list" class="reg-list"></ul>
             <div id="reg-tip" class="reg-tip hidden"></div>
+            <div class="reg-doc-actions">
+              <button id="btn-open-specsheet" class="btn-outline-sm btn-full" type="button">기체 제원표 · 안전점검표 출력</button>
+            </div>
           </div>
         </div>
 
@@ -621,6 +671,20 @@
           </form>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- 드론원스톱 기체 제원표 · 비행 전 안전점검표 모달 -->
+  <div id="spec-sheet-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="spec-sheet-title">
+    <div class="modal-card modal-statement">
+      <div class="modal-head no-print">
+        <h3 id="spec-sheet-title">기체 제원표 · 비행 전 안전점검표</h3>
+        <div class="modal-head-actions">
+          <button id="btn-print-specsheet" class="btn-primary-sm" type="button">인쇄 / PDF 저장</button>
+          <button id="btn-close-specsheet" class="icon-btn" type="button" aria-label="닫기">✕</button>
+        </div>
+      </div>
+      <div id="spec-sheet-body" class="modal-body"></div>
     </div>
   </div>
 

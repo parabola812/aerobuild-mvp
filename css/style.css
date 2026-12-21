@@ -2153,6 +2153,7 @@ button, input, select { font-family: inherit; }
   #hangar-modal,
   #auth-modal,
   #compare-modal,
+  #spec-sheet-modal,
   #ai-fab-btn,
   #ai-refine-popup,
   .no-print { display: none !important; }
@@ -2203,6 +2204,19 @@ button, input, select { font-family: inherit; }
   body.printing-compare .compare-print-header h2 { margin: 0 0 4px; font-size: 18px; color: #111827; }
   body.printing-compare .compare-print-meta { margin: 0; font-size: 11.5px; color: #475569; }
   body.printing-compare .compare-mini-btns { display: none !important; }
+
+  body.printing-specsheet #quote-modal { display: none !important; }
+  body.printing-specsheet #spec-sheet-modal {
+    position: static !important;
+    display: block !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+  body.printing-specsheet #spec-sheet-body { padding: 0 !important; overflow: visible !important; }
+  body.printing-specsheet .spec-doc { color: #111827 !important; }
+  body.printing-specsheet .spec-table th,
+  body.printing-specsheet .spec-check-table th,
+  body.printing-specsheet .spec-reg-grid > div { background: #f8fafc !important; color: #111827 !important; }
 }
 
 /* ---------------------------------------- Toast Notification & Spare Qty */
@@ -2267,6 +2281,364 @@ button, input, select { font-family: inherit; }
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* ---------------- Phase-2: 실전 운용 시뮬레이터 · 제원표 · 소모품 수명 ---------------- */
+.env-sim-box {
+  margin-top: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.env-sim-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.env-sim-head strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.env-mode-tabs {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--surface);
+}
+.env-mode-btn {
+  border: none;
+  border-right: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.env-mode-btn:last-child { border-right: none; }
+.env-mode-btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.env-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.env-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.env-slider-lbl {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+}
+.env-slider-lbl strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.env-slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+.env-packs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-2);
+  padding-top: 2px;
+}
+.env-packs-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.env-step-btn {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.env-step-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.env-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.env-kpi {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.env-kpi-lbl {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.env-kpi-val {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.env-kpi-val.is-warn { color: var(--warn); }
+.env-kpi-val.is-err { color: var(--err); }
+.env-kpi-sub {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.env-sim-note {
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+}
+.env-sim-note.is-ok { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+.env-sim-note.is-warn { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+.env-sim-note.is-err { border-color: var(--err); color: var(--err); background: var(--err-bg); }
+
+.reg-doc-actions {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.btn-full { width: 100%; justify-content: center; }
+
+/* 드론원스톱 제원표 · 안전점검표 문서 */
+.spec-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--text);
+}
+.spec-doc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--line-strong);
+}
+.spec-doc-kicker {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.03em;
+  margin-bottom: 3px;
+}
+.spec-doc-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+.spec-doc-meta {
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.spec-section-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  padding-left: 8px;
+  border-left: 3px solid var(--accent);
+}
+.spec-table,
+.spec-check-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.spec-table th,
+.spec-table td,
+.spec-check-table th,
+.spec-check-table td {
+  border: 1px solid var(--line);
+  padding: 6px 9px;
+  text-align: left;
+  vertical-align: top;
+}
+.spec-table th,
+.spec-check-table th {
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-weight: 700;
+  width: 34%;
+}
+.spec-check-table th { width: auto; }
+.spec-chk-box {
+  text-align: center !important;
+  font-family: var(--mono);
+  font-size: 14px;
+}
+.spec-chk-grp {
+  font-weight: 700;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.spec-reg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.spec-reg-grid > div {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.spec-reg-grid span { font-size: 11px; color: var(--muted); }
+.spec-reg-grid strong { font-size: 12px; color: var(--text); }
+.spec-doc-foot {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+/* 격납고 소모품 수명 바 & 인라인 비행 로그 */
+.hangar-wear-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.hangar-wear-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hangar-wear-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+}
+.hangar-wear-lbl {
+  color: var(--text-2);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hangar-wear-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.hangar-wear-pct { font-size: 11px; font-weight: 700; }
+.hangar-wear-pct.is-ok { color: var(--ok); }
+.hangar-wear-pct.is-warn { color: var(--warn); }
+.hangar-wear-pct.is-err { color: var(--err); }
+.hangar-wear-track {
+  height: 4px;
+  background: var(--surface-3);
+  border-radius: 1px;
+  overflow: hidden;
+}
+.hangar-wear-fill { height: 100%; }
+.hangar-wear-fill.is-ok { background: var(--ok); }
+.hangar-wear-fill.is-warn { background: var(--warn); }
+.hangar-wear-fill.is-err { background: var(--err); }
+.hangar-reorder-btn {
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  cursor: pointer;
+}
+.hangar-reorder-btn:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.hangar-log-drawer {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hangar-log-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.hangar-log-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.hangar-log-field input,
+.hangar-log-field select {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+}
+.hangar-log-field input { width: 84px; font-family: var(--mono); }
+.hangar-log-recent {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+@media (max-width: 720px) {
+  .hangar-wear-grid,
+  .spec-reg-grid { grid-template-columns: 1fr; }
+}
+
 @media print {
   .ab-toast { display: none !important; }
 }

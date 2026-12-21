@@ -1893,6 +1893,240 @@
     });
   }
 
+  /**
+   * 실전 운용 환경(기온·풍속·비행 패턴·배터리 팩 수) 기반 비행시간 및 RTH 안전 운용반경 시뮬레이션
+   */
+  function simulateFieldMission(evalResult, envOpts) {
+    const opts = envOpts || {};
+    const tempC = Number.isFinite(Number(opts.tempC)) ? Number(opts.tempC) : 20;
+    const windMs = Math.max(0, Number.isFinite(Number(opts.windMs)) ? Number(opts.windMs) : 5);
+    const flightMode = ["hover", "cruise", "fast"].includes(opts.flightMode) ? opts.flightMode : "cruise";
+    const batteryPacks = Math.max(1, Math.min(8, Math.round(Number(opts.batteryPacks) || 1)));
+
+    const baseHoverMin = evalResult && Number(evalResult.hoverTimeMin) > 0 ? Number(evalResult.hoverTimeMin) : null;
+    const twr = evalResult && Number(evalResult.twr) > 0 ? Number(evalResult.twr) : null;
+    const batPart = evalResult && evalResult.selectedParts ? evalResult.selectedParts.battery : null;
+    const navPart = evalResult && evalResult.selectedParts ? evalResult.selectedParts.nav : null;
+
+    if (!baseHoverMin || !twr) {
+      return {
+        valid: false,
+        realFlightMin: null,
+        hoverDeltaPct: 0,
+        tempDeratePct: 0,
+        rthRadiusM: 0,
+        totalFieldMin: null,
+        extraBatteryCount: batteryPacks - 1,
+        extraBatteryCost: 0,
+        maxSafeWindMs: 0,
+        status: "warn",
+        note: "추진계·배터리 구성을 완료하면 실전 운용 시뮬레이션이 계산됩니다."
+      };
+    }
+
+    // 1) 저온 LiPo/Li-Ion 전압강하·용량 저하 계수
+    let tempFactor = 1.0;
+    if (tempC < -5) tempFactor = 0.62;
+    else if (tempC < 0) tempFactor = 0.71;
+    else if (tempC < 5) tempFactor = 0.80;
+    else if (tempC < 10) tempFactor = 0.88;
+    else if (tempC < 15) tempFactor = 0.95;
+    else if (tempC > 32) tempFactor = 0.97;
+
+    // 2) 풍속 및 비행 패턴별 소비전력 계수 & 순항 대기속도
+    let modePowerFactor = 1.0;
+    let airspeedMs = 8;
+    if (flightMode === "hover") {
+      modePowerFactor = 1.0 + Math.pow(windMs / 22, 1.55) * 0.48;
+      airspeedMs = Math.min(11, Math.max(6, 4.5 + twr * 1.8));
+    } else if (flightMode === "fast") {
+      modePowerFactor = 1.36 + Math.pow(windMs / 20, 1.4) * 0.44;
+      airspeedMs = Math.min(20, Math.max(11, 8 + twr * 3.0));
+    } else {
+      // cruise
+      modePowerFactor = 1.07 + Math.pow(windMs / 21, 1.5) * 0.42;
+      airspeedMs = Math.min(14, Math.max(8, 6 + twr * 2.2));
+    }
+
+    const realFlightMin = Math.max(1.0, Math.round((baseHoverMin * tempFactor / modePowerFactor) * 10) / 10);
+    const hoverDeltaPct = Math.round(((realFlightMin - baseHoverMin) / baseHoverMin) * 100);
+    const tempDeratePct = Math.round((tempFactor - 1) * 100);
+
+    // 3) 기체 추중비 기반 최대 안전 운용 풍속 추정
+    const maxSafeWindMs = Math.max(3, Math.min(18, Math.round((twr - 1.25) * 6.5 * 10) / 10));
+
+    // 4) RTH 30% 배터리 여유 기준 편도 안전 운용반경 (역풍 진출 + 순풍 귀환 조화평균)
+    let rthRadiusM = 0;
+    if (windMs < airspeedMs - 1.5) {
+      const vOut = Math.max(1.5, airspeedMs - windMs);
+      const vBack = airspeedMs + windMs * 0.85;
+      const avgGroundMs = (2 * vOut * vBack) / (vOut + vBack);
+      const usableSec = realFlightMin * 60 * 0.7;
+      const maxLinkM = navPart && /rtk|telem/i.test(navPart.id || "") ? 8000 : navPart && /elrs/i.test(navPart.id || "") ? 5000 : 2500;
+      rthRadiusM = Math.min(maxLinkM, Math.round((usableSec * avgGroundMs) / 2));
+    }
+
+    const totalFieldMin = Math.round(realFlightMin * batteryPacks * 10) / 10;
+    const extraBatteryCount = batteryPacks - 1;
+    const unitBatPrice = batPart ? Number(batPart.unitPrice ?? batPart.price) || 0 : 0;
+    const extraBatteryCost = extraBatteryCount * unitBatPrice;
+
+    let status = "ok";
+    let note = `30% RTH 여유 기준 · 안전 운용 풍속 한계 약 ${maxSafeWindMs.toFixed(0)} m/s`;
+    if (windMs > maxSafeWindMs || rthRadiusM === 0) {
+      status = "err";
+      note = `현재 풍속(${windMs} m/s)이 기체 안전 한계(${maxSafeWindMs.toFixed(0)} m/s)를 초과해 RTH 귀환이 위험합니다.`;
+    } else if (tempC <= 0 || windMs >= maxSafeWindMs * 0.82) {
+      status = "warn";
+      note =
+        tempC <= 0
+          ? `영하(${tempC}℃) 배터리 출력 저하(${tempDeratePct}%) — 비행 전 배터리 예열(20℃↑)을 권장합니다.`
+          : `강풍(${windMs} m/s) 구간 — 역풍 귀환 시 RTH 여유를 35% 이상 확보하세요.`;
+    }
+
+    return {
+      valid: true,
+      tempC,
+      windMs,
+      flightMode,
+      batteryPacks,
+      realFlightMin,
+      hoverDeltaPct,
+      tempDeratePct,
+      rthRadiusM,
+      totalFieldMin,
+      extraBatteryCount,
+      extraBatteryCost,
+      maxSafeWindMs,
+      status,
+      note
+    };
+  }
+
+  /**
+   * 드론원스톱 기체신고 참고용 기체 제원표 + 맞춤형 비행 전 안전점검표 데이터 생성
+   */
+  function buildSpecSheetData(data, state, evalResult, authProfile) {
+    const ev = evalResult || evaluateBuild(data, state);
+    const sp = ev.selectedParts || {};
+    const frame = sp.frame;
+    const motor = sp.motor;
+    const prop = sp.prop;
+    const esc = sp.esc;
+    const power = sp.power;
+    const fc = sp.fc;
+    const bat = sp.battery;
+    const nav = sp.nav;
+    const pay = sp.payload;
+    const reg = ev.regulation || {};
+    const excluded = (state && state.excluded) || {};
+    const customPayloadG = Math.max(0, Number(state && state.customPayloadG) || 0);
+
+    const mtowG = Math.round(Number(ev.totalWeightG) || 0);
+    const batWeightG = bat ? Math.round(Number(bat.weightG) || 0) : 0;
+    const dryWeightG = Math.max(0, mtowG - batWeightG);
+    const motorCount = frame ? Number(frame.motorCount) || 4 : 4;
+    const configLabel =
+      frame && frame.coaxial
+        ? `${motorCount}모터 동축 멀티콥터`
+        : motorCount === 8
+        ? "옥토콥터 (8축)"
+        : motorCount === 6
+        ? "헥사콥터 (6축)"
+        : "쿼드콥터 (4축)";
+
+    const maxThrustKgf = ev.totalThrustG ? (ev.totalThrustG / 1000).toFixed(2) : "-";
+    const batWh = bat ? ((Number(bat.cells) * 3.7 * Number(bat.capacityMah)) / 1000).toFixed(1) : "-";
+    const title =
+      (state && state.aiMeta && state.aiMeta.spec && state.aiMeta.spec.summaryTitle) ||
+      (frame ? `${frame.name} 커스텀 기체` : "AeroBuild 설계 기체");
+
+    const rows = [
+      { label: "기체 형식 / 분류", value: `무인멀티콥터 · ${configLabel}` },
+      { label: "항공안전법 체급", value: `${reg.tier || "-"} (${state && state.purpose === "commercial" ? "영리" : "비영리"})` },
+      { label: "자체 중량 (배터리 제외)", value: `${dryWeightG.toLocaleString()} g (${(dryWeightG / 1000).toFixed(2)} kg)` },
+      { label: "최대 이륙중량 (MTOW)", value: `${mtowG.toLocaleString()} g (${(mtowG / 1000).toFixed(2)} kg)` },
+      { label: "축간 거리 (Wheelbase)", value: frame ? `${frame.wheelbaseMm} mm (${frame.name})` : "-" },
+      { label: "프로펠러 규격", value: prop ? `${prop.diameterInch}인치 ${prop.blades}엽 (${prop.name})` : "-" },
+      { label: "추진 모터 / 최대 추력", value: motor ? `${motor.name} × ${motorCount}EA · 최대 ${maxThrustKgf} kgf` : "-" },
+      { label: "추중비 / 예상 호버링", value: ev.twr ? `${ev.twr.toFixed(2)} : 1 · ${ev.hoverTimeMin ? ev.hoverTimeMin.toFixed(1) + "분" : "-"}` : "-" },
+      { label: "배터리 전원", value: bat ? `${bat.name} (${bat.cells}S · ${bat.capacityMah}mAh · ${batWh}Wh)` : "-" },
+      { label: "비행제어(FC) / ESC", value: `${excluded.fc ? "보유품 사용" : fc ? fc.name : "-"} / ${excluded.esc ? "보유품 사용" : esc ? esc.name : "-"}` },
+      { label: "항법·통신 (GNSS/RC)", value: excluded.nav ? "미장착 / 보유품" : nav ? nav.name : "-" },
+      {
+        label: "임무 장비 (Payload)",
+        value:
+          (excluded.payload ? "미장착" : pay ? pay.name : "미장착") +
+          (customPayloadG > 0 ? ` + 자체 탑재장비(${customPayloadG.toLocaleString()}g)` : "")
+      }
+    ];
+
+    // 기체 사양에 따른 맞춤형 비행 전 안전점검표
+    const checklist = [
+      { group: "기체 구조", text: "프로펠러 균열·변형 여부 및 회전방향(CW/CCW)·고정너트 체결 토크 확인" },
+      { group: "기체 구조", text: "프레임 암대·모터 마운트·랜딩기어 볼트 풀림 및 진동 댐퍼 상태 점검" },
+      { group: "전원·구동", text: "배터리 외관 팽창·커넥터 손상 여부 및 셀 간 전압 편차(0.05V 이내) 확인" },
+      { group: "조종·안전", text: "조종기 스틱·비행모드 스위치 및 통신 두절 시 페일세이프(RTH/착륙) 동작 확인" }
+    ];
+
+    if (bat && Number(bat.cells) >= 6) {
+      checklist.push({
+        group: "고전압 안전",
+        text: `${bat.cells}S 고전압 메인 커넥터(안티스파크) 접촉 상태 및 ESC 저전압 컷오프 기준 확인`
+      });
+    }
+    if (!excluded.nav && nav && !/elrs_only/i.test(nav.id || "")) {
+      checklist.push({
+        group: "항법·GNSS",
+        text: /rtk/i.test(nav.id || "")
+          ? "RTK 보정신호(FIX) 수신·위성 12개 이상 확보 및 홈포인트·나침반 간섭 점검"
+          : "GNSS 위성 10개 이상 수신·홈포인트 자동 갱신 및 나침반 캘리브레이션 상태 확인"
+      });
+    } else {
+      checklist.push({
+        group: "실내·비GPS",
+        text: "비GPS(자세/옵티컬) 운용 모드 확인 및 실내 장애물·이착륙 안전 반경 확보"
+      });
+    }
+    if (mtowG > 2000 || (state && state.purpose === "commercial")) {
+      checklist.push({
+        group: "법규·서류",
+        text: "드론원스톱 기체신고번호 기체 외부 부착, 조종자격증명 휴대 및 의무보험 유효기간 확인"
+      });
+    }
+    if (mtowG > 25000) {
+      checklist.push({
+        group: "1종 인허가",
+        text: "초경량비행장치 안전성인증서 및 공역별 비행승인서 현장 비치 확인"
+      });
+    }
+    const ownedList = ["esc", "power", "fc", "nav"]
+      .filter((k) => excluded[k])
+      .map((k) => ({ esc: "ESC", power: "전원모듈", fc: "FC", nav: "항법·통신" }[k]));
+    if (ownedList.length > 0) {
+      checklist.push({
+        group: "자체 보유품",
+        text: `자체 장착 부품(${ownedList.join(", ")}) 전원 극성·신호선 결선 및 펌웨어 파라미터 검증`
+      });
+    }
+    if (power && !excluded.power) {
+      checklist.push({
+        group: "비행 환경",
+        text: "비행 구역 공역(비행금지·관제권) 및 기상(풍속·강수·기온) 확인 후 시험 호버링(1m, 10초) 실시"
+      });
+    }
+
+    return {
+      title,
+      ownerOrg: authProfile && authProfile.org ? authProfile.org : "미입력 (기관/개인)",
+      ownerName: authProfile && authProfile.name ? authProfile.name : "미입력",
+      date: new Date().toISOString().slice(0, 10),
+      rows,
+      regulation: reg,
+      checklist
+    };
+  }
+
   const exported = {
     evaluateBuild,
     evaluateRegulation,
@@ -1902,7 +2136,9 @@
     buildCatalogIndex,
     solveOptimalBuild,
     autoFixBuild,
-    solveRetrofitBuild
+    solveRetrofitBuild,
+    simulateFieldMission,
+    buildSpecSheetData
   };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = exported;

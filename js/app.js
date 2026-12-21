@@ -22,6 +22,7 @@
     showRationale: false,
     rightTab: "build",
     windLevel: "moderate",
+    envSim: { tempC: 20, windMs: 5, flightMode: "cruise", batteryPacks: 1 },
     purpose: "nonprofit",
     labor: "rtf",
     customPayloadG: 0,
@@ -747,6 +748,8 @@
     } else {
       regTip.classList.add("hidden");
     }
+
+    renderEnvSimulator(evalResult);
 
     const laborWrap = document.getElementById("labor-options");
     laborWrap.innerHTML = "";
@@ -2119,12 +2122,202 @@
     renderCategories(evalResult);
   });
 
+  const WIND_PRESET_MS = { calm: 2, moderate: 5, strong: 10, chase: 7 };
   document.querySelectorAll(".wind-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.windLevel = btn.dataset.wind;
+      if (WIND_PRESET_MS[state.windLevel] !== undefined) {
+        state.envSim.windMs = WIND_PRESET_MS[state.windLevel];
+      }
       renderBuilder();
     });
   });
+
+  // ---------------- 실전 운용 환경 시뮬레이터 ----------------
+  function renderEnvSimulator(evalResult) {
+    if (!engine.simulateFieldMission) return;
+    const sim = engine.simulateFieldMission(evalResult, state.envSim);
+    const tempRange = document.getElementById("env-temp-range");
+    const windRange = document.getElementById("env-wind-range");
+    const tempVal = document.getElementById("env-temp-val");
+    const windVal = document.getElementById("env-wind-val");
+    const packsVal = document.getElementById("env-packs-val");
+    const outFlight = document.getElementById("env-out-flight");
+    const outDelta = document.getElementById("env-out-delta");
+    const outRth = document.getElementById("env-out-rth");
+    const outTotal = document.getElementById("env-out-total");
+    const outBatCost = document.getElementById("env-out-batcost");
+    const noteEl = document.getElementById("env-sim-note");
+    if (!outFlight || !outRth || !outTotal || !noteEl) return;
+
+    if (tempRange) tempRange.value = String(state.envSim.tempC);
+    if (windRange) windRange.value = String(state.envSim.windMs);
+    if (tempVal) tempVal.textContent = `${state.envSim.tempC}℃`;
+    if (windVal) windVal.textContent = `${state.envSim.windMs} m/s`;
+    if (packsVal) packsVal.textContent = `${state.envSim.batteryPacks}팩`;
+
+    document.querySelectorAll(".env-mode-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.envMode === state.envSim.flightMode);
+    });
+
+    if (!sim.valid) {
+      outFlight.textContent = "-";
+      outDelta.textContent = "-";
+      outRth.textContent = "-";
+      outTotal.textContent = "-";
+      outBatCost.textContent = "-";
+      noteEl.className = "env-sim-note";
+      noteEl.textContent = sim.note;
+      return;
+    }
+
+    outFlight.textContent = `${sim.realFlightMin.toFixed(1)} 분`;
+    outFlight.className = "env-kpi-val mono" + (sim.status === "err" ? " is-err" : sim.status === "warn" ? " is-warn" : "");
+    outDelta.textContent = sim.hoverDeltaPct === 0 ? "표준 대비 동일" : `표준 대비 ${sim.hoverDeltaPct > 0 ? "+" : ""}${sim.hoverDeltaPct}%`;
+
+    if (sim.rthRadiusM <= 0) {
+      outRth.textContent = "귀환 불가";
+      outRth.className = "env-kpi-val mono is-err";
+    } else if (sim.rthRadiusM >= 1000) {
+      outRth.textContent = `${(sim.rthRadiusM / 1000).toFixed(2)} km`;
+      outRth.className = "env-kpi-val mono";
+    } else {
+      outRth.textContent = `${sim.rthRadiusM.toLocaleString()} m`;
+      outRth.className = "env-kpi-val mono";
+    }
+
+    outTotal.textContent = `${sim.totalFieldMin.toFixed(1)} 분`;
+    outBatCost.textContent =
+      sim.extraBatteryCount > 0
+        ? `추가 ${sim.extraBatteryCount}팩 +${sim.extraBatteryCost.toLocaleString()}원`
+        : "1팩 기준";
+
+    noteEl.className = `env-sim-note is-${sim.status}`;
+    noteEl.textContent = sim.note;
+  }
+
+  const envTempRange = document.getElementById("env-temp-range");
+  if (envTempRange) {
+    envTempRange.addEventListener("input", () => {
+      state.envSim.tempC = Number(envTempRange.value);
+      renderEnvSimulator(engine.evaluateBuild(data, state));
+    });
+  }
+  const envWindRange = document.getElementById("env-wind-range");
+  if (envWindRange) {
+    envWindRange.addEventListener("input", () => {
+      state.envSim.windMs = Number(envWindRange.value);
+      renderEnvSimulator(engine.evaluateBuild(data, state));
+    });
+  }
+  document.querySelectorAll(".env-mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.envSim.flightMode = btn.dataset.envMode || "cruise";
+      renderEnvSimulator(engine.evaluateBuild(data, state));
+    });
+  });
+  const envPacksDec = document.getElementById("env-packs-dec");
+  const envPacksInc = document.getElementById("env-packs-inc");
+  if (envPacksDec) {
+    envPacksDec.addEventListener("click", () => {
+      state.envSim.batteryPacks = Math.max(1, state.envSim.batteryPacks - 1);
+      renderEnvSimulator(engine.evaluateBuild(data, state));
+    });
+  }
+  if (envPacksInc) {
+    envPacksInc.addEventListener("click", () => {
+      state.envSim.batteryPacks = Math.min(8, state.envSim.batteryPacks + 1);
+      renderEnvSimulator(engine.evaluateBuild(data, state));
+    });
+  }
+
+  // ---------------- 드론원스톱 기체 제원표 · 안전점검표 출력 모달 ----------------
+  function openSpecSheetModal() {
+    if (!engine.buildSpecSheetData) return;
+    const modal = document.getElementById("spec-sheet-modal");
+    const body = document.getElementById("spec-sheet-body");
+    if (!modal || !body) return;
+    const evalResult = engine.evaluateBuild(data, state);
+    const sheet = engine.buildSpecSheetData(data, state, evalResult, loadAuthProfile());
+    const reg = sheet.regulation || {};
+
+    body.innerHTML = `
+      <div class="spec-doc">
+        <div class="spec-doc-head">
+          <div>
+            <div class="spec-doc-kicker">AEROBUILD TECHNICAL SPEC SHEET · 드론원스톱 기체신고 참고용</div>
+            <h2 class="spec-doc-title">${escapeHtml(sheet.title)}</h2>
+          </div>
+          <div class="spec-doc-meta mono">
+            <div>작성일: ${escapeHtml(sheet.date)}</div>
+            <div>소유자: ${escapeHtml(sheet.ownerOrg)} / ${escapeHtml(sheet.ownerName)}</div>
+          </div>
+        </div>
+
+        <div class="spec-section-title">1. 기체 제원 요약 (항공안전법 신고·제원 기재 항목)</div>
+        <table class="spec-table">
+          <tbody>
+            ${sheet.rows
+              .map(
+                (r) => `<tr><th>${escapeHtml(r.label)}</th><td>${escapeHtml(r.value)}</td></tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+
+        <div class="spec-section-title">2. 국내 항공안전법 적용 판별</div>
+        <div class="spec-reg-grid">
+          <div><span>조종자격</span><strong>${escapeHtml(reg.license || "-")}</strong></div>
+          <div><span>기체신고</span><strong>${escapeHtml(reg.registration || "-")}</strong></div>
+          <div><span>의무보험</span><strong>${escapeHtml(reg.insurance || "-")}</strong></div>
+          <div><span>인증·비행승인</span><strong>${escapeHtml(reg.certification || "-")} · ${escapeHtml(reg.flightApproval || "-")}</strong></div>
+        </div>
+
+        <div class="spec-section-title">3. 맞춤형 비행 전 안전점검표 (Pre-Flight Checklist)</div>
+        <table class="spec-check-table">
+          <thead>
+            <tr><th style="width:44px;text-align:center">확인</th><th style="width:92px">구분</th><th>점검 항목</th></tr>
+          </thead>
+          <tbody>
+            ${sheet.checklist
+              .map(
+                (c) => `<tr><td class="spec-chk-box">☐</td><td class="spec-chk-grp">${escapeHtml(c.group)}</td><td>${escapeHtml(c.text)}</td></tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+
+        <div class="spec-doc-foot">
+          본 문서는 AeroBuild 공학 계산 및 대한민국 항공안전법(시행규칙) 기준을 바탕으로 자동 생성된 참고용 제원표입니다. 실제 드론원스톱 기체신고 시 실측 중량(배터리 포함·제외) 및 기체 사진을 함께 제출해 주세요.
+        </div>
+      </div>
+    `;
+    modal.classList.remove("hidden");
+  }
+
+  const openSpecBtn = document.getElementById("btn-open-specsheet");
+  if (openSpecBtn) openSpecBtn.addEventListener("click", openSpecSheetModal);
+  const closeSpecBtn = document.getElementById("btn-close-specsheet");
+  if (closeSpecBtn) {
+    closeSpecBtn.addEventListener("click", () => {
+      document.getElementById("spec-sheet-modal").classList.add("hidden");
+    });
+  }
+  const specModalEl = document.getElementById("spec-sheet-modal");
+  if (specModalEl) {
+    specModalEl.addEventListener("click", (e) => {
+      if (e.target === specModalEl) specModalEl.classList.add("hidden");
+    });
+  }
+  const printSpecBtn = document.getElementById("btn-print-specsheet");
+  if (printSpecBtn) {
+    printSpecBtn.addEventListener("click", () => {
+      document.body.classList.add("printing-specsheet");
+      window.print();
+      setTimeout(() => document.body.classList.remove("printing-specsheet"), 400);
+    });
+    window.addEventListener("afterprint", () => document.body.classList.remove("printing-specsheet"));
+  }
 
   document.querySelectorAll(".cam-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2538,6 +2731,7 @@
     if (e.key !== "Escape") return;
     const modalIds = [
       "exclude-confirm-modal",
+      "spec-sheet-modal",
       "auth-modal",
       "detail-modal",
       "about-modal",
@@ -2857,31 +3051,119 @@
     if (tab === "retrofit") renderRetrofitPane();
   }
 
+  let openLogDroneId = null;
+
+  function addPartToSpareCart(catId, partId, qtyToAdd) {
+    const partList = (data.parts && data.parts[catId]) || [];
+    const part = partList.find((p) => p.id === partId);
+    if (!part) return false;
+    const catObj = data.categories.find((c) => c.id === catId);
+    const catLabel = catObj ? catObj.label.replace(/^\d+\.\s*/, "").split(" (")[0] : catId;
+    const addQty = Math.max(1, Number(qtyToAdd) || 1);
+    const existing = state.spareCart.find((it) => it.partId === part.id);
+    if (existing) {
+      existing.qty += addQty;
+    } else {
+      state.spareCart.push({
+        catId,
+        catLabel,
+        partId: part.id,
+        partName: part.name,
+        unitPrice: Number(part.unitPrice ?? part.price) || 0,
+        weightG: Number(part.unitWeightG ?? part.weightG) || 0,
+        qty: addQty
+      });
+    }
+    saveSpareCart();
+    renderSpareCartBar();
+    showToast(`${catLabel}: ${part.name} 스페어 장바구니에 담겼습니다.`, "success");
+    return true;
+  }
+
   function renderHangarList() {
     const wrap = document.getElementById("hangar-list-wrap");
     if (!wrap) return;
     const list = loadHangar();
     if (list.length === 0) {
-      wrap.innerHTML = `<div class="hangar-empty">등록된 보유 기체가 없습니다.<br/>상단에서 현재 설계 기체를 등록하면 <strong>배터리 사이클 점검 · 3D 스페어 재주문 · AI 용도 전환(개조)</strong>을 언제든 바로 실행할 수 있습니다.</div>`;
+      wrap.innerHTML = `<div class="hangar-empty">등록된 보유 기체가 없습니다.<br/>상단에서 현재 설계 기체를 등록하면 <strong>비행 로그 · 소모품 수명 추적 · 3D 스페어 재주문 · AI 용도 전환</strong>을 언제든 바로 실행할 수 있습니다.</div>`;
       return;
     }
     wrap.innerHTML = list
       .map((item) => {
         const cycles = Number(item.cycles) || 0;
-        const cycleWarn = cycles >= 150;
+        const flightMin = item.flightMinutes !== undefined ? Number(item.flightMinutes) || 0 : cycles * 12;
+        const flightHrs = flightMin / 60;
+        const shockCount = Number(item.shockCount) || 0;
+        const propPct = Math.min(100, Math.round((flightHrs / 50) * 100 + shockCount * 20));
+        const motorPct = Math.min(100, Math.round((flightHrs / 100) * 100 + shockCount * 10));
+        const batPct = Math.min(100, Math.round((cycles / 150) * 100));
+        const wearCls = (pct) => (pct >= 85 ? "is-err" : pct >= 65 ? "is-warn" : "is-ok");
+        const anyAlert = propPct >= 80 || motorPct >= 80 || batPct >= 80 || shockCount > 0;
+        const logs = Array.isArray(item.flightLogs) ? item.flightLogs.slice(0, 3) : [];
+        const isLogOpen = openLogDroneId === item.id;
+
+        const wearRow = (label, detail, pct, catId, partId, forceBtn) => {
+          const needReorder = pct >= 80 || forceBtn;
+          return `<div class="hangar-wear-item">
+            <div class="hangar-wear-head">
+              <span class="hangar-wear-lbl">${label} <span class="muted mono">${detail}</span></span>
+              <span class="hangar-wear-right">
+                <span class="hangar-wear-pct mono ${wearCls(pct)}">${pct}%</span>
+                ${needReorder && partId ? `<button class="hangar-reorder-btn" data-hquickspare="${escapeHtml(item.id)}|${catId}|${escapeHtml(partId)}" type="button">+ 스페어</button>` : ""}
+              </span>
+            </div>
+            <div class="hangar-wear-track"><div class="hangar-wear-fill ${wearCls(pct)}" style="width:${pct}%"></div></div>
+          </div>`;
+        };
+
         return `<div class="hangar-card">
           <div class="hangar-card-top">
             <div>
               <div class="hangar-card-title">${escapeHtml(item.name)}</div>
               <div class="hangar-card-sub">${escapeHtml(item.frameName)} · ${item.weightG.toLocaleString()}g · ${escapeHtml(item.regTier)} · 등록 ${escapeHtml(item.savedAt)}</div>
             </div>
-            <span class="hangar-cycle-badge${cycleWarn ? " is-warn" : ""}">${cycleWarn ? "⚠ " : ""}누적 비행 ${cycles}회${cycleWarn ? " (배터리 점검 권장)" : ""}</span>
+            <span class="hangar-cycle-badge${anyAlert ? " is-warn" : ""}">${anyAlert ? "⚠ " : ""}누적 ${cycles}회 · ${flightHrs.toFixed(1)}h${shockCount > 0 ? ` · 충격 ${shockCount}` : ""}</span>
           </div>
+          <div class="hangar-wear-grid">
+            ${wearRow("프로펠러", `${flightHrs.toFixed(1)}/50h`, propPct, "prop", item.selected && item.selected.prop, shockCount > 0)}
+            ${wearRow("모터 베어링", `${flightHrs.toFixed(1)}/100h`, motorPct, "motor", item.selected && item.selected.motor, false)}
+            ${wearRow("배터리", `${cycles}/150회`, batPct, "battery", item.selected && item.selected.battery, false)}
+          </div>
+          ${
+            isLogOpen
+              ? `<div class="hangar-log-drawer">
+                  <div class="hangar-log-form">
+                    <label class="hangar-log-field">
+                      <span>비행시간(분)</span>
+                      <input type="number" min="1" max="180" value="15" data-hlog-min="${escapeHtml(item.id)}" />
+                    </label>
+                    <label class="hangar-log-field">
+                      <span>운용 환경</span>
+                      <select data-hlog-cond="${escapeHtml(item.id)}">
+                        <option value="normal">일반 비행</option>
+                        <option value="wind">강풍·해안</option>
+                        <option value="cold">저온(영하)</option>
+                        <option value="shock">충격·하드랜딩</option>
+                      </select>
+                    </label>
+                    <button class="btn-primary-sm" data-hlog-save="${escapeHtml(item.id)}" type="button">기록 저장</button>
+                    <button class="btn-outline-sm" data-hcycle="${escapeHtml(item.id)}" type="button" title="+10회(+120분) 일괄 추가">+10회</button>
+                  </div>
+                  ${
+                    logs.length > 0
+                      ? `<div class="hangar-log-recent">최근: ${logs
+                          .map((l) => `${escapeHtml(l.date)} ${l.minutes}분(${escapeHtml(l.condLabel)})`)
+                          .join(" · ")}</div>`
+                      : ""
+                  }
+                </div>`
+              : ""
+          }
           <div class="hangar-card-actions">
             <button class="btn-outline-sm" data-hload="${escapeHtml(item.id)}" type="button">3D 불러오기</button>
-            <button class="btn-outline-sm" data-hspare="${escapeHtml(item.id)}" type="button">🔧 3D 스페어 재주문</button>
+            <button class="btn-outline-sm" data-hspare="${escapeHtml(item.id)}" type="button">🔧 3D 스페어</button>
             <button class="btn-primary-sm" data-hretro="${escapeHtml(item.id)}" type="button">🔄 AI 용도 전환</button>
-            <button class="btn-outline-sm" data-hcycle="${escapeHtml(item.id)}" type="button">+10회 비행 기록</button>
+            <button class="btn-outline-sm${isLogOpen ? " active" : ""}" data-hlogtoggle="${escapeHtml(item.id)}" type="button">+ 비행 기록</button>
             <button class="btn-outline-sm" data-hdel="${escapeHtml(item.id)}" type="button">삭제</button>
           </div>
         </div>`;
@@ -2918,6 +3200,13 @@
         renderSpareCartBar();
       });
     });
+    wrap.querySelectorAll("[data-hquickspare]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [, catId, partId] = (btn.dataset.hquickspare || "").split("|");
+        if (!catId || !partId) return;
+        addPartToSpareCart(catId, partId, 1);
+      });
+    });
     wrap.querySelectorAll("[data-hretro]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const item = loadHangar().find((x) => x.id === btn.dataset.hretro);
@@ -2927,12 +3216,51 @@
         setHangarTab("retrofit");
       });
     });
+    wrap.querySelectorAll("[data-hlogtoggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.hlogtoggle;
+        openLogDroneId = openLogDroneId === id ? null : id;
+        renderHangarList();
+      });
+    });
+    wrap.querySelectorAll("[data-hlog-save]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.hlogSave;
+        const arr = loadHangar();
+        const item = arr.find((x) => x.id === id);
+        if (!item) return;
+        const minEl = wrap.querySelector(`[data-hlog-min="${id}"]`);
+        const condEl = wrap.querySelector(`[data-hlog-cond="${id}"]`);
+        const mins = Math.max(1, Math.min(180, Math.round(Number(minEl && minEl.value) || 15)));
+        const cond = (condEl && condEl.value) || "normal";
+        const condLabelMap = { normal: "일반", wind: "강풍", cold: "저온", shock: "충격" };
+        const prevCycles = Number(item.cycles) || 0;
+        const prevMin = item.flightMinutes !== undefined ? Number(item.flightMinutes) || 0 : prevCycles * 12;
+        item.cycles = prevCycles + 1;
+        item.flightMinutes = prevMin + mins;
+        if (cond === "shock") item.shockCount = (Number(item.shockCount) || 0) + 1;
+        if (!Array.isArray(item.flightLogs)) item.flightLogs = [];
+        item.flightLogs.unshift({
+          date: new Date().toISOString().slice(5, 10),
+          minutes: mins,
+          condition: cond,
+          condLabel: condLabelMap[cond] || "일반"
+        });
+        item.flightLogs = item.flightLogs.slice(0, 10);
+        saveHangar(arr);
+        renderHangarList();
+        showToast(`${item.name}: 비행 ${mins}분(${condLabelMap[cond] || "일반"}) 기록됨`, "success");
+      });
+    });
     wrap.querySelectorAll("[data-hcycle]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const arr = loadHangar();
         const item = arr.find((x) => x.id === btn.dataset.hcycle);
         if (!item) return;
-        item.cycles = (Number(item.cycles) || 0) + 10;
+        const prevCycles = Number(item.cycles) || 0;
+        const prevMin = item.flightMinutes !== undefined ? Number(item.flightMinutes) || 0 : prevCycles * 12;
+        item.cycles = prevCycles + 10;
+        item.flightMinutes = prevMin + 120;
         saveHangar(arr);
         renderHangarList();
       });

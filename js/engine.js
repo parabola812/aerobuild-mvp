@@ -1804,26 +1804,26 @@
     const wt = Math.max(0, Number(totalWeightG) || 0);
     const isComm = purpose === "commercial";
 
-    let sizeLabel = "소형 기체";
+    let tierLabel = "초경량(250g↓)";
     let rtfBase = 100000;
     let arfBase = 50000;
-    if (wb > 950 || wt > 25000) {
-      sizeLabel = "초대형 기체";
+    if (wt > 25000) {
+      tierLabel = "1종 초대형";
       rtfBase = 560000;
       arfBase = 280000;
-    } else if (wb > 580 || wt > 7000) {
-      sizeLabel = "대형 기체";
+    } else if (wt > 7000) {
+      tierLabel = "2종 대형";
       rtfBase = 350000;
       arfBase = 180000;
-    } else if (wb > 320 || wt > 2000) {
-      sizeLabel = "중형 기체";
+    } else if (wt > 2000) {
+      tierLabel = "3종 중형";
       rtfBase = 160000;
       arfBase = 80000;
+    } else if (wt > 250) {
+      tierLabel = "4종 소형";
+      rtfBase = 100000;
+      arfBase = 50000;
     }
-
-    const legalTier =
-      wt > 25000 ? "1종" : wt > 7000 ? "2종" : wt > 2000 ? "3종" : wt > 250 ? "4종" : "초경량 250g↓";
-    const tierLabel = `${sizeLabel}(${legalTier})`;
 
     const rtfAxisAdd = mc >= 8 ? 60000 : mc >= 6 ? 30000 : 0;
     const arfAxisAdd = mc >= 8 ? 30000 : mc >= 6 ? 20000 : 0;

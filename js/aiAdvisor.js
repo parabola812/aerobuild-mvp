@@ -696,45 +696,31 @@
   }
 
   async function postRecommendWithAutoRetry(bodyObj, timeoutMs) {
-    const isTransient = (reason) => /503|502|504|응답지연|high demand|overloaded|연결 지연/i.test(String(reason || ""));
-    let lastResult = null;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (attempt > 0) {
-        await new Promise((r) => setTimeout(r, 1400));
+    // 서버(/api/recommend)가 18초 예산 내 503 재시도·멀티모델 폴백을 수행하므로 프론트엔드는 중복 대기 없이 1회 호출
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const res = await fetch("/api/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyObj),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const json = await res.json();
+        if (json && json.ok && json.result) return { ok: true, json };
+        const reason = (json && json.reason) || "API 응답 형식 오류";
+        return { ok: false, json, reason, missingKey: Boolean(json && json.missingKey), retryable: !json?.missingKey };
       }
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        const res = await fetch("/api/recommend", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(bodyObj),
-          signal: controller.signal
-        });
-        clearTimeout(timer);
-        if (res.ok) {
-          const json = await res.json();
-          if (json && json.ok && json.result) { return { ok: true, json }; }
-          const reason = (json && json.reason) || "API 응답 형식 오류";
-          lastResult = { ok: false, json, reason, missingKey: Boolean(json && json.missingKey), retryable: !json?.missingKey };
-          if (!json?.missingKey && isTransient(reason) && attempt === 0) continue;
-          return lastResult;
-        }
-        if (res.status === 404 || res.status === 501) {
-          return { ok: false, reason: "정적 로컬 서버 환경 (/api 미탑재)", retryable: false };
-        }
-        const httpReason = `/api/recommend HTTP ${res.status}`;
-        lastResult = { ok: false, reason: httpReason, retryable: true };
-        if ((res.status === 503 || res.status === 502 || res.status === 504) && attempt === 0) continue;
-        return lastResult;
-      } catch (err) {
-        const errReason = err && err.name === "AbortError" ? `API 응답 시간 초과 (${Math.round(timeoutMs / 1000)}초)` : "API 서버 연결 지연";
-        lastResult = { ok: false, reason: errReason, retryable: true };
-        if (attempt === 0 && (!err || err.name !== "AbortError")) continue;
-        return lastResult;
+      if (res.status === 404 || res.status === 501) {
+        return { ok: false, reason: "정적 로컬 서버 환경 (/api 미탑재)", retryable: false };
       }
+      return { ok: false, reason: `/api/recommend HTTP ${res.status}`, retryable: true };
+    } catch (err) {
+      const errReason = err && err.name === "AbortError" ? `API 응답 시간 초과 (${Math.round(timeoutMs / 1000)}초)` : "API 서버 연결 지연";
+      return { ok: false, reason: errReason, retryable: true };
     }
-    return lastResult || { ok: false, reason: "API 서버 연결 지연", retryable: true };
   }
 
   async function runInterviewTurn(messages, turnCount, options) {
@@ -756,7 +742,7 @@
           mode: opts.mode || "interview",
           currentBuildSummary: opts.currentBuildSummary || ""
         },
-        58000
+        22000
       );
       if (call.ok && call.json && call.json.result) {
         const json = call.json;
@@ -1103,7 +1089,7 @@
           messages,
           currentBuildSummary: currentBuildSummary || ""
         },
-        32000
+        22000
       );
       if (call.ok && call.json && call.json.result && call.json.result.spec) {
         const json = call.json;

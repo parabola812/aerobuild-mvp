@@ -137,7 +137,7 @@ async function discoverModels(apiKey) {
   return Array.from(new Set([envModel, ...fallbackDefaults].filter(Boolean)));
 }
 
-async function callModelOnce(endpoint, systemInstruction, userPrompt, useZeroThinking, timeoutMs = 10000) {
+async function callModelOnce(endpoint, systemInstruction, userPrompt, useZeroThinking, timeoutMs = 6000) {
   const generationConfig = {
     temperature: 0.2,
     maxOutputTokens: 1536,
@@ -267,20 +267,22 @@ async function handler(req, res) {
           }\n누적 대화 및 수정 요청:\n${transcript}`
         : `현재 턴: ${turnCount}/3\n\n대화 내역:\n${transcript}`;
 
+    const TOTAL_BUDGET_MS = 18000;
     const reqStart = Date.now();
-    const discovered = (await discoverModels(apiKey)).slice(0, 8);
+    const discovered = (await discoverModels(apiKey)).slice(0, 5);
     const healthyModels = discovered.filter((m) => !isModelCooledDown(m));
     const cooledModels = discovered.filter((m) => isModelCooledDown(m));
     const candidateModels = [...healthyModels, ...cooledModels];
 
     const errorReasons = [];
-    for (const model of candidateModels) {
-      const remaining = 54000 - (Date.now() - reqStart);
-      if (remaining < 5000) {
-        errorReasons.push("서버 실행 시간 한도(54초) 도달");
+    for (let idx = 0; idx < candidateModels.length; idx += 1) {
+      const model = candidateModels[idx];
+      const remaining = TOTAL_BUDGET_MS - (Date.now() - reqStart);
+      if (remaining < 2500) {
+        errorReasons.push("서버 응답 대기 한도(18초) 초과");
         break;
       }
-      const perAttemptMs = Math.min(10000, remaining);
+      const perAttemptMs = Math.min(6000, remaining);
 
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         model
@@ -291,28 +293,27 @@ async function handler(req, res) {
         apiRes = await callModelOnce(endpoint, systemInstruction, userPrompt, true, perAttemptMs);
         if (apiRes.status === 400) {
           // 일부 모델이 thinkingConfig 필드를 미지원할 경우 제거 후 재시도
-          const retryRemaining = 54000 - (Date.now() - reqStart);
-          if (retryRemaining >= 4000) {
+          const retryRemaining = TOTAL_BUDGET_MS - (Date.now() - reqStart);
+          if (retryRemaining >= 3000) {
             apiRes = await callModelOnce(
               endpoint,
               systemInstruction,
               userPrompt,
               false,
-              Math.min(8000, retryRemaining)
+              Math.min(5000, retryRemaining)
             );
           }
-        } else if (apiRes.status === 503) {
-          // 일시적 서버 과부하(503): 0.7~1.4초 지터 대기 후 동일 모델 1회 재시도
-          const retryRemaining = 54000 - (Date.now() - reqStart);
-          if (retryRemaining >= 7000) {
-            const jitterMs = 700 + Math.floor(Math.random() * 700);
-            await new Promise((r) => setTimeout(r, jitterMs));
+        } else if (apiRes.status === 503 && idx === 0) {
+          // 1순위 모델 503 시에만 0.5초 대기 후 1회 빠르게 재시도, 나머지는 즉시 다음 모델로 폴백
+          const retryRemaining = TOTAL_BUDGET_MS - (Date.now() - reqStart);
+          if (retryRemaining >= 5500) {
+            await new Promise((r) => setTimeout(r, 500));
             apiRes = await callModelOnce(
               endpoint,
               systemInstruction,
               userPrompt,
               true,
-              Math.min(10000, 54000 - (Date.now() - reqStart))
+              Math.min(5000, TOTAL_BUDGET_MS - (Date.now() - reqStart))
             );
           }
         }
@@ -320,7 +321,7 @@ async function handler(req, res) {
         if (fetchErr.name === "AbortError") {
           setModelCooldown(model, 90 * 1000);
         }
-        errorReasons.push(`${model} ${fetchErr.name === "AbortError" ? "응답지연(10초 초과)" : "네트워크 오류"}`);
+        errorReasons.push(`${model} ${fetchErr.name === "AbortError" ? "응답지연(6초 초과)" : "네트워크 오류"}`);
         continue;
       }
 

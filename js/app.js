@@ -3056,13 +3056,6 @@
     const hoverDiffHtml = hoverDiff !== null
       ? `<span class="${hoverDiff >= -1.5 ? "retrofit-delta-up" : "retrofit-delta-down"}">(${hoverDiff >= 0 ? "+" : ""}${hoverDiff.toFixed(1)}분)</span>`
       : "";
-    const prioItems = [
-      { id: "balanced", label: "⚖ 균형 추천" },
-      { id: "flight_time", label: "⏱ 비행시간 최우선" },
-      { id: "portability", label: "🎒 휴대성·소형화" },
-      { id: "cost", label: "₩ 비용 최소화" },
-      { id: "thrust", label: "💨 강풍·고추력" }
-    ];
     resWrap.innerHTML = `
       ${aiNoteHtml}
       ${r.portabilityNote ? `<div class="retrofit-portability-note">ℹ️ ${escapeHtml(r.portabilityNote)}</div>` : ""}
@@ -3094,10 +3087,6 @@
         </div>
       </div>
       <div class="retrofit-refine-box">
-        <div class="retrofit-prio-row">
-          <span class="retrofit-prio-label">개조 기준 즉시 변경:</span>
-          ${prioItems.map((p) => `<button class="retrofit-prio-chip${retrofitPriority === p.id ? " active" : ""}" data-rprio="${p.id}" type="button">${p.label}</button>`).join("")}
-        </div>
         <div class="retrofit-input-row">
           <input id="retrofit-refine-input" type="text" placeholder="마음에 안 드는 점을 추가 요청하세요 (예: 비행시간 20분 이상, 배터리 더 큰 걸로, 예산 줄여줘)" />
           <button id="btn-refine-retrofit" class="btn-outline-sm" type="button">✦ 조건 반영 재분석</button>
@@ -3114,14 +3103,6 @@
         </div>
       </div>
     `;
-    resWrap.querySelectorAll("[data-rprio]").forEach((pb) => {
-      pb.addEventListener("click", () => {
-        const nextPrio = pb.dataset.rprio;
-        if (nextPrio === retrofitPriority) return;
-        retrofitPriority = nextPrio;
-        executeRetrofitWithCurrentSpec(true);
-      });
-    });
     const refBtn = document.getElementById("btn-refine-retrofit");
     const refInp = document.getElementById("retrofit-refine-input");
     if (refBtn && refInp) {

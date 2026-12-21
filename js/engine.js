@@ -856,8 +856,8 @@
                 : layoutPref !== "auto" &&
                   !(layoutPref === "quad_deadcat" && (mission === "cinematic" || mission === "long_range" || mission === "action_chase"));
             if (layoutPref !== "auto") {
-              if (frame.layoutType === layoutPref) score += isExplicitLayout ? 520 : 280;
-              else score -= isExplicitLayout ? 260 : 120;
+              if (frame.layoutType === layoutPref) score += isExplicitLayout ? 780 : 280;
+              else score -= isExplicitLayout ? 420 : 120;
             } else {
               if (mission === "research") {
                 if (frame.id === "frame_x500_quad") score += 620;
@@ -961,7 +961,38 @@
     }
 
     candidates.sort((a, b) => b.score - a.score);
-    const best = candidates[0];
+    let best = candidates[0];
+
+    // 파레토 지배 해 승격: 동일 기체 레이아웃·동등 이상 안전성 조건에서 더 저렴하고 비행시간도 더 긴 우월 조합이 있으면 자동 채택
+    if (best && candidates.length > 1) {
+      const bestPrice = best.evalRes.totalPrice;
+      const bestHover = best.evalRes.hoverTimeMin || 0;
+      const bestWarns = best.evalRes.warnings.length;
+      const bestOptTwr = best.evalRes.twrStatus === "optimal";
+      const bestTier = best.evalRes.regulation ? best.evalRes.regulation.tier : "";
+      const dominators = candidates.filter((c) => {
+        if (c === best) return false;
+        if (c.frame.layoutType !== best.frame.layoutType) return false;
+        if (c.evalRes.warnings.length > bestWarns) return false;
+        if (bestOptTwr && c.evalRes.twrStatus !== "optimal") return false;
+        if (bestTier && c.evalRes.regulation && c.evalRes.regulation.tier !== bestTier) return false;
+        const cPrice = c.evalRes.totalPrice;
+        const cHover = c.evalRes.hoverTimeMin || 0;
+        return (
+          cPrice <= bestPrice &&
+          cHover >= bestHover &&
+          (cPrice <= bestPrice * 0.97 || cHover >= bestHover + 0.8)
+        );
+      });
+      if (dominators.length > 0) {
+        dominators.sort((a, b) => {
+          const aGain = ((a.evalRes.hoverTimeMin || 0) - bestHover) * 60000 + (bestPrice - a.evalRes.totalPrice);
+          const bGain = ((b.evalRes.hoverTimeMin || 0) - bestHover) * 60000 + (bestPrice - b.evalRes.totalPrice);
+          return bGain - aGain;
+        });
+        best = dominators[0];
+      }
+    }
 
     // 최선 조합이 전혀 없을 경우 최소한 호환 오류 없는 첫 조합 또는 기본 안전망
     if (!best) {
@@ -1203,7 +1234,7 @@
       const optMidTwr = (baseWind.minTwr + baseWind.optMaxTwr) / 2;
 
       for (const motor of mList) {
-        const key = `${frame.id}::${motor.id}`;
+        const key = `${frame.id}|${motor.id}`;
         const pList =
           (index.propsByFrameMotor && index.propsByFrameMotor[key]) ||
           (data.parts.prop || []).filter(
@@ -1281,7 +1312,7 @@
             payload: payPart ? payPart.id : state.selected.payload
           };
 
-          const ev = evaluateBuild(data, { ...state, selected: candSelected });
+          const ev = evaluateBuild(data, { ...state, selected: candSelected, excluded: { ...excluded } });
           if (ev.errors.length > 0) continue;
 
           let diffCount = 0;
@@ -1330,7 +1361,7 @@
       }
     });
 
-    return { ok: true, selected: winner.selected, changes, evalResult: winner.evalResult };
+    return { ok: true, selected: winner.selected, excluded: { ...excluded }, changes, evalResult: winner.evalResult };
   }
 
   /**
@@ -1379,13 +1410,17 @@
     const rawTargetPayloadG = Math.max(0, Number(s.targetPayloadG) || 0);
     const explicitMinHover = Math.max(0, Number(s.minFlightTimeMin) || 0);
 
-    // 실사용 최소 비행시간 하한선 (비행시간 1/7 급감 같은 비현실 조합 차단)
-    const missionFloor =
+    // 실사용 최소 비행시간 하한선 (비행시간 1/7 급감 차단, 단 기준 기체 자체가 10분 미만인 대형 방제·물류 기체는 기준의 90% 하한 허용)
+    const rawMissionFloor =
       mission === "action_chase" || mission === "ultra_light" || weightTarget === "under250g"
         ? 6
         : mission === "inspection" || mission === "heavy_lift" || mission === "long_range"
         ? 10
         : 8;
+    const missionFloor =
+      baseHoverMin > 0 && baseHoverMin < rawMissionFloor
+        ? Math.max(6, Math.round(baseHoverMin * 0.9 * 10) / 10)
+        : rawMissionFloor;
     const baseProtectFloor =
       mission === "action_chase" || mission === "ultra_light" || weightTarget === "under250g" || baseHoverMin <= 0
         ? 0
@@ -1717,6 +1752,29 @@
     });
 
     const fullBuildCost = retrofitCost + savedCost;
+    let portabilityNote = "";
+    if (priority === "portability" || s.preferFoldable) {
+      const winFrame = best.evalResult && best.evalResult.selectedParts ? best.evalResult.selectedParts.frame : null;
+      const winIsFoldable = winFrame
+        ? /접이식|폴더블|폴딩|fold/i.test(`${winFrame.name || ""} ${(winFrame.detail && winFrame.detail.dims) || ""} ${(winFrame.detail && winFrame.detail.pros) || ""}`)
+        : false;
+      if (!winIsFoldable) {
+        portabilityNote = locks.frame
+          ? "프레임이 잠겨 있어 접이식 프레임으로 교체할 수 없습니다. 접이식 기체로 바꾸려면 프레임 잠금을 해제하고 다시 분석해 보세요."
+          : "현재 체급·호환 조건에 맞는 접이식 프레임이 카탈로그에 없어 기존 비접이식 프레임을 유지했습니다.";
+      }
+    }
+    let roiNote = "";
+    const hoverGainMin = (best.evalResult.hoverTimeMin || 0) - baseHoverMin;
+    if (retrofitCost > 0 && fullBuildCost > 0) {
+      const ratioPct = Math.round((retrofitCost / fullBuildCost) * 100);
+      if (ratioPct >= 55) {
+        roiNote = `개조 비용이 신규 기체 구매가의 ${ratioPct}%에 달합니다. 예산 효율을 위해 신규 기체 도입과 비교해 보세요.`;
+      } else if (priority === "flight_time" && hoverGainMin > 0.1 && retrofitCost / hoverGainMin >= 100000) {
+        const costPerMin = Math.round(retrofitCost / hoverGainMin);
+        roiNote = `비행시간 +${hoverGainMin.toFixed(1)}분 증가에 ${retrofitCost.toLocaleString()}원(분당 약 ${costPerMin.toLocaleString()}원)이 소요됩니다. 투자 대비 효용을 고려해 배터리 단독 교체나 조건 조정도 검토해 보세요.`;
+      }
+    }
     return {
       feasible: true,
       build: best.state,
@@ -1730,6 +1788,8 @@
       retrofitCost,
       fullBuildCost,
       savedCost,
+      portabilityNote,
+      roiNote,
       customPayloadG: best.state.customPayloadG,
       customPayloadNote: s.customPayloadNote || ""
     };

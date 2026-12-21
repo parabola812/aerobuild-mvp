@@ -144,6 +144,8 @@
     else if (/단시간|기동|짧게/.test(text) || wantBudgetLight) flightTimeGoal = "short";
 
     const excludeFc = /보유.*pixhawk|pixhawk.*보유|fc.*제외|fc.*빼|자체\s*fc/.test(text);
+    const excludeEsc = /보유.*esc|esc.*보유|esc.*제외|esc.*빼|자체\s*esc/.test(text);
+    const excludePower = /보유.*(?:파워|pdb|pmu)|(?:파워|pdb|pmu).*(?:보유|제외|빼)/.test(text);
     const excludeNav = isIndoor || /gps.*제외|gps.*빼/.test(text);
     const specEq = detectCustomSpecialtyEquipment(text);
     const inferredPt = inferCatalogPayloadType(text);
@@ -306,8 +308,8 @@
           weightTarget: explicitWeightTarget
         },
         exclude: {
-          esc: false,
-          power: false,
+          esc: excludeEsc,
+          power: excludePower,
           fc: excludeFc,
           nav: excludeNav,
           payload: excludePayload
@@ -677,6 +679,14 @@
       s.targetPayloadG = 0;
     }
 
+    if (/보유.*esc|esc.*보유|esc.*제외|esc.*빼|자체\s*esc/i.test(userText)) {
+      s.exclude = s.exclude || {};
+      s.exclude.esc = true;
+    }
+    if (/보유.*(?:파워|pdb|pmu)|(?:파워|pdb|pmu).*(?:보유|제외|빼)/i.test(userText)) {
+      s.exclude = s.exclude || {};
+      s.exclude.power = true;
+    }
     s.explicit = {
       layout: explicitLayout,
       propInch: explicitPropInch,

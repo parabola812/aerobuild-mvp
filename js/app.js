@@ -1494,6 +1494,8 @@
     const badge = document.getElementById(badgeId);
     if (!badge) return;
     if (diff === null || diff === undefined || Math.abs(diff) < 0.005) {
+      badge.textContent = "";
+      badge.className = "metric-delta";
       return;
     }
     const sign = diff > 0 ? "+" : "-";
@@ -2495,7 +2497,66 @@
   }
   syncCompareButtonCount();
 
+  // ---------------- 비차단형 토스트 알림 & 전역 Esc 모달 닫기 ----------------
+  let toastTimer = null;
+  function showToast(message, type) {
+    let el = document.getElementById("ab-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "ab-toast";
+      el.className = "ab-toast";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      document.body.appendChild(el);
+    }
+    el.textContent = message;
+    el.className = `ab-toast show${type ? ` ${type}` : ""}`;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove("show");
+    }, 2400);
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const modalIds = [
+      "exclude-confirm-modal",
+      "auth-modal",
+      "detail-modal",
+      "about-modal",
+      "quote-modal",
+      "compare-modal",
+      "hangar-modal"
+    ];
+    for (const id of modalIds) {
+      const m = document.getElementById(id);
+      if (m && !m.classList.contains("hidden")) {
+        m.classList.add("hidden");
+        return;
+      }
+    }
+    const refinePopup = document.getElementById("ai-refine-popup");
+    if (state.refineOpen || (refinePopup && !refinePopup.classList.contains("hidden"))) {
+      state.refineOpen = false;
+      if (refinePopup) refinePopup.classList.add("hidden");
+    }
+  });
+
   // ---------------- 3D 스페어 교체 모드 & 장바구니 ----------------
+  const SPARE_CART_KEY = "aerobuild-spare-cart-v1";
+  function saveSpareCart() {
+    try { localStorage.setItem(SPARE_CART_KEY, JSON.stringify(state.spareCart)); } catch (_) {}
+  }
+  try {
+    const rawCart = localStorage.getItem(SPARE_CART_KEY);
+    if (rawCart) {
+      const parsedCart = JSON.parse(rawCart);
+      if (Array.isArray(parsedCart)) {
+        state.spareCart = parsedCart.filter((it) => it && it.partId && it.qty > 0);
+      }
+    }
+  } catch (_) {}
+
   function renderSpareCartBar() {
     const bar = document.getElementById("spare-cart-bar");
     const itemsEl = document.getElementById("spare-cart-items");
@@ -2526,14 +2587,36 @@
     itemsEl.innerHTML = state.spareCart
       .map(
         (it, idx) =>
-          `<span class="spare-chip"><span>${escapeHtml(it.catLabel)}: ${escapeHtml(it.partName)}</span><span class="spare-chip-qty">×${it.qty}</span><button class="spare-chip-rm" data-rm-spare="${idx}" type="button" title="제거">✕</button></span>`
+          `<span class="spare-chip"><span>${escapeHtml(it.catLabel)}: ${escapeHtml(it.partName)}</span><button class="spare-qty-btn" data-dec-spare="${idx}" type="button" title="수량 감소">−</button><span class="spare-chip-qty">×${it.qty}</span><button class="spare-qty-btn" data-inc-spare="${idx}" type="button" title="수량 증가">+</button><button class="spare-chip-rm" data-rm-spare="${idx}" type="button" title="제거">✕</button></span>`
       )
       .join("");
+    itemsEl.querySelectorAll("[data-dec-spare]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.dataset.decSpare);
+        if (!Number.isNaN(i) && state.spareCart[i]) {
+          state.spareCart[i].qty -= 1;
+          if (state.spareCart[i].qty <= 0) state.spareCart.splice(i, 1);
+          saveSpareCart();
+          renderSpareCartBar();
+        }
+      });
+    });
+    itemsEl.querySelectorAll("[data-inc-spare]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.dataset.incSpare);
+        if (!Number.isNaN(i) && state.spareCart[i]) {
+          state.spareCart[i].qty += 1;
+          saveSpareCart();
+          renderSpareCartBar();
+        }
+      });
+    });
     itemsEl.querySelectorAll("[data-rm-spare]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const i = Number(btn.dataset.rmSpare);
         if (!Number.isNaN(i)) {
           state.spareCart.splice(i, 1);
+          saveSpareCart();
           renderSpareCartBar();
         }
       });
@@ -2545,13 +2628,16 @@
     spareModeBtn.addEventListener("click", () => {
       state.spareMode = !state.spareMode;
       renderSpareCartBar();
+      showToast(state.spareMode ? "스페어 모드 ON — 3D 부품을 클릭해 담으세요." : "스페어 모드를 종료했습니다.");
     });
   }
   const clearSpareBtn = document.getElementById("btn-clear-spare");
   if (clearSpareBtn) {
     clearSpareBtn.addEventListener("click", () => {
       state.spareCart = [];
+      saveSpareCart();
       renderSpareCartBar();
+      showToast("스페어 장바구니를 비웠습니다.");
     });
   }
   const openSpareQuoteBtn = document.getElementById("btn-open-spare-quote");
@@ -2962,6 +3048,8 @@
     ];
     resWrap.innerHTML = `
       ${aiNoteHtml}
+      ${r.portabilityNote ? `<div class="retrofit-portability-note">ℹ️ ${escapeHtml(r.portabilityNote)}</div>` : ""}
+      ${r.roiNote ? `<div class="retrofit-portability-note">💡 ${escapeHtml(r.roiNote)}</div>` : ""}
       <div class="retrofit-savings-banner">
         <div>
           <div class="retrofit-cost-main">개조 추가 비용 ${r.retrofitCost.toLocaleString()}원</div>
@@ -3323,6 +3411,7 @@
       }
       try { window.history.replaceState(null, "", shareUrl); } catch (_) {}
       shareBtn.textContent = "링크 복사됨!";
+      showToast("설계 공유 링크가 클립보드에 복사되었습니다.", "success");
       setTimeout(() => { shareBtn.textContent = "공유 링크"; }, 1500);
     });
   }
@@ -3350,7 +3439,9 @@
             qty: 1
           });
         }
+        saveSpareCart();
         renderSpareCartBar();
+        showToast(`${catLabel}: ${part.name} 스페어 담김`, "success");
         return;
       }
       state.openCategory = catId;

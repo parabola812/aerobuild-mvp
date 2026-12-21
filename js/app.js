@@ -1769,6 +1769,7 @@
           mode: "refine",
           currentBuildSummary,
           prevSpec: state.aiMeta && state.aiMeta.spec ? state.aiMeta.spec : null,
+          prevExcluded: { ...state.excluded },
           allowFallback: Boolean(options.allowFallback),
           forceLocal: Boolean(options.forceLocal)
         }
@@ -1789,10 +1790,9 @@
 
       const diffs = diffSelectedParts(prevSnap, state.selected, state.excluded);
       const summaryMsg =
-        (res.spec && res.spec.rationale) ||
-        (diffs.length > 0
-          ? `요청 사항을 반영해 ${diffs.length}개 모듈을 업데이트했습니다.`
-          : "현재 구성이 이미 요청 조건에 가장 적합하여 기존 부품을 유지했습니다.");
+        diffs.length > 0
+          ? (res.spec && res.spec.rationale) || `요청 사항을 반영해 ${diffs.length}개 모듈을 업데이트했습니다.`
+          : "현재 구성이 이미 요청 조건에 가장 적합하거나 물리적 호환 범위상 기존 부품을 유지했습니다.";
 
       state.messages.push({
         role: "assistant",

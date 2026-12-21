@@ -719,6 +719,7 @@
   function selectNavId(spec, exclude) {
     if (exclude.nav) return null;
     if (spec.indoorNoGps) return "nav_elrs_only";
+    if (spec.costPriority && !spec.requireRtk) return "nav_m10_elrs";
     if (spec.mission === "ultra_light" || spec.weightTarget === "under250g") return "nav_m10_elrs";
     if (
       spec.mission === "ultra_heavy" ||
@@ -752,12 +753,14 @@
     const flightTimeGoal = s.flightTimeGoal || "standard";
     const weightTarget = s.weightTarget || "any";
     const targetPropInch = Number(s.targetPropInch) || 0;
+    const targetMotorCount = Number(s.targetMotorCount) || 0;
+    const costPriority = Boolean(s.costPriority);
     const rawCustomPayloadG = Math.max(0, Number(s.customPayloadG) || 0);
     const rawTargetPayloadG = Math.max(0, Number(s.targetPayloadG) || 0);
     const purpose = s.purpose === "commercial" ? "commercial" : "nonprofit";
     const labor = s.labor || (exclude.fc || exclude.nav ? "barebone" : "rtf");
     const preferDeadcat = s.preferDeadcat !== false;
-    const redundancy = Boolean(s.redundancy);
+    const redundancy = targetMotorCount === 4 ? false : Boolean(s.redundancy);
 
     const payloadId = selectPayloadId(data, { ...s, targetPayloadG: rawTargetPayloadG }, exclude);
     if (!payloadId) exclude.payload = true;
@@ -848,7 +851,11 @@
               score += evalRes.totalWeightG > 25000 ? 600 : -1250;
             }
 
-            // 3) 기체 구조(Layout) 적합성
+            // 3) 기체 구조(Layout) 및 모터 수 적합성
+            if (targetMotorCount > 0) {
+              if (frame.motorCount === targetMotorCount) score += 920;
+              else score -= 920;
+            }
             const explicitMeta = s.explicit || {};
             const isExplicitLayout =
               typeof explicitMeta.layout === "boolean"
@@ -857,11 +864,12 @@
                   !(layoutPref === "quad_deadcat" && (mission === "cinematic" || mission === "long_range" || mission === "action_chase"));
             if (layoutPref !== "auto") {
               if (frame.layoutType === layoutPref) score += isExplicitLayout ? 780 : 280;
+              else if (targetMotorCount === 4 && frame.motorCount === 4) score += 40;
               else score -= isExplicitLayout ? 420 : 120;
             } else {
               if (mission === "research") {
                 if (frame.id === "frame_x500_quad") score += 620;
-                else if (frame.id === "frame_y6_550") score += 360;
+                else if (frame.id === "frame_y6_550" && targetMotorCount !== 4) score += 360;
                 if (frame.wheelbaseMm < 400) score -= 350;
               } else if (mission === "education" && (weightTarget === "any" || weightTarget === "under2kg")) {
                 if (frame.layoutType === "quad_x" && frame.wheelbaseMm <= 265) score += 260;
@@ -869,13 +877,13 @@
               if (redundancy) score += frame.redundancy ? 220 : -180;
               if ((mission === "cinematic" || mission === "long_range" || mission === "action_chase") && preferDeadcat) {
                 if (frame.layoutType === "quad_deadcat") score += 170;
-                else if (frame.layoutType === "coax_y6") score += 140;
+                else if (frame.layoutType === "coax_y6" && targetMotorCount !== 4) score += 140;
               }
-              if (mission === "inspection" && (frame.layoutType === "hexa_6" || frame.layoutType === "coax_x8")) {
+              if (mission === "inspection" && targetMotorCount !== 4 && (frame.layoutType === "hexa_6" || frame.layoutType === "coax_x8")) {
                 score += 170;
               }
-              if (mission === "ultra_heavy" && frame.motorCount >= 6) score += 160;
-              if (mission === "heavy_lift" && (frame.layoutType === "coax_x8" || frame.layoutType === "octa_8")) {
+              if (mission === "ultra_heavy" && targetMotorCount !== 4 && frame.motorCount >= 6) score += 160;
+              if (mission === "heavy_lift" && targetMotorCount !== 4 && (frame.layoutType === "coax_x8" || frame.layoutType === "octa_8")) {
                 score += 160;
               }
             }
@@ -936,11 +944,11 @@
             if (mission === "action_chase" && prop.blades === 3) score += 55;
             if (mission === "ultra_light" && frame.wheelbaseMm <= 215) score += 120;
 
-            // 7) 과스펙·불필요한 비용 억제 (동일 성능이면 적정 체급 우선)
+            // 7) 과스펙·불필요한 비용 억제 (동일 성능이면 적정 체급 우선, 비용절감 요청 시 가중치 강화)
             if (effectivePayloadG > 0 && effectivePayloadG <= 500 && frame.wheelbaseMm > 750 && targetPropInch === 0) {
               score -= 220;
             }
-            score -= evalRes.totalPrice / 60000;
+            score -= evalRes.totalPrice / (costPriority ? 14000 : 60000);
             score -= frame.wheelbaseMm / 95;
 
             candidates.push({

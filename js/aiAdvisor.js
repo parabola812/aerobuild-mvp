@@ -630,13 +630,14 @@
     return 0;
   }
 
-  function sanitizeRemoteSpec(rawSpec, messages) {
+  function sanitizeRemoteSpec(rawSpec, messages, opts) {
     const s = JSON.parse(JSON.stringify(rawSpec || {}));
-    const uText = (messages || [])
-      .filter((m) => m.role === "user")
-      .map((m) => m.text)
-      .join(" ")
-      .toLowerCase();
+    const options = opts || {};
+    const isRefine = options.mode === "refine";
+    const userMsgs = (messages || []).filter((m) => m.role === "user");
+    const uText = userMsgs.map((m) => m.text).join(" ").toLowerCase();
+    const lastUserText = userMsgs.length ? String(userMsgs[userMsgs.length - 1].text || "").toLowerCase() : uText;
+    const activeText = isRefine ? lastUserText : uText;
 
     // 비표준 enum 문자열을 엔진 규격으로 정규화 (매칭 누락 방지)
     const validMissions = new Set([
@@ -695,13 +696,13 @@
     s.targetPayloadG = Math.max(0, parseNumericValue(s.targetPayloadG));
     s.targetPropInch = Math.max(0, parseNumericValue(s.targetPropInch));
 
-    const explicitLayout = /데드캣|deadcat|true-x|헥사|hexa|동축|x8|y6|옥타|octa|8모터|6모터/.test(uText);
-    const explicitPropInch = /(\d+(?:\.\d+)?)\s*(?:인치|inch|")/i.test(uText);
-    const wantTier1 = /1종/.test(uText);
-    const wantTier2 = /2종/.test(uText);
-    const wantTier3 = /3종/.test(uText);
-    const wantUltra = /250g|초경량|무자격/.test(uText);
-    const wantTier4 = /2kg|4종/.test(uText);
+    const explicitLayout = /데드캣|deadcat|true-x|헥사|hexa|동축|x8|y6|옥타|octa|8모터|6모터|4모터|쿼드|quad/.test(activeText);
+    const explicitPropInch = /(\d+(?:\.\d+)?)\s*(?:인치|inch|")/i.test(activeText);
+    const wantTier1 = /1종/.test(activeText);
+    const wantTier2 = /2종/.test(activeText);
+    const wantTier3 = /3종/.test(activeText);
+    const wantUltra = /250g|초경량|무자격/.test(activeText);
+    const wantTier4 = /2kg|4종/.test(activeText);
     const explicitWeightTarget = Boolean(wantUltra || wantTier4 || wantTier3 || wantTier2 || wantTier1);
 
     // 사용자가 명시한 1~4종 체급을 Gemini 오인(예: 2종 -> under2kg)보다 우선 보정
@@ -710,7 +711,46 @@
     else if (wantTier3) s.weightTarget = "tier3";
     else if (wantUltra) s.weightTarget = "under250g";
     else if (wantTier4) s.weightTarget = "under2kg";
-    else if (!explicitWeightTarget) s.weightTarget = "any";
+    else if (!isRefine && !explicitWeightTarget) s.weightTarget = "any";
+
+    // 사용자가 인치 수를 직접 말하지 않았는데 AI가 환각 프롭 크기(예: 12인치 4모터)를 넣은 경우 제거
+    if (!explicitPropInch) {
+      s.targetPropInch = 0;
+    }
+
+    // 최신 수정 발화의 모터 수·비용절감·비행시간 유지 의도를 물리 솔버에 강제 전달
+    if (/4모터|4축|쿼드|quad/.test(activeText) && !/6모터|헥사|8모터|옥타|x8|y6/.test(activeText)) {
+      s.targetMotorCount = 4;
+      s.redundancy = false;
+      if (!/데드캣|deadcat/.test(activeText) && s.layoutPreference === "quad_deadcat") {
+        s.layoutPreference = "auto";
+      }
+    } else if (/6모터|헥사|hexa|y6/.test(activeText) && !/4모터|8모터|옥타|x8/.test(activeText)) {
+      s.targetMotorCount = 6;
+    } else if (/8모터|옥타|octa|x8/.test(activeText)) {
+      s.targetMotorCount = 8;
+    }
+    if (/가격.*낮|비용.*낮|비용.*절감|예산.*줄|예산.*낮|저렴|싸게|가성비|다운그레이드/.test(activeText)) {
+      s.costPriority = true;
+      s.requireRtk = /rtk/.test(activeText);
+    }
+    if (/비행시간.*유지|비행시간.*길|비행시간.*늘|장시간|오래/.test(activeText)) {
+      s.flightTimeGoal = "long";
+    }
+
+    // 추가 수정 모드에서는 직전 설계의 제외(자체 보유) 상태를 사용자가 복원 요청하지 않는 한 유지
+    if (isRefine && options.prevExcluded) {
+      s.exclude = s.exclude || {};
+      const prevEx = options.prevExcluded;
+      if (prevEx.payload && !/카메라|짐벌|라이다|lidar|열화상|미러리스|방제|물류|임무장비\s*(?:추가|장착|포함|복원)/.test(lastUserText)) {
+        s.exclude.payload = true;
+        s.payloadType = "none";
+      }
+      if (prevEx.fc && !/fc\s*(?:추가|장착|포함|복원)|픽스호크|pixhawk/.test(lastUserText)) s.exclude.fc = true;
+      if (prevEx.esc && !/esc\s*(?:추가|장착|포함|복원)/.test(lastUserText)) s.exclude.esc = true;
+      if (prevEx.power && !/(?:파워|pdb|pmu)\s*(?:추가|장착|포함|복원)/.test(lastUserText)) s.exclude.power = true;
+      if (prevEx.nav && !/gps|rtk|항법|수신기|실외|야외|rth|자동귀환/.test(lastUserText)) s.exclude.nav = true;
+    }
 
     // 사용자가 데드캣을 직접 요청하지 않았는데 카메라 존재만으로 강제 지정된 경우 auto로 완화
     if (!explicitLayout && s.layoutPreference === "quad_deadcat") {
@@ -828,7 +868,7 @@
             : null;
         if (resultObj.status === "ready" || resolvedSpec) {
           const baseSpec = resolvedSpec || extractSpecFromConversation(messages).spec;
-          const cleanSpec = sanitizeRemoteSpec(baseSpec, messages);
+          const cleanSpec = sanitizeRemoteSpec(baseSpec, messages, opts);
           const synth = synthesizeBuildAndScope(cleanSpec);
           return {
             source: "gemini",
@@ -1049,14 +1089,24 @@
       base.explicit.layout = true;
       base.preferDeadcat = true;
       changes.push("데드캣 화각 확보 구조 적용");
-    } else if (/true-x|쿼드/.test(t)) {
-      base.layoutPreference = "quad_x";
+    } else if (/true-x|쿼드|4모터|4축|quad/.test(t)) {
+      base.layoutPreference = /true-x/.test(t) ? "quad_x" : "auto";
+      base.targetMotorCount = 4;
       base.explicit.layout = true;
       base.redundancy = false;
-      changes.push("True-X 쿼드 구조 적용");
+      if (base.targetPropInch && base.targetPropInch > 11) {
+        base.targetPropInch = 0;
+        base.explicit.propInch = false;
+      }
+      changes.push("4모터 쿼드 구조 전환");
+    }
+    if (/가격.*낮|비용.*낮|비용.*절감|예산.*줄|예산.*낮|저렴|싸게|가성비/.test(t)) {
+      base.costPriority = true;
+      base.requireRtk = /rtk/.test(t);
+      changes.push("비용 절감 우선순위 적용");
     }
 
-    if (/비행시간.*길|비행시간.*늘|장시간|롱레인지|오래/.test(t)) {
+    if (/비행시간.*유지|비행시간.*길|비행시간.*늘|장시간|롱레인지|오래/.test(t)) {
       base.flightTimeGoal = "long";
       if (base.mission === "cinematic" || base.mission === "ultra_light") {
         base.mission = "long_range";

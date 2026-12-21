@@ -2012,7 +2012,10 @@
   }
 
   /**
-   * 드론원스톱 기체신고 참고용 기체 제원표 + 맞춤형 비행 전 안전점검표 데이터 생성
+   * 드론원스톱 민원절차 공식 서식용 데이터 생성
+   * - 1) 제원 및 성능표 (배터리 포함 자체중량 / 최대이륙중량 kg / 가로×세로×높이 mm)
+   * - 2) 초경량비행장치 소유 확인서 (자체 제작·부품 조립 신고용)
+   * - 3) 부품 구매목록 (증빙자료 엑셀/CSV 출력용)
    */
   function buildSpecSheetData(data, state, evalResult, authProfile) {
     const ev = evalResult || evaluateBuild(data, state);
@@ -2020,118 +2023,95 @@
     const frame = sp.frame;
     const motor = sp.motor;
     const prop = sp.prop;
-    const esc = sp.esc;
-    const power = sp.power;
-    const fc = sp.fc;
     const bat = sp.battery;
-    const nav = sp.nav;
     const pay = sp.payload;
     const reg = ev.regulation || {};
     const excluded = (state && state.excluded) || {};
     const customPayloadG = Math.max(0, Number(state && state.customPayloadG) || 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const ym = today.slice(2, 7).replace("-", "");
 
+    // 항공안전법·드론원스톱 기준:
+    // - 자체중량: 연료·장비·화물 제외, 단 무인동력비행장치는 배터리 무게를 자체중량에 포함
+    // - 최대이륙중량: 임무장비·화물 포함 이륙중량
     const mtowG = Math.round(Number(ev.totalWeightG) || 0);
-    const batWeightG = bat ? Math.round(Number(bat.weightG) || 0) : 0;
-    const dryWeightG = Math.max(0, mtowG - batWeightG);
+    const payWeightG = !excluded.payload && pay ? Math.round(Number(pay.weightG) || 0) : 0;
+    const dryWeightWithBatG = Math.max(0, mtowG - payWeightG - customPayloadG);
+    const formatKg = (g) => {
+      const kg = g / 1000;
+      return Number(kg.toFixed(3)).toString();
+    };
+    const dryWeightKg = formatKg(dryWeightWithBatG);
+    const mtowKg = formatKg(mtowG);
+
+    // 가로×세로×높이(mm) 추정: 축간거리 + 프로펠러 직경(mm) 기준
+    const wb = frame ? Number(frame.wheelbaseMm) || 500 : 500;
+    const propMm = prop ? Math.round(Number(prop.diameterInch) * 25.4) : 254;
     const motorCount = frame ? Number(frame.motorCount) || 4 : 4;
-    const configLabel =
-      frame && frame.coaxial
-        ? `${motorCount}모터 동축 멀티콥터`
-        : motorCount === 8
-        ? "옥토콥터 (8축)"
-        : motorCount === 6
-        ? "헥사콥터 (6축)"
-        : "쿼드콥터 (4축)";
+    const isQuad = motorCount === 4;
+    const spanMm = Math.round((isQuad ? wb * 0.707 : wb) + propMm);
+    const heightMm =
+      wb >= 1100 ? 480 : wb >= 800 ? 360 : wb >= 500 ? 260 : wb >= 320 ? 150 : 95;
+    const dimsMm = `${spanMm}×${spanMm}×${heightMm}`;
 
-    const maxThrustKgf = ev.totalThrustG ? (ev.totalThrustG / 1000).toFixed(2) : "-";
-    const batWh = bat ? ((Number(bat.cells) * 3.7 * Number(bat.capacityMah)) / 1000).toFixed(1) : "-";
-    const title =
-      (state && state.aiMeta && state.aiMeta.spec && state.aiMeta.spec.summaryTitle) ||
-      (frame ? `${frame.name} 커스텀 기체` : "AeroBuild 설계 기체");
+    const frameCode = frame ? frame.id.replace(/^frame_/, "").toUpperCase().slice(0, 8) : "CUSTOM";
+    const modelName = frame ? `AeroBuild_${frame.name.replace(/^Aero-/, "").split(" ")[0]}` : "AeroBuild_멀티콥터";
+    const serialNo = `AB-${ym}-${frameCode}-01`;
 
-    const rows = [
-      { label: "기체 형식 / 분류", value: `무인멀티콥터 · ${configLabel}` },
-      { label: "항공안전법 체급", value: `${reg.tier || "-"} (${state && state.purpose === "commercial" ? "영리" : "비영리"})` },
-      { label: "자체 중량 (배터리 제외)", value: `${dryWeightG.toLocaleString()} g (${(dryWeightG / 1000).toFixed(2)} kg)` },
-      { label: "최대 이륙중량 (MTOW)", value: `${mtowG.toLocaleString()} g (${(mtowG / 1000).toFixed(2)} kg)` },
-      { label: "축간 거리 (Wheelbase)", value: frame ? `${frame.wheelbaseMm} mm (${frame.name})` : "-" },
-      { label: "프로펠러 규격", value: prop ? `${prop.diameterInch}인치 ${prop.blades}엽 (${prop.name})` : "-" },
-      { label: "추진 모터 / 최대 추력", value: motor ? `${motor.name} × ${motorCount}EA · 최대 ${maxThrustKgf} kgf` : "-" },
-      { label: "추중비 / 예상 호버링", value: ev.twr ? `${ev.twr.toFixed(2)} : 1 · ${ev.hoverTimeMin ? ev.hoverTimeMin.toFixed(1) + "분" : "-"}` : "-" },
-      { label: "배터리 전원", value: bat ? `${bat.name} (${bat.cells}S · ${bat.capacityMah}mAh · ${batWh}Wh)` : "-" },
-      { label: "비행제어(FC) / ESC", value: `${excluded.fc ? "보유품 사용" : fc ? fc.name : "-"} / ${excluded.esc ? "보유품 사용" : esc ? esc.name : "-"}` },
-      { label: "항법·통신 (GNSS/RC)", value: excluded.nav ? "미장착 / 보유품" : nav ? nav.name : "-" },
-      {
-        label: "임무 장비 (Payload)",
-        value:
-          (excluded.payload ? "미장착" : pay ? pay.name : "미장착") +
-          (customPayloadG > 0 ? ` + 자체 탑재장비(${customPayloadG.toLocaleString()}g)` : "")
-      }
-    ];
+    // 부품 구매목록 (소유확인서 증빙자료 1. 구매목록.xlsx 양식 기준)
+    const purchaseRows = [];
+    let purchaseTotal = 0;
+    (data.categories || []).forEach((c) => {
+      const cid = c.id;
+      if (c.skippable && excluded[cid]) return;
+      const p = sp[cid];
+      if (!p) return;
+      const lt = getQtyAndUnit(cid, p, motorCount);
+      const qty = lt.qty;
+      const subtotal = lt.price;
+      const unitPrice = qty > 0 ? Math.round(subtotal / qty) : subtotal;
+      const catLabel = c.label.replace(/^\d+\.\s*/, "").split(" (")[0];
+      const brandMatch = (p.name || "").match(/^([A-Za-z0-9\-]+)/);
+      const maker = p.brand || (brandMatch ? brandMatch[1] : "AeroBuild 파트너");
+      purchaseTotal += subtotal;
+      purchaseRows.push({
+        date: today,
+        category: catLabel,
+        partName: p.name,
+        maker,
+        unitPrice,
+        qty,
+        subtotal,
+        vendor: "온라인 부품몰 / AeroBuild",
+        note: qty > 1 ? `${qty}EA` : "1SET"
+      });
+    });
 
-    // 기체 사양에 따른 맞춤형 비행 전 안전점검표
-    const checklist = [
-      { group: "기체 구조", text: "프로펠러 균열·변형 여부 및 회전방향(CW/CCW)·고정너트 체결 토크 확인" },
-      { group: "기체 구조", text: "프레임 암대·모터 마운트·랜딩기어 볼트 풀림 및 진동 댐퍼 상태 점검" },
-      { group: "전원·구동", text: "배터리 외관 팽창·커넥터 손상 여부 및 셀 간 전압 편차(0.05V 이내) 확인" },
-      { group: "조종·안전", text: "조종기 스틱·비행모드 스위치 및 통신 두절 시 페일세이프(RTH/착륙) 동작 확인" }
-    ];
-
-    if (bat && Number(bat.cells) >= 6) {
-      checklist.push({
-        group: "고전압 안전",
-        text: `${bat.cells}S 고전압 메인 커넥터(안티스파크) 접촉 상태 및 ESC 저전압 컷오프 기준 확인`
-      });
-    }
-    if (!excluded.nav && nav && !/elrs_only/i.test(nav.id || "")) {
-      checklist.push({
-        group: "항법·GNSS",
-        text: /rtk/i.test(nav.id || "")
-          ? "RTK 보정신호(FIX) 수신·위성 12개 이상 확보 및 홈포인트·나침반 간섭 점검"
-          : "GNSS 위성 10개 이상 수신·홈포인트 자동 갱신 및 나침반 캘리브레이션 상태 확인"
-      });
-    } else {
-      checklist.push({
-        group: "실내·비GPS",
-        text: "비GPS(자세/옵티컬) 운용 모드 확인 및 실내 장애물·이착륙 안전 반경 확보"
-      });
-    }
-    if (mtowG > 2000 || (state && state.purpose === "commercial")) {
-      checklist.push({
-        group: "법규·서류",
-        text: "드론원스톱 기체신고번호 기체 외부 부착, 조종자격증명 휴대 및 의무보험 유효기간 확인"
-      });
-    }
-    if (mtowG > 25000) {
-      checklist.push({
-        group: "1종 인허가",
-        text: "초경량비행장치 안전성인증서 및 공역별 비행승인서 현장 비치 확인"
-      });
-    }
-    const ownedList = ["esc", "power", "fc", "nav"]
-      .filter((k) => excluded[k])
-      .map((k) => ({ esc: "ESC", power: "전원모듈", fc: "FC", nav: "항법·통신" }[k]));
-    if (ownedList.length > 0) {
-      checklist.push({
-        group: "자체 보유품",
-        text: `자체 장착 부품(${ownedList.join(", ")}) 전원 극성·신호선 결선 및 펌웨어 파라미터 검증`
-      });
-    }
-    if (power && !excluded.power) {
-      checklist.push({
-        group: "비행 환경",
-        text: "비행 구역 공역(비행금지·관제권) 및 기상(풍속·강수·기온) 확인 후 시험 호버링(1m, 10초) 실시"
-      });
-    }
+    const partSummaryNames = purchaseRows.slice(0, 4).map((r) => r.category).join(", ");
+    const defaultReason =
+      "신규 무인멀티콥터 기체를 부품 개별 구매 및 자체 조립을 통해 제작하였기에 초경량비행장치 신고를 위해 소유 확인서를 제출합니다.";
+    const defaultRoute = `${today} 기준 온라인 전문 부품몰 등을 통해 ${partSummaryNames || "프레임, 모터, 프로펠러, 배터리"} 등 주요 부품을 구매하여 직접 조립·완성하였습니다. (세부 내역은 첨부 '부품 구매목록' 참조)`;
 
     return {
-      title,
-      ownerOrg: authProfile && authProfile.org ? authProfile.org : "미입력 (기관/개인)",
-      ownerName: authProfile && authProfile.name ? authProfile.name : "미입력",
-      date: new Date().toISOString().slice(0, 10),
-      rows,
+      date: today,
+      dateDot: today.replace(/-/g, "."),
+      modelName,
+      serialNo,
+      dryWeightKg,
+      mtowKg,
+      dimsMm,
+      maxSpeed: "",
+      engineType: "",
+      fuelWeight: "",
+      ownerOrg: authProfile && authProfile.org ? authProfile.org : "",
+      ownerName: authProfile && authProfile.name ? authProfile.name : "",
+      ownerPhone: "",
+      relation: "본인",
+      defaultReason,
+      defaultRoute,
       regulation: reg,
-      checklist
+      purchaseRows,
+      purchaseTotal
     };
   }
 

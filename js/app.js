@@ -2231,7 +2231,279 @@
     });
   }
 
-  // ---------------- 드론원스톱 기체 제원표 · 안전점검표 출력 모달 ----------------
+  // ---------------- 드론원스톱 초경량비행장치 민원서류 출력 모달 ----------------
+  const civilDocState = {
+    tab: "spec", // 'spec' | 'ownership' | 'purchase'
+    modelName: "",
+    serialNo: "",
+    dimsMm: "",
+    maxSpeed: "",
+    ownerName: "",
+    ownerPhone: "",
+    relation: "본인",
+    date: new Date().toISOString().slice(0, 10),
+    reason: "",
+    route: "",
+    lastBuildKey: ""
+  };
+
+  function syncCivilDocDefaults(sheet) {
+    const buildKey = `${sheet.modelName}|${sheet.dimsMm}|${sheet.mtowKg}`;
+    if (civilDocState.lastBuildKey !== buildKey) {
+      civilDocState.modelName = sheet.modelName;
+      civilDocState.serialNo = sheet.serialNo;
+      civilDocState.dimsMm = sheet.dimsMm;
+      civilDocState.reason = sheet.defaultReason;
+      civilDocState.route = sheet.defaultRoute;
+      civilDocState.lastBuildKey = buildKey;
+    }
+    if (!civilDocState.ownerName && sheet.ownerName) civilDocState.ownerName = sheet.ownerName;
+    if (!civilDocState.date) civilDocState.date = sheet.date;
+  }
+
+  function renderCivilDocPreview(sheet) {
+    const preview = document.getElementById("civil-doc-preview");
+    if (!preview) return;
+    const dateStr = civilDocState.date || sheet.date;
+    const dateDot = dateStr.replace(/-/g, ".");
+    const modelName = civilDocState.modelName || sheet.modelName;
+    const serialNo = civilDocState.serialNo || sheet.serialNo;
+    const dimsMm = civilDocState.dimsMm || sheet.dimsMm;
+    const maxSpeed = civilDocState.maxSpeed || "";
+    const ownerName = civilDocState.ownerName || "";
+    const ownerPhone = civilDocState.ownerPhone || "";
+    const relation = civilDocState.relation || "본인";
+    const reason = civilDocState.reason || sheet.defaultReason;
+    const route = civilDocState.route || sheet.defaultRoute;
+
+    if (civilDocState.tab === "spec") {
+      preview.innerHTML = `
+        <div class="gov-doc">
+          <div class="gov-top-note">“이 문서는 전산망에 의한 문서입니다.”</div>
+          <h2 class="gov-title">제원 및 성능표</h2>
+          <table class="gov-table gov-spec-table">
+            <colgroup>
+              <col style="width:7%" />
+              <col style="width:20%" />
+              <col style="width:28%" />
+              <col style="width:21%" />
+              <col style="width:24%" />
+            </colgroup>
+            <tbody>
+              <tr>
+                <th rowspan="4" class="gov-vert-th">주<br/>요<br/>제<br/>원</th>
+                <th>모델명</th>
+                <td>${escapeHtml(modelName)}</td>
+                <th>제작번호<br/>(시리얼넘버)</th>
+                <td class="mono">${escapeHtml(serialNo)}</td>
+              </tr>
+              <tr>
+                <th>*자체중량<br/>(kg)</th>
+                <td class="mono">${escapeHtml(sheet.dryWeightKg)}</td>
+                <th>최고속도</th>
+                <td>${escapeHtml(maxSpeed)}</td>
+              </tr>
+              <tr>
+                <th>*최대이륙중량<br/>(kg)</th>
+                <td class="mono">${escapeHtml(sheet.mtowKg)}</td>
+                <th>엔진형식</th>
+                <td></td>
+              </tr>
+              <tr>
+                <th>*가로×세로×높이<br/>(mm)</th>
+                <td class="mono">${escapeHtml(dimsMm)}</td>
+                <th>연료중량</th>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="gov-notes">
+            <p><strong>*별 표시는 필수입력 값이며, 고정 단위에 맞춰서 기재</strong></p>
+            <p class="gov-note-indent">ex) 단위환산 1g=0.001kg, 1kg=1000g, 0.01m=1cm=10mm, 1m=100cm=1000mm</p>
+            <p>-최고속도는 제작사 제원표상에 있으면 기재 (없으면 공란 처리)</p>
+            <p>-엔진형식은 엔진으로 구동하는 무인비행장치에 해당되면 기재 (모터는 제외)</p>
+            <p>-연료중량은 연료로 구동하는 무인비행장치에 해당되면 기재 (배터리는 제외)</p>
+            <p>-자체중량은 연료, 장비, 화물 등을 포함하지 않은 항공기의 중량(무인동력비행장치는 배터리 무게를 자체중량에 포함)</p>
+            <p>-최대이륙중량은 항공기가 이륙함에 있어 설계상·운영상의 한계를 벗어나지 않는 한도 내에서 최대 적재 가능한 중량</p>
+          </div>
+
+          <div class="gov-sign-block">
+            <div class="gov-sign-row"><span>작 성 자 :</span><strong>${escapeHtml(ownerName || "　　　　　")}</strong></div>
+            <div class="gov-sign-row"><span>연 락 처 :</span><strong class="mono">${escapeHtml(ownerPhone || "　　　　　")}</strong></div>
+            <div class="gov-sign-row"><span>소유자와의 관계 :</span><strong>${escapeHtml(relation)}</strong></div>
+            <div class="gov-sign-omit">서명생략</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (civilDocState.tab === "ownership") {
+      preview.innerHTML = `
+        <div class="gov-doc">
+          <div class="gov-top-note">“이 문서는 전산망에 의한 문서입니다.”</div>
+          <h2 class="gov-title">초경량비행장치 소유 확인서</h2>
+          <div class="gov-intro-notes">
+            <p>◇ 본 서류는 개인 간 중고 직거래, 구매업체 폐업 등으로 인해, 공식적으로 기체 및 소유자 정보 일치여부를 확인할 수 없을 경우, 부득이하게 최종적으로 제출받는 서류입니다.</p>
+            <p>◇ 세금계산서, 거래명세서, 계약서, 견적서(입금내역 포함), 인터넷 구매내역 확인 등으로 기체 및 소유자 정보 일치여부를 확인할 수 있는 경우에는 본 초경량비행장치 소유확인서가 아닌 관련 증빙서류를 제출해 주시면 되겠습니다.</p>
+          </div>
+
+          <div class="gov-sec-head">□ 비행장치 및 소유자 정보</div>
+          <table class="gov-table">
+            <colgroup>
+              <col style="width:22%" />
+              <col style="width:28%" />
+              <col style="width:22%" />
+              <col style="width:28%" />
+            </colgroup>
+            <tbody>
+              <tr>
+                <th>형식(모델명)</th>
+                <td>${escapeHtml(modelName)}</td>
+                <th>소유자</th>
+                <td>${escapeHtml(ownerName)}</td>
+              </tr>
+              <tr>
+                <th>제작번호(시리얼번호)</th>
+                <td class="mono">${escapeHtml(serialNo)}</td>
+                <th>구입(제작일자)</th>
+                <td class="mono">${escapeHtml(dateStr)}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="gov-sec-head">□ 소유확인 근거 및 증빙자료 제출</div>
+          <table class="gov-table gov-own-table">
+            <colgroup>
+              <col style="width:16%" />
+              <col style="width:84%" />
+            </colgroup>
+            <tbody>
+              <tr>
+                <th>주의</th>
+                <td class="gov-warn-cell">
+                  1. 이 서류를 제출하시는 경우에는 최소한의 증빙자료를 추가로 제출해 주셔야 합니다.<br/>
+                  2. 소유확인서를 제출하는 사유가 구체적이지 않고 추가증빙자료가 첨부되지 않을 경우, 신고처리가 반려(보완요구) 될 수 있습니다.
+                </td>
+              </tr>
+              <tr>
+                <th>내용기재</th>
+                <td class="gov-reason-cell">
+                  <div class="gov-q-label">1. 소유확인서 제출사유 기재</div>
+                  <div class="gov-q-body">${escapeHtml(reason)}</div>
+                  <div class="gov-q-label">2. 해당기체 구입일자(연도), 구입(보유) 경로, 판매자정보 등을 구체적으로 기술</div>
+                  <div class="gov-q-body">${escapeHtml(route)}</div>
+                </td>
+              </tr>
+              <tr>
+                <th>증빙자료</th>
+                <td class="gov-attach-cell">
+                  <div>증빙첨부 (별도 압축하여 첨부가능)</div>
+                  <div class="gov-attach-sub">※ 첨부 권장: 부품 구매목록(CSV/엑셀) · 부품 거래명세서/영수증 · 기체 실물 사진</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="gov-declare">
+            <p class="gov-declare-main">${escapeHtml(dateDot)}. 현재 해당 초경량비행장치를 소유하고 있음을 확인합니다.</p>
+            <p class="gov-declare-sub">※ 해당 소유 확인서는 장치신고 민원 확인용으로만 사용됩니다.</p>
+            <p class="gov-declare-sub">※ 허위 작성으로 인한 문제 발생 시 작성자(신청인)에 책임이 있음을 알려드립니다.</p>
+          </div>
+
+          <div class="gov-sign-block">
+            <div class="gov-sign-row"><span>신청일자 :</span><strong class="mono">${escapeHtml(dateDot)}</strong></div>
+            <div class="gov-sign-row"><span>소유자와의 관계 :</span><strong>${escapeHtml(relation)}</strong></div>
+            <div class="gov-sign-row"><span>신청인 성명 :</span><strong>${escapeHtml(ownerName || "　　　　　")}</strong></div>
+            <div class="gov-sign-row"><span>신청인 연락처 :</span><strong class="mono">${escapeHtml(ownerPhone || "　　　　　")}</strong></div>
+            <div class="gov-sign-omit">서명생략</div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    // purchase tab
+    preview.innerHTML = `
+      <div class="gov-doc">
+        <div class="gov-top-note">초경량비행장치 자체제작 소유확인서 첨부용 증빙자료</div>
+        <h2 class="gov-title">기체 부품 구매목록 (${escapeHtml(modelName)})</h2>
+        <div class="gov-purchase-meta">
+          <span>작성일: ${escapeHtml(dateStr)}</span>
+          <span>제작번호: ${escapeHtml(serialNo)}</span>
+          <span>소유자: ${escapeHtml(ownerName || "-")}</span>
+        </div>
+        <table class="gov-table gov-purchase-table">
+          <thead>
+            <tr>
+              <th>구매일자</th>
+              <th>구매 품목</th>
+              <th>세부제품명</th>
+              <th>제조사</th>
+              <th class="num">금액(원)</th>
+              <th class="num">수량</th>
+              <th class="num">총금액(원)</th>
+              <th>구매처</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sheet.purchaseRows
+              .map(
+                (r) => `<tr>
+                  <td class="mono">${escapeHtml(dateStr)}</td>
+                  <td>${escapeHtml(r.category)}</td>
+                  <td>${escapeHtml(r.partName)}</td>
+                  <td>${escapeHtml(r.maker)}</td>
+                  <td class="num mono">${r.unitPrice.toLocaleString()}</td>
+                  <td class="num mono">${r.qty}</td>
+                  <td class="num mono">${r.subtotal.toLocaleString()}</td>
+                  <td>${escapeHtml(r.vendor)}</td>
+                </tr>`
+              )
+              .join("")}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th colspan="6" style="text-align:right">합계 금액 (부가세 포함 기준)</th>
+              <th class="num mono">${sheet.purchaseTotal.toLocaleString()}</th>
+              <th></th>
+            </tr>
+          </tfoot>
+        </table>
+        <div class="gov-notes">
+          <p>※ 상단 <strong>구매목록 CSV (엑셀)</strong> 버튼으로 내려받아 실제 구매처·결제일자·영수증 링크를 보완한 뒤 소유 확인서와 함께 압축해 드론원스톱에 제출하세요.</p>
+        </div>
+      </div>
+    `;
+  }
+
+  function downloadPurchaseCsv() {
+    if (!engine.buildSpecSheetData) return;
+    const evalResult = engine.evaluateBuild(data, state);
+    const sheet = engine.buildSpecSheetData(data, state, evalResult, loadAuthProfile());
+    const dateStr = civilDocState.date || sheet.date;
+    const csvEsc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const header = ["구매일자", "구매 품목", "세부제품명", "제조사", "금액", "수량", "총금액", "구매처", "비고"];
+    const lines = [header.map(csvEsc).join(",")];
+    sheet.purchaseRows.forEach((r) => {
+      lines.push(
+        [dateStr, r.category, r.partName, r.maker, r.unitPrice, r.qty, r.subtotal, r.vendor, r.note].map(csvEsc).join(",")
+      );
+    });
+    lines.push(["", "", "", "", "", "합계", sheet.purchaseTotal, "", ""].map(csvEsc).join(","));
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `구매목록_${(civilDocState.modelName || sheet.modelName).replace(/[^\w가-힣\-]/g, "_")}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 500);
+    showToast("부품 구매목록 CSV 파일이 저장되었습니다.", "success");
+  }
+
   function openSpecSheetModal() {
     if (!engine.buildSpecSheetData) return;
     const modal = document.getElementById("spec-sheet-modal");
@@ -2239,61 +2511,89 @@
     if (!modal || !body) return;
     const evalResult = engine.evaluateBuild(data, state);
     const sheet = engine.buildSpecSheetData(data, state, evalResult, loadAuthProfile());
-    const reg = sheet.regulation || {};
+    syncCivilDocDefaults(sheet);
+
+    const csvBtn = document.getElementById("btn-download-purchase-csv");
+    if (csvBtn) csvBtn.classList.toggle("hidden", civilDocState.tab !== "purchase");
+    document.querySelectorAll(".civil-tab-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.civilTab === civilDocState.tab);
+    });
 
     body.innerHTML = `
-      <div class="spec-doc">
-        <div class="spec-doc-head">
-          <div>
-            <div class="spec-doc-kicker">AEROBUILD TECHNICAL SPEC SHEET · 드론원스톱 기체신고 참고용</div>
-            <h2 class="spec-doc-title">${escapeHtml(sheet.title)}</h2>
-          </div>
-          <div class="spec-doc-meta mono">
-            <div>작성일: ${escapeHtml(sheet.date)}</div>
-            <div>소유자: ${escapeHtml(sheet.ownerOrg)} / ${escapeHtml(sheet.ownerName)}</div>
-          </div>
+      <div class="civil-edit-bar no-print">
+        <div class="civil-edit-grid">
+          <label class="stmt-ctrl">
+            <span>모델명</span>
+            <input id="cd-model" type="text" value="${escapeHtml(civilDocState.modelName)}" />
+          </label>
+          <label class="stmt-ctrl">
+            <span>제작번호 (S/N)</span>
+            <input id="cd-serial" type="text" value="${escapeHtml(civilDocState.serialNo)}" />
+          </label>
+          <label class="stmt-ctrl">
+            <span>가로×세로×높이 (mm)</span>
+            <input id="cd-dims" type="text" value="${escapeHtml(civilDocState.dimsMm)}" />
+          </label>
+          <label class="stmt-ctrl">
+            <span>작성자 / 소유자 성명</span>
+            <input id="cd-owner" type="text" placeholder="예: 홍길동" value="${escapeHtml(civilDocState.ownerName)}" />
+          </label>
+          <label class="stmt-ctrl">
+            <span>연락처</span>
+            <input id="cd-phone" type="text" placeholder="예: 010-0000-0000" value="${escapeHtml(civilDocState.ownerPhone)}" />
+          </label>
+          <label class="stmt-ctrl">
+            <span>제작(신청)일자</span>
+            <input id="cd-date" type="date" value="${escapeHtml(civilDocState.date)}" />
+          </label>
         </div>
-
-        <div class="spec-section-title">1. 기체 제원 요약 (항공안전법 신고·제원 기재 항목)</div>
-        <table class="spec-table">
-          <tbody>
-            ${sheet.rows
-              .map(
-                (r) => `<tr><th>${escapeHtml(r.label)}</th><td>${escapeHtml(r.value)}</td></tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
-
-        <div class="spec-section-title">2. 국내 항공안전법 적용 판별</div>
-        <div class="spec-reg-grid">
-          <div><span>조종자격</span><strong>${escapeHtml(reg.license || "-")}</strong></div>
-          <div><span>기체신고</span><strong>${escapeHtml(reg.registration || "-")}</strong></div>
-          <div><span>의무보험</span><strong>${escapeHtml(reg.insurance || "-")}</strong></div>
-          <div><span>인증·비행승인</span><strong>${escapeHtml(reg.certification || "-")} · ${escapeHtml(reg.flightApproval || "-")}</strong></div>
-        </div>
-
-        <div class="spec-section-title">3. 맞춤형 비행 전 안전점검표 (Pre-Flight Checklist)</div>
-        <table class="spec-check-table">
-          <thead>
-            <tr><th style="width:44px;text-align:center">확인</th><th style="width:92px">구분</th><th>점검 항목</th></tr>
-          </thead>
-          <tbody>
-            ${sheet.checklist
-              .map(
-                (c) => `<tr><td class="spec-chk-box">☐</td><td class="spec-chk-grp">${escapeHtml(c.group)}</td><td>${escapeHtml(c.text)}</td></tr>`
-              )
-              .join("")}
-          </tbody>
-        </table>
-
-        <div class="spec-doc-foot">
-          본 문서는 AeroBuild 공학 계산 및 대한민국 항공안전법(시행규칙) 기준을 바탕으로 자동 생성된 참고용 제원표입니다. 실제 드론원스톱 기체신고 시 실측 중량(배터리 포함·제외) 및 기체 사진을 함께 제출해 주세요.
-        </div>
+        ${
+          civilDocState.tab === "ownership"
+            ? `<div class="civil-edit-textareas">
+                <label class="stmt-ctrl">
+                  <span>1. 소유확인서 제출사유</span>
+                  <input id="cd-reason" type="text" value="${escapeHtml(civilDocState.reason)}" />
+                </label>
+                <label class="stmt-ctrl">
+                  <span>2. 구입(제작)일자 · 경로 · 판매자 정보</span>
+                  <textarea id="cd-route" rows="2">${escapeHtml(civilDocState.route)}</textarea>
+                </label>
+              </div>`
+            : ""
+        }
       </div>
+      <div id="civil-doc-preview"></div>
     `;
+
+    const bindInput = (id, key) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("input", () => {
+        civilDocState[key] = el.value;
+        renderCivilDocPreview(sheet);
+      });
+    };
+    bindInput("cd-model", "modelName");
+    bindInput("cd-serial", "serialNo");
+    bindInput("cd-dims", "dimsMm");
+    bindInput("cd-owner", "ownerName");
+    bindInput("cd-phone", "ownerPhone");
+    bindInput("cd-date", "date");
+    bindInput("cd-reason", "reason");
+    bindInput("cd-route", "route");
+
+    renderCivilDocPreview(sheet);
     modal.classList.remove("hidden");
   }
+
+  document.querySelectorAll(".civil-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      civilDocState.tab = btn.dataset.civilTab || "spec";
+      openSpecSheetModal();
+    });
+  });
+  const dlCsvBtn = document.getElementById("btn-download-purchase-csv");
+  if (dlCsvBtn) dlCsvBtn.addEventListener("click", downloadPurchaseCsv);
 
   const openSpecBtn = document.getElementById("btn-open-specsheet");
   if (openSpecBtn) openSpecBtn.addEventListener("click", openSpecSheetModal);

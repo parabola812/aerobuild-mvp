@@ -338,7 +338,7 @@
             <ul id="reg-list" class="reg-list"></ul>
             <div id="reg-tip" class="reg-tip hidden"></div>
             <div class="reg-doc-actions">
-              <button id="btn-open-specsheet" class="btn-outline-sm btn-full" type="button">기체 제원표 · 안전점검표 출력</button>
+              <button id="btn-open-specsheet" class="btn-outline-sm btn-full" type="button">드론원스톱 민원서류 출력 (제원표·소유확인서)</button>
             </div>
           </div>
         </div>
@@ -674,15 +674,21 @@
     </div>
   </div>
 
-  <!-- 드론원스톱 기체 제원표 · 비행 전 안전점검표 모달 -->
+  <!-- 드론원스톱 초경량비행장치 신고 민원서류 모달 -->
   <div id="spec-sheet-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="spec-sheet-title">
     <div class="modal-card modal-statement">
       <div class="modal-head no-print">
-        <h3 id="spec-sheet-title">기체 제원표 · 비행 전 안전점검표</h3>
+        <h3 id="spec-sheet-title">드론원스톱 초경량비행장치 신고 민원서류</h3>
         <div class="modal-head-actions">
+          <button id="btn-download-purchase-csv" class="btn-outline-sm hidden" type="button">구매목록 CSV (엑셀)</button>
           <button id="btn-print-specsheet" class="btn-primary-sm" type="button">인쇄 / PDF 저장</button>
           <button id="btn-close-specsheet" class="icon-btn" type="button" aria-label="닫기">✕</button>
         </div>
+      </div>
+      <div class="civil-tabs no-print" role="tablist" aria-label="민원서류 양식 선택">
+        <button class="civil-tab-btn active" data-civil-tab="spec" type="button" role="tab">1. 제원 및 성능표</button>
+        <button class="civil-tab-btn" data-civil-tab="ownership" type="button" role="tab">2. 초경량비행장치 소유 확인서</button>
+        <button class="civil-tab-btn" data-civil-tab="purchase" type="button" role="tab">3. 부품 구매목록 (증빙)</button>
       </div>
       <div id="spec-sheet-body" class="modal-body"></div>
     </div>

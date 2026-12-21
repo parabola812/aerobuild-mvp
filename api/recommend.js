@@ -1,26 +1,46 @@
 let cachedModels = null;
 let cacheTimestamp = 0;
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const modelCooldownUntil = new Map();
+
+function setModelCooldown(modelId, durationMs) {
+  modelCooldownUntil.set(modelId, Date.now() + durationMs);
+}
+
+function isModelCooledDown(modelId) {
+  const until = modelCooldownUntil.get(modelId);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    modelCooldownUntil.delete(modelId);
+    return false;
+  }
+  return true;
+}
 
 function scoreModelName(id) {
   let score = 0;
 
-  if (/^gemini-3\.5-flash($|-)/.test(id) && !id.includes("lite")) {
-    score += 1000;
-  } else if (/^gemini-3\.5-flash-lite/.test(id)) {
-    score += 950;
-  } else if (id === "gemini-flash-latest") {
-    score += 900;
-  } else if (/^gemini-2\.5-flash($|-)/.test(id) && !id.includes("lite")) {
-    score += 880;
+  // 무료 티어 RPD(500)·RPM(15) 및 응답 속도 최우선: 3.5 Flash Lite 최상위
+  if (/^gemini-3\.5-flash-lite/.test(id)) {
+    score += 1100;
   } else if (/^gemini-2\.5-flash-lite/.test(id)) {
-    score += 850;
-  } else if (/^gemini-3(?:\.0|\.6)?-flash/.test(id)) {
-    score += 800;
+    score += 980;
   } else if (id.includes("flash-lite")) {
-    score += 760;
+    score += 940;
+  } else if (/^gemini-3\.6-flash/.test(id)) {
+    score += 900;
+  } else if (/^gemini-2\.5-flash($|-)/.test(id)) {
+    score += 880;
+  } else if (id === "gemini-flash-latest") {
+    score += 850;
+  } else if (/^gemini-3\.8-flash/.test(id)) {
+    score += 820;
   } else if (id.includes("flash")) {
-    score += 650;
+    score += 760;
+  } else if (/helium/.test(id)) {
+    score += 720;
+  } else if (/hydrogen/.test(id)) {
+    score += 700;
   }
 
   const verMatch = id.match(/^gemini-(\d+(?:\.\d+)?)/);
@@ -28,10 +48,9 @@ function scoreModelName(id) {
     score += parseFloat(verMatch[1]) * 10;
   }
 
-  if (/hydrogen|neon|carbon|argon/.test(id)) score -= 200;
-  if (/^gemini-(3\.[789]|4)/.test(id)) score -= 150;
+  if (/neon|carbon|argon/.test(id)) score -= 180;
   if (id.includes("pro")) score -= 120;
-  if (id.includes("preview") || id.includes("exp")) score -= 60;
+  if (id.includes("preview") || id.includes("exp")) score -= 35;
 
   return score;
 }
@@ -92,11 +111,12 @@ async function discoverModels(apiKey) {
   }
 
   const fallbackDefaults = [
-    "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite",
+    "gemini-3.6-flash",
     "gemini-2.5-flash",
     "gemini-flash-latest",
-    "gemini-2.5-flash-lite"
+    "gemini-3.8-flash"
   ];
 
   try {
@@ -254,16 +274,19 @@ async function handler(req, res) {
         : `현재 턴: ${turnCount}/3\n\n대화 내역:\n${transcript}`;
 
     const reqStart = Date.now();
-    const candidateModels = (await discoverModels(apiKey)).slice(0, 6);
+    const discovered = (await discoverModels(apiKey)).slice(0, 8);
+    const healthyModels = discovered.filter((m) => !isModelCooledDown(m));
+    const cooledModels = discovered.filter((m) => isModelCooledDown(m));
+    const candidateModels = [...healthyModels, ...cooledModels];
 
     const errorReasons = [];
     for (const model of candidateModels) {
       const remaining = 54000 - (Date.now() - reqStart);
-      if (remaining < 6000) {
+      if (remaining < 5000) {
         errorReasons.push("서버 실행 시간 한도(54초) 도달");
         break;
       }
-      const perAttemptMs = Math.min(25000, remaining);
+      const perAttemptMs = Math.min(10000, remaining);
 
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         model
@@ -281,17 +304,27 @@ async function handler(req, res) {
               systemInstruction,
               userPrompt,
               false,
-              Math.min(25000, retryRemaining)
+              Math.min(8000, retryRemaining)
             );
           }
         }
       } catch (fetchErr) {
-        errorReasons.push(`${model} ${fetchErr.name === "AbortError" ? "응답지연" : "네트워크 오류"}`);
+        if (fetchErr.name === "AbortError") {
+          setModelCooldown(model, 3 * 60 * 1000);
+        }
+        errorReasons.push(`${model} ${fetchErr.name === "AbortError" ? "응답지연(10초 초과)" : "네트워크 오류"}`);
         continue;
       }
 
       if (!apiRes.ok) {
         const errText = await apiRes.text();
+        if (apiRes.status === 429) {
+          setModelCooldown(model, 10 * 60 * 1000);
+        } else if (apiRes.status === 503 || apiRes.status >= 500) {
+          setModelCooldown(model, 3 * 60 * 1000);
+        } else if (apiRes.status === 404) {
+          setModelCooldown(model, 30 * 60 * 1000);
+        }
         errorReasons.push(`${model} HTTP ${apiRes.status}: ${errText.slice(0, 80)}`);
         continue;
       }

@@ -1941,33 +1941,34 @@
     else if (tempC < 15) tempFactor = 0.95;
     else if (tempC > 32) tempFactor = 0.97;
 
-    // 2) 풍속 및 비행 패턴별 소비전력 계수 & 순항 대기속도
+    // 2) 기체 추중비 기반 최대 안전 운용 풍속 추정
+    const maxSafeWindMs = Math.max(3, Math.min(18, Math.round((twr - 1.25) * 6.5 * 10) / 10));
+
+    // 3) 풍속 및 비행 패턴별 소비전력 계수 & 순항 대기속도
     let modePowerFactor = 1.0;
     let airspeedMs = 8;
     if (flightMode === "hover") {
       modePowerFactor = 1.0 + Math.pow(windMs / 22, 1.55) * 0.48;
-      airspeedMs = Math.min(11, Math.max(6, 4.5 + twr * 1.8));
+      airspeedMs = Math.min(13, Math.max(7, 5 + twr * 2.0));
     } else if (flightMode === "fast") {
       modePowerFactor = 1.36 + Math.pow(windMs / 20, 1.4) * 0.44;
       airspeedMs = Math.min(20, Math.max(11, 8 + twr * 3.0));
     } else {
       // cruise
       modePowerFactor = 1.07 + Math.pow(windMs / 21, 1.5) * 0.42;
-      airspeedMs = Math.min(14, Math.max(8, 6 + twr * 2.2));
+      airspeedMs = Math.min(15, Math.max(8, 6 + twr * 2.2));
     }
 
     const realFlightMin = Math.max(1.0, Math.round((baseHoverMin * tempFactor / modePowerFactor) * 10) / 10);
     const hoverDeltaPct = Math.round(((realFlightMin - baseHoverMin) / baseHoverMin) * 100);
     const tempDeratePct = Math.round((tempFactor - 1) * 100);
 
-    // 3) 기체 추중비 기반 최대 안전 운용 풍속 추정
-    const maxSafeWindMs = Math.max(3, Math.min(18, Math.round((twr - 1.25) * 6.5 * 10) / 10));
-
-    // 4) RTH 30% 배터리 여유 기준 편도 안전 운용반경 (역풍 진출 + 순풍 귀환 조화평균)
+    // 4) RTH 30% 배터리 여유 기준 편도 안전 운용반경 (RTH 귀환 시에는 순항 추력으로 역풍 돌파)
+    const rthAirspeedMs = Math.max(airspeedMs, maxSafeWindMs + 1.5);
     let rthRadiusM = 0;
-    if (windMs < airspeedMs - 1.5) {
-      const vOut = Math.max(1.5, airspeedMs - windMs);
-      const vBack = airspeedMs + windMs * 0.85;
+    if (windMs <= maxSafeWindMs) {
+      const vOut = Math.max(1.5, rthAirspeedMs - windMs);
+      const vBack = rthAirspeedMs + windMs * 0.85;
       const avgGroundMs = (2 * vOut * vBack) / (vOut + vBack);
       const usableSec = realFlightMin * 60 * 0.7;
       const maxLinkM = navPart && /rtk|telem/i.test(navPart.id || "") ? 8000 : navPart && /elrs/i.test(navPart.id || "") ? 5000 : 2500;
@@ -1980,16 +1981,16 @@
     const extraBatteryCost = extraBatteryCount * unitBatPrice;
 
     let status = "ok";
-    let note = `30% RTH 여유 기준 · 안전 운용 풍속 한계 약 ${maxSafeWindMs.toFixed(0)} m/s`;
-    if (windMs > maxSafeWindMs || rthRadiusM === 0) {
+    let note = `30% RTH 여유 기준 · 안전 운용 풍속 한계 약 ${maxSafeWindMs.toFixed(1)} m/s`;
+    if (windMs > maxSafeWindMs) {
       status = "err";
-      note = `현재 풍속(${windMs} m/s)이 기체 안전 한계(${maxSafeWindMs.toFixed(0)} m/s)를 초과해 RTH 귀환이 위험합니다.`;
-    } else if (tempC <= 0 || windMs >= maxSafeWindMs * 0.82) {
+      note = `현재 풍속(${windMs} m/s)이 기체 안전 한계(${maxSafeWindMs.toFixed(1)} m/s)를 초과해 RTH 귀환이 위험합니다.`;
+    } else if (tempC <= 0 || windMs >= maxSafeWindMs * 0.8) {
       status = "warn";
       note =
         tempC <= 0
           ? `영하(${tempC}℃) 배터리 출력 저하(${tempDeratePct}%) — 비행 전 배터리 예열(20℃↑)을 권장합니다.`
-          : `강풍(${windMs} m/s) 구간 — 역풍 귀환 시 RTH 여유를 35% 이상 확보하세요.`;
+          : `강풍(${windMs} m/s · 한계 ${maxSafeWindMs.toFixed(1)} m/s) 구간 — 역풍 귀환 시 RTH 여유를 35% 이상 확보하세요.`;
     }
 
     return {

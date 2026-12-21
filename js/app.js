@@ -110,6 +110,7 @@
     state.purpose = res.build.purpose;
     state.windLevel = res.build.windLevel || "moderate";
     state.labor = res.build.labor;
+    state.propGuard = Boolean(res.build.propGuard);
     state.customPayloadG = res.build.customPayloadG;
     state.selected = { ...res.build.selected };
     state.excluded = { ...res.build.excluded };
@@ -612,20 +613,22 @@
     const pgCamBtn = document.getElementById("btn-toggle-guard");
     if (evalResult && evalResult.propGuard) {
       const pg = evalResult.propGuard;
+      const showGuardBox = Boolean(pg.active || state.windLevel === "calm");
       if (pgBox && pgToggle && pgBadge && pgDesc) {
+        pgBox.classList.toggle("hidden", !showGuardBox);
         if (pg.mode === "integrated") {
           pgToggle.checked = true;
           pgToggle.disabled = true;
           pgBox.classList.add("is-active");
           pgBox.classList.remove("is-disabled");
-          pgBadge.textContent = "일체형 기본";
+          pgBadge.textContent = "일체형 덕트";
           pgDesc.textContent = pg.reason;
         } else if (pg.mode === "detachable") {
           pgToggle.checked = Boolean(state.propGuard);
           pgToggle.disabled = false;
           pgBox.classList.toggle("is-active", pg.active);
           pgBox.classList.remove("is-disabled");
-          pgBadge.textContent = pg.active ? `+${pg.weightG}g · +${(pg.price / 1000).toFixed(0)}천원` : "미장착";
+          pgBadge.textContent = pg.active ? `장착 중 (+${pg.weightG}g)` : "해제됨 (OFF)";
           pgDesc.textContent = pg.interference ? pg.interferenceReason : pg.reason;
         } else {
           pgToggle.checked = false;
@@ -637,21 +640,17 @@
         }
       }
       if (pgCamBtn) {
+        pgCamBtn.classList.toggle("hidden", !pg.active);
         if (pg.mode === "integrated") {
           pgCamBtn.disabled = true;
           pgCamBtn.classList.add("active");
-          pgCamBtn.textContent = "덕트 기본";
+          pgCamBtn.textContent = "덕트 가드";
           pgCamBtn.title = pg.reason;
-        } else if (pg.mode === "detachable") {
+        } else if (pg.mode === "detachable" && pg.active) {
           pgCamBtn.disabled = false;
-          pgCamBtn.classList.toggle("active", pg.active);
-          pgCamBtn.textContent = pg.active ? "가드 ON" : "가드 OFF";
-          pgCamBtn.title = pg.interference ? pg.interferenceReason : pg.reason;
-        } else {
-          pgCamBtn.disabled = true;
-          pgCamBtn.classList.remove("active");
-          pgCamBtn.textContent = "가드 불가";
-          pgCamBtn.title = pg.reason;
+          pgCamBtn.classList.add("active");
+          pgCamBtn.textContent = "가드 ON · 해제";
+          pgCamBtn.title = "클릭하면 프로펠러 가드를 해제(OFF)합니다. " + pg.reason;
         }
       }
     }
@@ -2196,6 +2195,14 @@
       state.windLevel = btn.dataset.wind;
       if (WIND_PRESET_MS[state.windLevel] !== undefined) {
         state.envSim.windMs = WIND_PRESET_MS[state.windLevel];
+      }
+      const curFrame = (data.parts.frame || []).find((f) => f.id === state.selected.frame);
+      const curProp = (data.parts.prop || []).find((p) => p.id === state.selected.prop);
+      if (state.windLevel === "calm" && curFrame && !curFrame.hasIntegratedGuard && engine.evaluatePropGuard) {
+        const pg = engine.evaluatePropGuard(curFrame, curProp, true);
+        state.propGuard = Boolean(pg.mode === "detachable" && !pg.interference);
+      } else if (state.windLevel !== "calm") {
+        state.propGuard = false;
       }
       renderBuilder();
     });
@@ -3785,6 +3792,7 @@
       : "";
     resWrap.innerHTML = `
       ${aiNoteHtml}
+      ${r.guardNote ? `<div class="retrofit-portability-note">⚠️ ${escapeHtml(r.guardNote)}</div>` : ""}
       ${r.portabilityNote ? `<div class="retrofit-portability-note">ℹ️ ${escapeHtml(r.portabilityNote)}</div>` : ""}
       ${r.roiNote ? `<div class="retrofit-portability-note">💡 ${escapeHtml(r.roiNote)}</div>` : ""}
       <div class="retrofit-savings-banner">
@@ -3872,6 +3880,7 @@
         state.excluded = { ...r.build.excluded };
         state.windLevel = r.build.windLevel;
         state.purpose = r.build.purpose;
+        state.propGuard = Boolean(r.build.propGuard);
         state.customPayloadG = r.build.customPayloadG;
         document.getElementById("hangar-modal").classList.add("hidden");
         render();
@@ -3885,6 +3894,7 @@
         state.excluded = { ...r.build.excluded };
         state.windLevel = r.build.windLevel;
         state.purpose = r.build.purpose;
+        state.propGuard = Boolean(r.build.propGuard);
         state.customPayloadG = r.build.customPayloadG;
         state.quoteMode = "retrofit";
         document.getElementById("hangar-modal").classList.add("hidden");

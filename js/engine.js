@@ -922,6 +922,8 @@
     const labor = s.labor || (exclude.fc || exclude.nav ? "barebone" : "rtf");
     const preferDeadcat = s.preferDeadcat !== false;
     const redundancy = targetMotorCount === 4 ? false : Boolean(s.redundancy);
+    const wantNoGuard = Boolean(s.wantNoGuard);
+    const wantPropGuard = wantNoGuard ? false : Boolean(s.wantPropGuard || windLevel === "calm" || s.indoorNoGps);
 
     const payloadId = selectPayloadId(data, { ...s, targetPayloadG: rawTargetPayloadG }, exclude);
     if (!payloadId) exclude.payload = true;
@@ -977,10 +979,17 @@
               payload: payloadId
             };
 
+            const pgProbe = evaluatePropGuard(frame, prop, true);
+            const autoGuardOn =
+              wantPropGuard &&
+              !frame.hasIntegratedGuard &&
+              pgProbe.mode === "detachable" &&
+              !pgProbe.interference;
             const buildState = {
               purpose,
               windLevel,
               labor,
+              propGuard: autoGuardOn,
               customPayloadG,
               selected,
               excluded: exclude
@@ -1104,8 +1113,16 @@
 
             if (mission === "action_chase" && prop.blades === 3) score += 55;
             if (mission === "ultra_light" && frame.wheelbaseMm <= 215) score += 120;
-            if (frame.hasIntegratedGuard && (windLevel === "calm" || mission === "education" || (mission === "ultra_light" && effectivePayloadG <= 120))) {
-              score += 135;
+            if (wantNoGuard && frame.hasIntegratedGuard) {
+              score -= 650;
+            } else if (wantPropGuard) {
+              if (frame.hasIntegratedGuard) {
+                score += effectivePayloadG <= 150 ? 340 : 220;
+              } else if (autoGuardOn) {
+                score += 220;
+              } else {
+                score -= 120;
+              }
             }
 
             // 7) 과스펙·불필요한 비용 억제 (동일 성능이면 적정 체급 우선, 비용절감 요청 시 가중치 강화)
@@ -1555,6 +1572,7 @@
       purpose: (baseState && baseState.purpose) || "nonprofit",
       windLevel: (baseState && baseState.windLevel) || "moderate",
       labor: "diy",
+      propGuard: Boolean(baseState && baseState.propGuard),
       customPayloadG: Math.max(0, Number(baseState && baseState.customPayloadG) || 0),
       selected: { ...baseSel },
       excluded: { ...baseExcl }
@@ -1576,6 +1594,8 @@
         ? s.windLevel
         : (baseState && baseState.windLevel) || "moderate";
     const windProfile = data.windProfiles[windLevel];
+    const wantNoGuard = Boolean(s.wantNoGuard);
+    const wantPropGuard = wantNoGuard ? false : Boolean(s.wantPropGuard || windLevel === "calm" || s.indoorNoGps);
     const flightTimeGoal = priority === "flight_time" ? "long" : s.flightTimeGoal || "standard";
     const weightTarget = s.weightTarget || "any";
     const purpose = s.purpose === "commercial" ? "commercial" : (baseState && baseState.purpose) || "nonprofit";
@@ -1763,10 +1783,19 @@
               payload: payloadId || baseSel.payload || null
             };
 
+            const pgProbe = evaluatePropGuard(frame, prop, true);
+            const baseHadGuard = Boolean(baseEval.propGuard && baseEval.propGuard.active && baseEval.propGuard.mode === "detachable");
+            const autoGuardOn =
+              !wantNoGuard &&
+              !frame.hasIntegratedGuard &&
+              pgProbe.mode === "detachable" &&
+              !pgProbe.interference &&
+              (wantPropGuard || (baseHadGuard && windLevel === "calm"));
             const candState = {
               purpose,
               windLevel,
               labor: "diy",
+              propGuard: autoGuardOn,
               customPayloadG,
               selected,
               excluded: exclude
@@ -1852,6 +1881,11 @@
               score += evalRes.totalWeightG <= 2000 ? 300 : -700;
             } else if (weightTarget === "under7kg") {
               score += evalRes.totalWeightG <= 7000 ? 250 : -500;
+            }
+            if (wantNoGuard && frame.hasIntegratedGuard) {
+              score -= 550;
+            } else if (wantPropGuard) {
+              if (frame.hasIntegratedGuard || autoGuardOn) score += 220;
             }
             score -= evalRes.warnings.length * 24;
 
@@ -1939,7 +1973,44 @@
       }
     });
 
+    // 개조 결과 탈부착 프로펠러 가드 신규 추가 또는 유지 반영
+    const winPg = best.evalResult && best.evalResult.propGuard;
+    const basePg = baseEval && baseEval.propGuard;
+    if (winPg && winPg.mode === "detachable" && winPg.active && winPg.price > 0) {
+      const sameGuard = Boolean(basePg && basePg.mode === "detachable" && basePg.active && basePg.propInch === winPg.propInch);
+      if (sameGuard) {
+        keptItems.push({
+          catId: "propGuard",
+          catLabel: "안전 옵션",
+          part: { name: `탈부착 프로펠러 가드 링 세트 (${winPg.propInch}" · 4EA)` },
+          qty: 1,
+          unit: "SET",
+          savedSubtotal: winPg.price,
+          locked: false
+        });
+        savedCost += winPg.price;
+      } else {
+        newItems.push({
+          catId: "propGuard",
+          catLabel: "안전 옵션",
+          part: { name: `탈부착 프로펠러 가드 링 세트 (${winPg.propInch}" · 4EA)` },
+          prevName: "미장착",
+          qty: 1,
+          unit: "SET",
+          unitPrice: winPg.price,
+          subtotal: winPg.price
+        });
+        retrofitCost += winPg.price;
+      }
+    }
+
     const fullBuildCost = retrofitCost + savedCost;
+    let guardNote = "";
+    if (wantPropGuard && winPg && !winPg.active) {
+      guardNote = locks.frame
+        ? `실내·안전 가드 조건이 요청되었으나 현재 고정된 프레임은 가드 장착이 불가합니다(${winPg.reason}). 가드 기체로 전환하려면 프레임 잠금을 해제해 보세요.`
+        : `현재 조합은 기구상 프로펠러 가드 장착이 불가합니다(${winPg.reason}).`;
+    }
     let portabilityNote = "";
     if (priority === "portability" || s.preferFoldable) {
       const winFrame = best.evalResult && best.evalResult.selectedParts ? best.evalResult.selectedParts.frame : null;
@@ -1976,6 +2047,7 @@
       retrofitCost,
       fullBuildCost,
       savedCost,
+      guardNote,
       portabilityNote,
       roiNote,
       customPayloadG: best.state.customPayloadG,

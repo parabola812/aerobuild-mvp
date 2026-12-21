@@ -695,6 +695,48 @@
     return s;
   }
 
+  async function postRecommendWithAutoRetry(bodyObj, timeoutMs) {
+    const isTransient = (reason) => /503|502|504|응답지연|high demand|overloaded|연결 지연/i.test(String(reason || ""));
+    let lastResult = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (attempt > 0) {
+        await new Promise((r) => setTimeout(r, 1400));
+      }
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        const res = await fetch("/api/recommend", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bodyObj),
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.ok && json.result) { return { ok: true, json }; }
+          const reason = (json && json.reason) || "API 응답 형식 오류";
+          lastResult = { ok: false, json, reason, missingKey: Boolean(json && json.missingKey), retryable: !json?.missingKey };
+          if (!json?.missingKey && isTransient(reason) && attempt === 0) continue;
+          return lastResult;
+        }
+        if (res.status === 404 || res.status === 501) {
+          return { ok: false, reason: "정적 로컬 서버 환경 (/api 미탑재)", retryable: false };
+        }
+        const httpReason = `/api/recommend HTTP ${res.status}`;
+        lastResult = { ok: false, reason: httpReason, retryable: true };
+        if ((res.status === 503 || res.status === 502 || res.status === 504) && attempt === 0) continue;
+        return lastResult;
+      } catch (err) {
+        const errReason = err && err.name === "AbortError" ? `API 응답 시간 초과 (${Math.round(timeoutMs / 1000)}초)` : "API 서버 연결 지연";
+        lastResult = { ok: false, reason: errReason, retryable: true };
+        if (attempt === 0 && (!err || err.name !== "AbortError")) continue;
+        return lastResult;
+      }
+    }
+    return lastResult || { ok: false, reason: "API 서버 연결 지연", retryable: true };
+  }
+
   async function runInterviewTurn(messages, turnCount, options) {
     const opts = options || {};
     let fallbackReason = "로컬 정적 실행 환경";
@@ -707,59 +749,38 @@
       window.location.protocol.startsWith("http");
 
     if (canCallApi) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 58000);
-        const res = await fetch("/api/recommend", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            messages,
-            turnCount,
-            mode: opts.mode || "interview",
-            currentBuildSummary: opts.currentBuildSummary || ""
-          }),
-          signal: controller.signal
-        });
-        clearTimeout(timer);
-
-        if (res.ok) {
-          const json = await res.json();
-          if (json && json.ok && json.result) {
-            if (json.result.status === "ready" && json.result.spec) {
-              const cleanSpec = sanitizeRemoteSpec(json.result.spec, messages);
-              const synth = synthesizeBuildAndScope(cleanSpec);
-              return {
-                source: "gemini",
-                model: json.model || "gemini-3.5-flash",
-                status: "ready",
-                spec: cleanSpec,
-                ...synth
-              };
-            }
-            if (json.result.status === "clarify") {
-              return {
-                source: "gemini",
-                model: json.model || "gemini-3.5-flash",
-                ...json.result
-              };
-            }
-          } else if (json) {
-            fallbackReason = json.reason || "API 응답 형식 오류";
-            if (!json.missingKey) {
-              shouldOfferRetry = true;
-            }
-          }
-        } else if (res.status === 404 || res.status === 501) {
-          fallbackReason = "정적 로컬 서버 환경 (/api 미탑재)";
-        } else {
-          fallbackReason = `/api/recommend HTTP ${res.status}`;
-          shouldOfferRetry = true;
+      const call = await postRecommendWithAutoRetry(
+        {
+          messages,
+          turnCount,
+          mode: opts.mode || "interview",
+          currentBuildSummary: opts.currentBuildSummary || ""
+        },
+        58000
+      );
+      if (call.ok && call.json && call.json.result) {
+        const json = call.json;
+        if (json.result.status === "ready" && json.result.spec) {
+          const cleanSpec = sanitizeRemoteSpec(json.result.spec, messages);
+          const synth = synthesizeBuildAndScope(cleanSpec);
+          return {
+            source: "gemini",
+            model: json.model || "gemini-3.5-flash-lite",
+            status: "ready",
+            spec: cleanSpec,
+            ...synth
+          };
         }
-      } catch (err) {
-        fallbackReason =
-          err && err.name === "AbortError" ? "API 응답 시간 초과 (58초)" : "API 서버 연결 지연";
-        shouldOfferRetry = true;
+        if (json.result.status === "clarify") {
+          return {
+            source: "gemini",
+            model: json.model || "gemini-3.5-flash-lite",
+            ...json.result
+          };
+        }
+      } else {
+        fallbackReason = call.reason || "API 응답 형식 오류";
+        if (call.retryable) shouldOfferRetry = true;
       }
     }
 
@@ -1075,58 +1096,42 @@
     const lastText = userMsgs.length ? String(userMsgs[userMsgs.length - 1].text || "") : "";
 
     if (typeof fetch === "function" && typeof window !== "undefined" && window.location.protocol !== "file:") {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 32000);
-        const res = await fetch("/api/recommend", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            mode: "retrofit",
-            turnCount: 3,
-            messages,
-            currentBuildSummary: currentBuildSummary || ""
-          })
-        });
-        clearTimeout(timer);
-        if (res.ok) {
-          const json = await res.json();
-          if (json && json.ok && json.result && json.result.spec) {
-            const rawSpec = json.result.spec;
-            const cleanSpec = sanitizeRemoteSpec(rawSpec, messages);
-            cleanSpec.retrofitPriority = [
-              "balanced",
-              "flight_time",
-              "cost",
-              "thrust",
-              "portability"
-            ].includes(rawSpec.retrofitPriority)
-              ? rawSpec.retrofitPriority
-              : "balanced";
-            cleanSpec.minFlightTimeMin = Math.max(0, Number(rawSpec.minFlightTimeMin) || 0);
-            cleanSpec.preferFoldable = Boolean(rawSpec.preferFoldable);
-            const suggestedUnlocks = Array.isArray(json.result.suggestedUnlocks)
-              ? json.result.suggestedUnlocks.filter((k) => typeof k === "string")
-              : [];
-            return {
-              source: "gemini",
-              model: json.model || "Gemini",
-              spec: cleanSpec,
-              suggestedUnlocks,
-              rationale: String(rawSpec.rationale || cleanSpec.rationale || "").trim()
-            };
-          }
-          fallbackReason = (json && json.reason) || "API 응답 형식 오류";
-        } else if (res.status === 404 || res.status === 501) {
-          fallbackReason = "정적 로컬 서버 환경 (/api 미탑재)";
-        } else {
-          fallbackReason = `/api/recommend HTTP ${res.status}`;
-        }
-      } catch (err) {
-        fallbackReason =
-          err && err.name === "AbortError" ? "API 응답 시간 초과" : "API 서버 연결 지연";
+      const call = await postRecommendWithAutoRetry(
+        {
+          mode: "retrofit",
+          turnCount: 3,
+          messages,
+          currentBuildSummary: currentBuildSummary || ""
+        },
+        32000
+      );
+      if (call.ok && call.json && call.json.result && call.json.result.spec) {
+        const json = call.json;
+        const rawSpec = json.result.spec;
+        const cleanSpec = sanitizeRemoteSpec(rawSpec, messages);
+        cleanSpec.retrofitPriority = [
+          "balanced",
+          "flight_time",
+          "cost",
+          "thrust",
+          "portability"
+        ].includes(rawSpec.retrofitPriority)
+          ? rawSpec.retrofitPriority
+          : "balanced";
+        cleanSpec.minFlightTimeMin = Math.max(0, Number(rawSpec.minFlightTimeMin) || 0);
+        cleanSpec.preferFoldable = Boolean(rawSpec.preferFoldable);
+        const suggestedUnlocks = Array.isArray(json.result.suggestedUnlocks)
+          ? json.result.suggestedUnlocks.filter((k) => typeof k === "string")
+          : [];
+        return {
+          source: "gemini",
+          model: json.model || "gemini-3.5-flash-lite",
+          spec: cleanSpec,
+          suggestedUnlocks,
+          rationale: String(rawSpec.rationale || cleanSpec.rationale || "").trim()
+        };
       }
+      fallbackReason = call.reason || "API 응답 형식 오류";
     } else {
       fallbackReason = "로컬 정적 실행 환경";
     }

@@ -20,21 +20,15 @@ function isModelCooledDown(modelId) {
 function scoreModelName(id) {
   let score = 0;
 
-  // 무료 티어 RPD(500)·RPM(15) 및 응답 속도 최우선: 3.5 Flash Lite 최상위
+  // 무료 티어 RPD(500)·RPM(15) 및 응답 속도 최우선: 활성 카탈로그 명시 모델만 정렬
   if (/^gemini-3\.5-flash-lite/.test(id)) {
     score += 1100;
-  } else if (/^gemini-2\.5-flash-lite/.test(id)) {
-    score += 980;
-  } else if (id.includes("flash-lite")) {
-    score += 940;
   } else if (/^gemini-3\.6-flash/.test(id)) {
     score += 900;
-  } else if (/^gemini-2\.5-flash($|-)/.test(id)) {
-    score += 880;
-  } else if (id === "gemini-flash-latest") {
-    score += 850;
   } else if (/^gemini-3\.8-flash/.test(id)) {
     score += 820;
+  } else if (id.includes("flash-lite")) {
+    score += 780;
   } else if (id.includes("flash")) {
     score += 760;
   } else if (/helium/.test(id)) {
@@ -80,6 +74,7 @@ function selectModelsFromList(rawModels) {
       const id = name.replace(/^models\//, "");
       if (!methods.includes("generateContent")) return false;
       if (!id.startsWith("gemini-")) return false;
+      if (id.includes("-latest") || /^gemini-[12]\./.test(id)) return false;
       if (excludedTerms.some((term) => id.includes(term))) return false;
       return true;
     })
@@ -112,11 +107,10 @@ async function discoverModels(apiKey) {
 
   const fallbackDefaults = [
     "gemini-3.5-flash-lite",
-    "gemini-2.5-flash-lite",
     "gemini-3.6-flash",
-    "gemini-2.5-flash",
-    "gemini-flash-latest",
-    "gemini-3.8-flash"
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+    "gemini-helium"
   ];
 
   try {
@@ -143,10 +137,10 @@ async function discoverModels(apiKey) {
   return Array.from(new Set([envModel, ...fallbackDefaults].filter(Boolean)));
 }
 
-async function callModelOnce(endpoint, systemInstruction, userPrompt, useZeroThinking, timeoutMs = 25000) {
+async function callModelOnce(endpoint, systemInstruction, userPrompt, useZeroThinking, timeoutMs = 10000) {
   const generationConfig = {
     temperature: 0.2,
-    maxOutputTokens: 4096,
+    maxOutputTokens: 1536,
     responseMimeType: "application/json"
   };
   if (useZeroThinking) {
@@ -307,10 +301,24 @@ async function handler(req, res) {
               Math.min(8000, retryRemaining)
             );
           }
+        } else if (apiRes.status === 503) {
+          // 일시적 서버 과부하(503): 0.7~1.4초 지터 대기 후 동일 모델 1회 재시도
+          const retryRemaining = 54000 - (Date.now() - reqStart);
+          if (retryRemaining >= 7000) {
+            const jitterMs = 700 + Math.floor(Math.random() * 700);
+            await new Promise((r) => setTimeout(r, jitterMs));
+            apiRes = await callModelOnce(
+              endpoint,
+              systemInstruction,
+              userPrompt,
+              true,
+              Math.min(10000, 54000 - (Date.now() - reqStart))
+            );
+          }
         }
       } catch (fetchErr) {
         if (fetchErr.name === "AbortError") {
-          setModelCooldown(model, 3 * 60 * 1000);
+          setModelCooldown(model, 90 * 1000);
         }
         errorReasons.push(`${model} ${fetchErr.name === "AbortError" ? "응답지연(10초 초과)" : "네트워크 오류"}`);
         continue;
@@ -321,7 +329,7 @@ async function handler(req, res) {
         if (apiRes.status === 429) {
           setModelCooldown(model, 10 * 60 * 1000);
         } else if (apiRes.status === 503 || apiRes.status >= 500) {
-          setModelCooldown(model, 3 * 60 * 1000);
+          setModelCooldown(model, 90 * 1000);
         } else if (apiRes.status === 404) {
           setModelCooldown(model, 30 * 60 * 1000);
         }

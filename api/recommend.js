@@ -160,12 +160,63 @@ async function callModelOnce(endpoint, systemInstruction, userPrompt, useZeroThi
         generationConfig
       })
     });
+    const bodyText = await res.text();
+    return { ok: res.ok, status: res.status, bodyText };
+  } finally {
     clearTimeout(timer);
-    return res;
-  } catch (err) {
-    clearTimeout(timer);
-    throw err;
   }
+}
+
+function normalizeModelResult(parsed, reqMode, turnCount) {
+  if (!parsed || typeof parsed !== "object") return null;
+  const rawStatus = String(parsed.status || "").toLowerCase().trim();
+  const hasFlattenedSpec = Boolean(parsed.mission || parsed.payloadType || parsed.windLevel);
+
+  if (
+    rawStatus === "ready" ||
+    rawStatus === "complete" ||
+    rawStatus === "done" ||
+    rawStatus === "final" ||
+    (parsed.spec && typeof parsed.spec === "object") ||
+    (hasFlattenedSpec && rawStatus !== "clarify")
+  ) {
+    const spec = parsed.spec && typeof parsed.spec === "object" ? parsed.spec : hasFlattenedSpec ? parsed : null;
+    if (!spec) return null;
+    return {
+      ...parsed,
+      status: "ready",
+      spec
+    };
+  }
+
+  if (rawStatus === "clarify" && reqMode === "interview" && turnCount < 3) {
+    const rawQuestions = Array.isArray(parsed.questions)
+      ? parsed.questions
+      : parsed.question && typeof parsed.question === "object"
+      ? [parsed.question]
+      : [];
+    const cleanQuestions = rawQuestions
+      .filter((q) => q && typeof q === "object")
+      .map((q, idx) => ({
+        id: String(q.id || `q_${turnCount}_${idx}`),
+        label: String(q.label || q.title || `확인 항목 ${idx + 1}`),
+        options: Array.isArray(q.options)
+          ? q.options.map((o) => String(o || "").trim()).filter(Boolean)
+          : []
+      }))
+      .filter((q) => q.options.length > 0);
+
+    const msg = String(parsed.assistantMessage || parsed.message || parsed.text || "").trim();
+    if (!msg && cleanQuestions.length === 0) return null;
+    return {
+      status: "clarify",
+      stageTitle: String(parsed.stageTitle || `${turnCount}단계 추가 확인`),
+      assistantMessage: msg || "세부 운용 조건을 선택해 주시면 최적 기체를 설계해 드리겠습니다.",
+      questions: cleanQuestions
+    };
+  }
+
+  return null;
 }
 
 async function handler(req, res) {
@@ -326,7 +377,7 @@ async function handler(req, res) {
       }
 
       if (!apiRes.ok) {
-        const errText = await apiRes.text();
+        const errText = String(apiRes.bodyText || "");
         if (apiRes.status === 429) {
           setModelCooldown(model, 10 * 60 * 1000);
         } else if (apiRes.status === 503 || apiRes.status >= 500) {
@@ -338,7 +389,13 @@ async function handler(req, res) {
         continue;
       }
 
-      const payload = await apiRes.json();
+      let payload;
+      try {
+        payload = JSON.parse(apiRes.bodyText || "{}");
+      } catch (bodyErr) {
+        errorReasons.push(`${model} 응답 본문 파싱 실패`);
+        continue;
+      }
       const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || "";
       if (!rawText) {
         errorReasons.push(`${model} 빈 응답`);
@@ -353,16 +410,21 @@ async function handler(req, res) {
         continue;
       }
 
-      if (turnCount >= 3 && parsed.status !== "ready") {
-        errorReasons.push("3턴 상한 도달 — 로컬 확정 전환");
-        break;
+      const normalized = normalizeModelResult(parsed, reqMode, turnCount);
+      if (!normalized) {
+        if (turnCount >= 3 && parsed && parsed.status !== "ready") {
+          errorReasons.push("3턴 상한 도달 — 로컬 확정 전환");
+          break;
+        }
+        errorReasons.push(`${model} 응답 스키마 불일치`);
+        continue;
       }
 
       return res.status(200).json({
         ok: true,
         mode: "gemini",
         model,
-        result: parsed
+        result: normalized
       });
     }
 

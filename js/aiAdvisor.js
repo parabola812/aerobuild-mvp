@@ -621,6 +621,15 @@
     return "none";
   }
 
+  function parseNumericValue(val) {
+    if (typeof val === "number" && Number.isFinite(val)) return val;
+    if (typeof val === "string") {
+      const m = val.match(/\d+(?:\.\d+)?/);
+      if (m) return parseFloat(m[0]);
+    }
+    return 0;
+  }
+
   function sanitizeRemoteSpec(rawSpec, messages) {
     const s = JSON.parse(JSON.stringify(rawSpec || {}));
     const uText = (messages || [])
@@ -628,6 +637,63 @@
       .map((m) => m.text)
       .join(" ")
       .toLowerCase();
+
+    // 비표준 enum 문자열을 엔진 규격으로 정규화 (매칭 누락 방지)
+    const validMissions = new Set([
+      "ultra_light",
+      "education",
+      "cinematic",
+      "action_chase",
+      "long_range",
+      "inspection",
+      "heavy_lift",
+      "ultra_heavy",
+      "research"
+    ]);
+    if (!validMissions.has(s.mission)) {
+      const mStr = `${String(s.mission || "")} ${uText}`.toLowerCase();
+      if (/점검|풍력|발전|교량|태양광|열화상|inspect|turbine|offshore/.test(mStr)) s.mission = "inspection";
+      else if (/방제|농약|살포|15kg|20l|10l|ultra_heavy/.test(mStr)) s.mission = "ultra_heavy";
+      else if (/물류|배송|측량|라이다|lidar|heavy/.test(mStr)) s.mission = "heavy_lift";
+      else if (/연구|자율|pixhawk|ros|research/.test(mStr)) s.mission = "research";
+      else if (/교육|실습|입문|연습|education/.test(mStr)) s.mission = "education";
+      else if (/추격|액션|고속|레이싱|chase/.test(mStr)) s.mission = "action_chase";
+      else if (/장거리|장시간|순항|long/.test(mStr)) s.mission = "long_range";
+      else if (/250g|초경량|시네우프|ultra_light/.test(mStr)) s.mission = "ultra_light";
+      else s.mission = "cinematic";
+    }
+
+    const validWinds = new Set(["calm", "moderate", "strong", "chase"]);
+    if (!validWinds.has(s.windLevel)) {
+      const wStr = `${String(s.windLevel || "")} ${uText}`.toLowerCase();
+      if (/추격|고속|chase/.test(wStr)) s.windLevel = "chase";
+      else if (/해상|해안|강풍|풍력|고출력|산악|strong|high|offshore/.test(wStr)) s.windLevel = "strong";
+      else if (/실내|무풍|약풍|calm|indoor/.test(wStr)) s.windLevel = "calm";
+      else s.windLevel = "moderate";
+    }
+
+    const validPayloads = new Set([
+      "auto",
+      "none",
+      "micro_cam",
+      "action_cam",
+      "thermal",
+      "mirrorless",
+      "lidar",
+      "multispectral",
+      "cargo",
+      "agri",
+      "custom"
+    ]);
+    if (!validPayloads.has(s.payloadType)) {
+      const pStr = `${String(s.payloadType || "")} ${uText}`.toLowerCase();
+      const guessed = inferCatalogPayloadType(pStr);
+      s.payloadType = guessed !== "none" ? guessed : "auto";
+    }
+
+    s.customPayloadG = Math.max(0, parseNumericValue(s.customPayloadG));
+    s.targetPayloadG = Math.max(0, parseNumericValue(s.targetPayloadG));
+    s.targetPropInch = Math.max(0, parseNumericValue(s.targetPropInch));
 
     const explicitLayout = /데드캣|deadcat|true-x|헥사|hexa|동축|x8|y6|옥타|octa|8모터|6모터/.test(uText);
     const explicitPropInch = /(\d+(?:\.\d+)?)\s*(?:인치|inch|")/i.test(uText);
@@ -679,14 +745,20 @@
       s.targetPayloadG = 0;
     }
 
-    if (/보유.*esc|esc.*보유|esc.*제외|esc.*빼|자체\s*esc/i.test(userText)) {
+    if (/보유.*esc|esc.*보유|esc.*제외|esc.*빼|자체\s*esc/i.test(uText)) {
       s.exclude = s.exclude || {};
       s.exclude.esc = true;
     }
-    if (/보유.*(?:파워|pdb|pmu)|(?:파워|pdb|pmu).*(?:보유|제외|빼)/i.test(userText)) {
+    if (/보유.*(?:파워|pdb|pmu)|(?:파워|pdb|pmu).*(?:보유|제외|빼)/i.test(uText)) {
       s.exclude = s.exclude || {};
       s.exclude.power = true;
     }
+
+    if (!Array.isArray(s.designPoints)) {
+      s.designPoints = typeof s.designPoints === "string" && s.designPoints.trim() ? [s.designPoints.trim()] : [];
+    }
+    s.summaryTitle = String(s.summaryTitle || "AI 맞춤 멀티콥터 설계 구성");
+    s.rationale = String(s.rationale || "대화에서 확인된 임무와 환경 조건을 바탕으로 호환 부품을 조합했습니다.");
     s.explicit = {
       layout: explicitLayout,
       propInch: explicitPropInch,
@@ -697,16 +769,15 @@
 
   async function postRecommendWithAutoRetry(bodyObj, timeoutMs) {
     // 서버(/api/recommend)가 18초 예산 내 503 재시도·멀티모델 폴백을 수행하므로 프론트엔드는 중복 대기 없이 1회 호출
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
       const res = await fetch("/api/recommend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyObj),
         signal: controller.signal
       });
-      clearTimeout(timer);
       if (res.ok) {
         const json = await res.json();
         if (json && json.ok && json.result) return { ok: true, json };
@@ -720,6 +791,8 @@
     } catch (err) {
       const errReason = err && err.name === "AbortError" ? `API 응답 시간 초과 (${Math.round(timeoutMs / 1000)}초)` : "API 서버 연결 지연";
       return { ok: false, reason: errReason, retryable: true };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -746,8 +819,16 @@
       );
       if (call.ok && call.json && call.json.result) {
         const json = call.json;
-        if (json.result.status === "ready" && json.result.spec) {
-          const cleanSpec = sanitizeRemoteSpec(json.result.spec, messages);
+        const resultObj = json.result;
+        const resolvedSpec =
+          resultObj.spec && typeof resultObj.spec === "object"
+            ? resultObj.spec
+            : resultObj.mission || resultObj.payloadType
+            ? resultObj
+            : null;
+        if (resultObj.status === "ready" || resolvedSpec) {
+          const baseSpec = resolvedSpec || extractSpecFromConversation(messages).spec;
+          const cleanSpec = sanitizeRemoteSpec(baseSpec, messages);
           const synth = synthesizeBuildAndScope(cleanSpec);
           return {
             source: "gemini",
@@ -757,13 +838,24 @@
             ...synth
           };
         }
-        if (json.result.status === "clarify") {
-          return {
-            source: "gemini",
-            model: json.model || "gemini-3.5-flash-lite",
-            ...json.result
-          };
+        if (resultObj.status === "clarify" && turnCount < 3) {
+          const safeQuestions = Array.isArray(resultObj.questions)
+            ? resultObj.questions.filter((q) => q && Array.isArray(q.options) && q.options.length > 0)
+            : [];
+          if (safeQuestions.length > 0 || resultObj.assistantMessage) {
+            return {
+              source: "gemini",
+              model: json.model || "gemini-3.5-flash-lite",
+              status: "clarify",
+              stageTitle: resultObj.stageTitle || `${turnCount}단계 추가 확인`,
+              assistantMessage:
+                resultObj.assistantMessage || "세부 운용 조건을 선택해 주시면 최적 기체를 설계해 드리겠습니다.",
+              questions: safeQuestions
+            };
+          }
         }
+        fallbackReason = "AI 응답 스키마 불일치";
+        shouldOfferRetry = true;
       } else {
         fallbackReason = call.reason || "API 응답 형식 오류";
         if (call.retryable) shouldOfferRetry = true;

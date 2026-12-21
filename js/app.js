@@ -91,6 +91,9 @@
   }
 
   function applySynthesizedResult(res) {
+    if (!res || !res.build || !res.build.selected) {
+      throw new Error("설계 결과 조합(build)이 비어 있습니다.");
+    }
     state.stage = "builder";
     state.scopeMode = "narrow";
     state.allowedScope = res.allowedScope || null;
@@ -126,10 +129,10 @@
       const res = await aiAdvisor.runInterviewTurn(state.messages, state.turnCount, options);
       state.isThinking = false;
 
-      if (res.status === "error") {
+      if (!res || res.status === "error") {
         state.lastEngineSource = "error";
-        state.lastEngineInfo = res.errorReason || "API 연결 지연";
-        state.retryError = res.errorReason || "일시적 응답 지연이 발생했습니다.";
+        state.lastEngineInfo = (res && res.errorReason) || "API 연결 지연";
+        state.retryError = (res && res.errorReason) || "일시적 응답 지연이 발생했습니다.";
         renderInterview();
         return;
       }
@@ -144,14 +147,21 @@
         state.messages.push({
           role: "assistant",
           stageTitle: res.stageTitle || `${state.turnCount}단계 추가 확인`,
-          text: res.assistantMessage
+          text: res.assistantMessage || "세부 조건을 선택해 주세요."
         });
-        state.pendingQuestions = res.questions || [];
+        state.pendingQuestions = Array.isArray(res.questions) ? res.questions : [];
         renderInterview();
       } else {
         applySynthesizedResult(res);
         render();
       }
+    } catch (err) {
+      state.isThinking = false;
+      state.stage = "interview";
+      state.lastEngineSource = "error";
+      state.lastEngineInfo = "응답 처리 오류";
+      state.retryError = (err && err.message) || "응답 처리 중 오류가 발생했습니다.";
+      renderInterview();
     } finally {
       state.isThinking = false;
       sendBtn.disabled = false;
@@ -260,28 +270,30 @@
       clarify.querySelector("#btn-retry-local").addEventListener("click", () => {
         executeTurnRequest({ forceLocal: true, allowFallback: true });
       });
-    } else if (state.pendingQuestions.length === 0) {
+    } else if (!Array.isArray(state.pendingQuestions) || state.pendingQuestions.length === 0) {
       clarify.classList.add("hidden");
     } else {
       clarify.classList.remove("hidden");
       clarify.innerHTML = "";
 
-      state.pendingQuestions.forEach((q) => {
+      state.pendingQuestions.forEach((q, idx) => {
+        if (!q || typeof q !== "object") return;
+        const qId = String(q.id || `q_${idx}`);
         const block = document.createElement("div");
         const label = document.createElement("div");
         label.className = "clarify-q-label";
-        label.textContent = q.label;
+        label.textContent = q.label || `확인 항목 ${idx + 1}`;
         block.appendChild(label);
 
         const opts = document.createElement("div");
         opts.className = "clarify-opts";
-        (q.options || []).forEach((optText) => {
+        (Array.isArray(q.options) ? q.options : []).forEach((optText) => {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "opt-chip" + (state.pickedOptions[q.id] === optText ? " picked" : "");
+          btn.className = "opt-chip" + (state.pickedOptions[qId] === optText ? " picked" : "");
           btn.textContent = optText;
           btn.addEventListener("click", () => {
-            state.pickedOptions[q.id] = optText;
+            state.pickedOptions[qId] = optText;
             renderInterview();
           });
           opts.appendChild(btn);
@@ -354,10 +366,15 @@
     }
 
     const { spec, source, model } = state.aiMeta;
-    titleEl.textContent = `◈ ${spec.summaryTitle}`;
+    titleEl.textContent = `◈ ${spec.summaryTitle || "AI 맞춤 드론 설계"}`;
     srcEl.textContent = source === "gemini" ? `Gemini (${model})` : "내장 엔진";
-    ratEl.textContent = spec.rationale;
-    ptsEl.innerHTML = (spec.designPoints || []).map((pt) => `<li>${pt}</li>`).join("");
+    ratEl.textContent = spec.rationale || "";
+    const points = Array.isArray(spec.designPoints)
+      ? spec.designPoints
+      : typeof spec.designPoints === "string" && spec.designPoints.trim()
+      ? [spec.designPoints.trim()]
+      : [];
+    ptsEl.innerHTML = points.map((pt) => `<li>${escapeHtml(pt)}</li>`).join("");
   }
 
   function renderCategories(evalResult) {

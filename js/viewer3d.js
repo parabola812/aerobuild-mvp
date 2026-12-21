@@ -865,6 +865,73 @@
         rotorGroups.push({ mesh: rotor.spinner, cw: a.cw });
       }
 
+      // Low-poly Prop Guard (Integrated Duct vs Detachable Guard Ring)
+      if (evalResult.propGuard && evalResult.propGuard.active && !frame.coaxial) {
+        const guardR = propRadius * 1.12;
+        const isGuardErr = Boolean(
+          flags.propCollision || flags.propGuardInterference || flags.propMotorMismatch
+        );
+        const guardColor = isGuardErr ? palette.err : palette.frame;
+        const guardMat = makeFlatMat(THREE, guardColor);
+        const guardGroup = new THREE.Group();
+
+        if (evalResult.propGuard.mode === "integrated") {
+          // 16-sided open cylinder duct shroud + top bevel rim + 3 radial struts
+          const ductMat = new THREE.MeshLambertMaterial({
+            color: guardColor,
+            flatShading: true,
+            side: THREE.DoubleSide
+          });
+          const wallGeo = new THREE.CylinderGeometry(guardR, guardR * 0.96, 0.24, 16, 1, true);
+          const wallMesh = new THREE.Mesh(wallGeo, ductMat);
+          wallMesh.position.y = 0.31;
+          guardGroup.add(wallMesh);
+
+          const rimGeo = new THREE.RingGeometry(guardR * 0.92, guardR * 1.03, 16);
+          rimGeo.rotateX(-Math.PI / 2);
+          const rimMesh = new THREE.Mesh(rimGeo, ductMat);
+          rimMesh.position.y = 0.43;
+          guardGroup.add(rimMesh);
+
+          for (let si = 0; si < 3; si++) {
+            const ang = (si * Math.PI * 2) / 3 + Math.PI / 6;
+            const sGeo = new THREE.BoxGeometry(guardR * 0.95, 0.032, 0.045);
+            sGeo.translate(guardR * 0.475, 0, 0);
+            const sMesh = new THREE.Mesh(sGeo, guardMat);
+            sMesh.position.y = 0.19;
+            sMesh.rotation.y = ang;
+            guardGroup.add(sMesh);
+          }
+        } else {
+          // Detachable guard: 4-sided faceted Torus ring (16 radial segments) + 3 angled struts
+          const torusGeo = new THREE.TorusGeometry(guardR, 0.028, 4, 16);
+          torusGeo.rotateX(Math.PI / 2);
+          const torusMesh = new THREE.Mesh(torusGeo, guardMat);
+          torusMesh.position.y = 0.36;
+          guardGroup.add(torusMesh);
+
+          for (let si = 0; si < 3; si++) {
+            const ang = (si * Math.PI * 2) / 3;
+            const sLen = Math.hypot(guardR * 0.95, 0.18);
+            const sGeo = new THREE.BoxGeometry(sLen, 0.024, 0.036);
+            const sMesh = new THREE.Mesh(sGeo, guardMat);
+            sMesh.position.set(
+              Math.cos(ang) * guardR * 0.47,
+              0.27,
+              -Math.sin(ang) * guardR * 0.47
+            );
+            sMesh.rotation.order = "YXZ";
+            sMesh.rotation.y = ang;
+            sMesh.rotation.z = Math.atan2(0.18, guardR * 0.95);
+            guardGroup.add(sMesh);
+          }
+        }
+
+        guardGroup.position.set(a.x, 0, a.z);
+        tagCat(guardGroup, "frame");
+        droneGroup.add(guardGroup);
+      }
+
       // Lower Coaxial motor + prop
       if (frame.coaxial) {
         if (motor) {

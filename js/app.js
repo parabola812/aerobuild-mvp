@@ -25,6 +25,7 @@
     envSim: { tempC: 20, windMs: 5, flightMode: "cruise", batteryPacks: 1 },
     purpose: "nonprofit",
     labor: "rtf",
+    propGuard: false,
     customPayloadG: 0,
     spin: true,
     camPreset: "iso",
@@ -604,6 +605,36 @@
       list.appendChild(card);
     });
 
+    const pgBox = document.getElementById("prop-guard-box");
+    const pgToggle = document.getElementById("prop-guard-toggle");
+    const pgBadge = document.getElementById("prop-guard-badge");
+    const pgDesc = document.getElementById("prop-guard-desc");
+    if (pgBox && pgToggle && pgBadge && pgDesc && evalResult && evalResult.propGuard) {
+      const pg = evalResult.propGuard;
+      if (pg.mode === "integrated") {
+        pgToggle.checked = true;
+        pgToggle.disabled = true;
+        pgBox.classList.add("is-active");
+        pgBox.classList.remove("is-disabled");
+        pgBadge.textContent = "일체형 기본";
+        pgDesc.textContent = pg.reason;
+      } else if (pg.mode === "detachable") {
+        pgToggle.checked = Boolean(state.propGuard);
+        pgToggle.disabled = false;
+        pgBox.classList.toggle("is-active", pg.active);
+        pgBox.classList.remove("is-disabled");
+        pgBadge.textContent = pg.active ? `+${pg.weightG}g · +${(pg.price / 1000).toFixed(0)}천원` : "미장착";
+        pgDesc.textContent = pg.interference ? pg.interferenceReason : pg.reason;
+      } else {
+        pgToggle.checked = false;
+        pgToggle.disabled = true;
+        pgBox.classList.remove("is-active");
+        pgBox.classList.add("is-disabled");
+        pgBadge.textContent = "장착 불가";
+        pgDesc.textContent = pg.reason;
+      }
+    }
+
     document.getElementById("custom-payload-badge").textContent = `${state.customPayloadG.toLocaleString()} g`;
     document.getElementById("custom-payload-input").value = state.customPayloadG;
     document.getElementById("custom-payload-range").value = Math.min(30000, state.customPayloadG);
@@ -1067,6 +1098,17 @@
       }
     });
 
+    if (evalResult.propGuard && evalResult.propGuard.mode === "detachable" && evalResult.propGuard.active) {
+      items.push({
+        name: `프로펠러 가드 링 세트 (${evalResult.propGuard.propInch}" 전용 · 4개 1세트)`,
+        unit: "SET",
+        qty: 1,
+        unitPrice: evalResult.propGuard.price,
+        subtotal: evalResult.propGuard.price,
+        weightG: evalResult.propGuard.weightG
+      });
+    }
+
     items.push({
       name: `기타 전장·체결류 (실리콘 배선, 커넥터, 볼트·너트 / ${evalResult.miscWeightG}g)`,
       unit: "식",
@@ -1409,6 +1451,7 @@
         windLevel: state.windLevel,
         purpose: state.purpose,
         labor: state.labor,
+        propGuard: Boolean(state.propGuard),
         customPayloadG: state.customPayloadG,
         scopeMode: state.scopeMode,
         allowedScope: state.allowedScope,
@@ -1431,6 +1474,7 @@
       if (saved.windLevel && data.windProfiles[saved.windLevel]) state.windLevel = saved.windLevel;
       if (saved.purpose === "commercial" || saved.purpose === "nonprofit") state.purpose = saved.purpose;
       if (saved.labor) state.labor = saved.labor;
+      state.propGuard = Boolean(saved.propGuard);
       state.customPayloadG = Math.max(0, Number(saved.customPayloadG) || 0);
       state.scopeMode = saved.scopeMode === "all" ? "all" : "narrow";
       state.allowedScope = saved.allowedScope || null;
@@ -1449,6 +1493,7 @@
       w: state.windLevel,
       p: state.purpose,
       l: state.labor,
+      g: state.propGuard ? 1 : 0,
       c: state.customPayloadG
     };
     const json = JSON.stringify(compact);
@@ -1479,6 +1524,7 @@
       if (parsed.w && data.windProfiles[parsed.w]) state.windLevel = parsed.w;
       if (parsed.p === "commercial" || parsed.p === "nonprofit") state.purpose = parsed.p;
       if (parsed.l) state.labor = parsed.l;
+      state.propGuard = Boolean(parsed.g);
       state.customPayloadG = Math.max(0, Number(parsed.c) || 0);
       state.aiMeta = {
         source: "local",
@@ -1614,6 +1660,7 @@
       purpose: state.purpose,
       windLevel: state.windLevel,
       labor: state.labor,
+      propGuard: Boolean(state.propGuard),
       customPayloadG: state.customPayloadG,
       selected: { ...state.selected },
       excluded: { ...state.excluded }
@@ -1821,6 +1868,7 @@
     state.purpose = snap.purpose;
     state.windLevel = snap.windLevel;
     state.labor = snap.labor;
+    state.propGuard = Boolean(snap.propGuard);
     state.customPayloadG = snap.customPayloadG;
     state.selected = { ...snap.selected };
     state.excluded = { ...snap.excluded };
@@ -2640,6 +2688,13 @@
     renderBuilder();
   });
 
+  const propGuardToggleEl = document.getElementById("prop-guard-toggle");
+  if (propGuardToggleEl) {
+    propGuardToggleEl.addEventListener("change", (e) => {
+      state.propGuard = Boolean(e.target.checked);
+      renderBuilder();
+    });
+  }
   document.getElementById("custom-payload-range").addEventListener("input", (e) => {
     state.customPayloadG = Number(e.target.value) || 0;
     renderBuilder();
@@ -2862,6 +2917,7 @@
       windLevel: state.windLevel,
       purpose: state.purpose,
       labor: state.labor,
+      propGuard: Boolean(state.propGuard),
       customPayloadG: state.customPayloadG,
       metrics: {
         weightG: ev.totalWeightG,
@@ -2950,6 +3006,7 @@
         state.windLevel = slot.windLevel;
         state.purpose = slot.purpose;
         state.labor = slot.labor;
+        state.propGuard = Boolean(slot.propGuard);
         state.customPayloadG = slot.customPayloadG;
         document.getElementById("compare-modal").classList.add("hidden");
         renderBuilder();
@@ -2996,7 +3053,7 @@
       const metaEl = document.getElementById("compare-print-meta");
       if (metaEl) {
         const today = new Date().toISOString().slice(0, 10);
-        metaEl.textContent = `작성일 ${today} · AeroBuild v5.6 공학·항공안전법 자동 검증 기준`;
+        metaEl.textContent = `작성일 ${today} · AeroBuild v5.7 공학·항공안전법 자동 검증 기준`;
       }
       document.body.classList.add("printing-compare");
       window.print();
@@ -3476,6 +3533,7 @@
       state.windLevel = item.windLevel || "moderate";
       state.purpose = item.purpose || "nonprofit";
       state.labor = item.labor || "rtf";
+      state.propGuard = Boolean(item.propGuard);
       state.customPayloadG = Number(item.customPayloadG) || 0;
     };
 
@@ -3981,6 +4039,7 @@
       windLevel: state.windLevel,
       purpose: state.purpose,
       labor: state.labor,
+      propGuard: Boolean(state.propGuard),
       customPayloadG: state.customPayloadG
     });
     saveHangar(list);

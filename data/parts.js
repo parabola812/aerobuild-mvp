@@ -104,6 +104,34 @@ const AEROBUILD_DATA = {
   parts: {
     frame: [
       {
+        id: "frame_cw150_duct",
+        name: "Aero-CW150 3인치 덕트 시네우프 프레임 (일체형 가드)",
+        price: 54000,
+        weightG: 68,
+        miscWeightG: 14,
+        layoutType: "quad_x",
+        armCount: 4,
+        motorCount: 4,
+        coaxial: false,
+        coaxialEffFactor: 1.0,
+        redundancy: false,
+        wheelbaseMm: 150,
+        maxPropInch: 3.0,
+        fixedPropInch: 3.0,
+        hasIntegratedGuard: true,
+        motorMounts: [9, 12],
+        stackMounts: [20],
+        svgScale: 0.64,
+        summary: "실내·인물 근접 촬영 및 입문 연습에 최적화된 3인치 일체형 덕트 가드 시네우프 프레임",
+        detail: {
+          useCase: "실내 비행, 인물 근접 시네우프 촬영, 교육·입문 안전 연습",
+          pros: "일체형 덕트 가드로 벽면·인체 접촉 시 프로펠러 보호, 별도 가드 장착 불필요",
+          caution: "3.0인치 전용 덕트 내경 고정(다른 인치 프로펠러 장착 불가), 20×20mm 소형 스택 전용",
+          dims: "대각 150mm · 일체형 3인치 덕트 가드 · 기타 전선/나사 추정 +14g"
+        },
+        badges: ["일체형 덕트", "실내 안전", "3.0\" 고정", "전선+14g"]
+      },
+      {
         id: "frame_m180_whoop",
         name: "Aero-M180 초소형 3인치 쿼드 프레임",
         price: 38000,

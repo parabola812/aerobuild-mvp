@@ -114,6 +114,128 @@
     };
   }
 
+  /**
+   * 프로펠러 가드 호환성·중량·비용·인접 간섭 검증
+   * - 일체형 덕트(hasIntegratedGuard): 항상 장착(추가 비용/중량 0, 호버 효율 0.96)
+   * - 탈부착 가드 링: 4모터 비동축 쿼드 & 휠베이스 <= 500mm 프레임 지원 (인접 간섭 >= 6mm 검증, 호버 효율 0.95)
+   * - 동축(Y6/X8), 8암 옥타, 대형 접이식 헥사(>=13")는 기구상 불가로 자동 비활성화 및 사유 안내
+   */
+  function evaluatePropGuard(frame, prop, wantGuard) {
+    if (!frame) {
+      return {
+        mode: "unsupported",
+        supported: false,
+        active: false,
+        reason: "프레임 미선택",
+        weightG: 0,
+        price: 0,
+        hoverEffFactor: 1.0,
+        propInch: prop ? prop.diameterInch : 0,
+        gapMm: null,
+        interference: false,
+        interferenceReason: "",
+        dragWarning: ""
+      };
+    }
+    const propInch = prop ? Number(prop.diameterInch) || 0 : 0;
+    if (frame.hasIntegratedGuard) {
+      return {
+        mode: "integrated",
+        supported: true,
+        active: true,
+        reason: `일체형 덕트 기본 내장 (${frame.fixedPropInch || frame.maxPropInch}" 전용)`,
+        weightG: 0,
+        price: 0,
+        hoverEffFactor: 0.96,
+        propInch,
+        gapMm: null,
+        interference: false,
+        interferenceReason: "",
+        dragWarning: ""
+      };
+    }
+    if (frame.coaxial) {
+      return {
+        mode: "unsupported",
+        supported: false,
+        active: false,
+        reason: "동축반전(상·하 2중 로터) 구조로 원형 가드 링 장착 불가",
+        weightG: 0,
+        price: 0,
+        hoverEffFactor: 1.0,
+        propInch,
+        gapMm: null,
+        interference: false,
+        interferenceReason: "",
+        dragWarning: ""
+      };
+    }
+    if (frame.motorCount >= 8 || frame.layoutType === "octa_8") {
+      return {
+        mode: "unsupported",
+        supported: false,
+        active: false,
+        reason: "8암 옥타콥터는 인접 로터 간격이 좁아 가드 링 장착 불가",
+        weightG: 0,
+        price: 0,
+        hoverEffFactor: 1.0,
+        propInch,
+        gapMm: null,
+        interference: false,
+        interferenceReason: "",
+        dragWarning: ""
+      };
+    }
+    if (frame.motorCount >= 6 || frame.wheelbaseMm > 500 || frame.maxPropInch > 11) {
+      return {
+        mode: "unsupported",
+        supported: false,
+        active: false,
+        reason: "대형·접이식 다축 기체(13인치급↑)는 공력 항력·접이 간섭으로 가드 미지원",
+        weightG: 0,
+        price: 0,
+        hoverEffFactor: 1.0,
+        propInch,
+        gapMm: null,
+        interference: false,
+        interferenceReason: "",
+        dragWarning: ""
+      };
+    }
+
+    // 탈부착 가드 링 지원 4모터 쿼드 (<= 500mm, <= 11")
+    const d = propInch > 0 ? propInch : Math.min(10, frame.maxPropInch || 5);
+    const adjMm = Math.round(frame.wheelbaseMm * (frame.layoutType === "quad_deadcat" ? 0.68 : 0.707));
+    const guardOuterMm = Math.round(d * 25.4) + 24;
+    const gapMm = adjMm - guardOuterMm;
+    const weightG = Math.round(10 + d * d * 1.25);
+    const price = Math.round((18000 + d * 5000) / 1000) * 1000;
+    const active = Boolean(wantGuard);
+    const interference = active && propInch > 0 && gapMm < 6;
+    const interferenceReason = interference
+      ? `프로펠러 가드 인접 간섭: ${propInch}인치 가드 외경(${guardOuterMm}mm)이 인접 모터 간격(${adjMm}mm)과 여유(${gapMm}mm) 부족으로 충돌합니다. 프롭 크기를 낮추거나 가드를 해제하세요.`
+      : "";
+    const dragWarning =
+      active && !interference && propInch >= 7
+        ? `대형 가드 링(${propInch}") 항력 주의: 7인치 이상 가드는 횡풍 민감도와 기류 저항이 커져 실내·저속 점검 외 야외 강풍 비행 시 제거를 권장합니다.`
+        : "";
+
+    return {
+      mode: "detachable",
+      supported: true,
+      active,
+      reason: `탈부착 ${d}" 가드 4개 세트 (+${weightG}g · +${price.toLocaleString()}원 · 인접 여유 ${gapMm}mm)`,
+      weightG,
+      price,
+      hoverEffFactor: active ? 0.95 : 1.0,
+      propInch: d,
+      gapMm,
+      interference,
+      interferenceReason,
+      dragWarning
+    };
+  }
+
   function evaluateBuild(data, state) {
     const rawFrame = getPart(data, "frame", state.selected.frame);
     const motorCount = rawFrame ? rawFrame.motorCount : 4;
@@ -166,6 +288,12 @@
       }
     });
 
+    const propGuard = evaluatePropGuard(selectedParts.frame, selectedParts.prop, Boolean(state.propGuard));
+    if (propGuard.mode === "detachable" && propGuard.active) {
+      partsPrice += propGuard.price;
+      partsWeightG += propGuard.weightG;
+    }
+
     const customPayloadG = Math.max(0, Number(state.customPayloadG) || 0);
     const totalWeightG = Math.round(partsWeightG + miscWeightG + customPayloadG);
 
@@ -185,6 +313,7 @@
 
     const flags = {
       propCollision: false,
+      propGuardInterference: false,
       propMotorMismatch: false,
       motorMountMismatch: false,
       stackMountMismatch: false,
@@ -205,11 +334,31 @@
 
     const { frame, motor, prop, esc, power, fc, battery, nav } = selectedParts;
 
-    // 1. 프레임 ↔ 프로펠러 기구 간섭
-    if (frame && prop && prop.diameterInch > frame.maxPropInch) {
-      flags.propCollision = true;
-      errors.push(
-        `프로펠러 기구 간섭: ${prop.diameterInch}인치 프롭이 ${frame.name} 최대 허용 직경(${frame.maxPropInch}인치)을 초과합니다.`
+    // 1. 프레임 ↔ 프로펠러 기구 간섭 및 일체형 덕트·가드링 검증
+    if (frame && prop) {
+      if (frame.fixedPropInch && Math.abs(prop.diameterInch - frame.fixedPropInch) > 0.15) {
+        flags.propCollision = true;
+        errors.push(
+          `일체형 덕트 규격 불일치: ${frame.name}은 ${frame.fixedPropInch}인치 전용 덕트 구조여서 ${prop.diameterInch}인치 프로펠러를 장착할 수 없습니다.`
+        );
+      } else if (prop.diameterInch > frame.maxPropInch) {
+        flags.propCollision = true;
+        errors.push(
+          `프로펠러 기구 간섭: ${prop.diameterInch}인치 프롭이 ${frame.name} 최대 허용 직경(${frame.maxPropInch}인치)을 초과합니다.`
+        );
+      }
+    }
+    if (propGuard.interference) {
+      flags.propGuardInterference = true;
+      errors.push(propGuard.interferenceReason);
+    } else if (propGuard.active && propGuard.dragWarning) {
+      warnings.push(propGuard.dragWarning);
+    }
+    if (propGuard.active && propGuard.mode === "integrated") {
+      notices.push("일체형 덕트 가드 적용: 실내·근접 비행 안전 확보 및 덕트 공력 보정(-4% 호버 효율)이 반영되었습니다.");
+    } else if (propGuard.active && propGuard.mode === "detachable") {
+      notices.push(
+        `탈부착 프로펠러 가드 4개 세트(${propGuard.propInch}") 적용: 중량 +${propGuard.weightG}g · 비용 +${propGuard.price.toLocaleString()}원 · 공력 보정(-5% 호버 효율)이 반영되었습니다.`
       );
     }
 
@@ -422,7 +571,8 @@
       if (battery && twr > 0) {
         const usableAh = (battery.capacityMah * 0.8) / 1000;
         const avionicsA = flags.fcExcluded ? 0.6 : motorCount >= 6 ? 1.4 : 1.0;
-        const iHover = motor.maxCurrentA * motorCount * Math.pow(1 / twr, 1.2) + avionicsA;
+        const guardEff = propGuard && propGuard.active ? propGuard.hoverEffFactor : 1.0;
+        const iHover = (motor.maxCurrentA * motorCount * Math.pow(1 / twr, 1.2)) / guardEff + avionicsA;
         hoverTimeMin = (usableAh / iHover) * 60;
       }
     }
@@ -495,6 +645,7 @@
       warnings,
       notices,
       flags,
+      propGuard,
       overallStatus,
       overallLabel,
       regulation
@@ -519,8 +670,17 @@
     }
 
     if (catId === "prop") {
+      if (frame && frame.fixedPropInch && Math.abs(candidate.diameterInch - frame.fixedPropInch) > 0.15) {
+        return { compatible: false, reason: `덕트 ${frame.fixedPropInch}" 전용` };
+      }
       if (frame && candidate.diameterInch > frame.maxPropInch) {
         return { compatible: false, reason: `프레임(${frame.maxPropInch}") 간섭` };
+      }
+      if (frame && state.propGuard && !frame.hasIntegratedGuard) {
+        const pgCheck = evaluatePropGuard(frame, candidate, true);
+        if (pgCheck.interference) {
+          return { compatible: false, reason: `가드 링 인접 간섭(${candidate.diameterInch}")` };
+        }
       }
       if (motor) {
         if (candidate.diameterInch < motor.minPropInch || candidate.diameterInch > motor.maxPropInch) {
@@ -610,6 +770,7 @@
         const pList = props
           .filter(
             (p) =>
+              (!f.fixedPropInch || Math.abs(p.diameterInch - f.fixedPropInch) <= 0.15) &&
               p.diameterInch <= f.maxPropInch &&
               p.diameterInch >= m.minPropInch &&
               p.diameterInch <= m.maxPropInch &&
@@ -943,6 +1104,9 @@
 
             if (mission === "action_chase" && prop.blades === 3) score += 55;
             if (mission === "ultra_light" && frame.wheelbaseMm <= 215) score += 120;
+            if (frame.hasIntegratedGuard && (windLevel === "calm" || mission === "education" || (mission === "ultra_light" && effectivePayloadG <= 120))) {
+              score += 135;
+            }
 
             // 7) 과스펙·불필요한 비용 억제 (동일 성능이면 적정 체급 우선, 비용절감 요청 시 가중치 강화)
             if (effectivePayloadG > 0 && effectivePayloadG <= 500 && frame.wheelbaseMm > 750 && targetPropInch === 0) {
@@ -1004,7 +1168,7 @@
 
     // 최선 조합이 전혀 없을 경우 최소한 호환 오류 없는 첫 조합 또는 기본 안전망
     if (!best) {
-      const fallbackFrame = frames[2]; // Aero-DC5
+      const fallbackFrame = frames.find((f) => f.id === "frame_f260_dc") || frames[0];
       const fallbackSelected = {
         frame: fallbackFrame.id,
         motor: "motor_2306_cine",
@@ -1247,6 +1411,7 @@
           (index.propsByFrameMotor && index.propsByFrameMotor[key]) ||
           (data.parts.prop || []).filter(
             (p) =>
+              (!frame.fixedPropInch || Math.abs(p.diameterInch - frame.fixedPropInch) <= 0.15) &&
               p.diameterInch <= frame.maxPropInch &&
               p.diameterInch >= motor.minPropInch &&
               p.diameterInch <= motor.maxPropInch &&
@@ -2050,7 +2215,8 @@
     const propMm = prop ? Math.round(Number(prop.diameterInch) * 25.4) : 254;
     const motorCount = frame ? Number(frame.motorCount) || 4 : 4;
     const isQuad = motorCount === 4;
-    const spanMm = Math.round((isQuad ? wb * 0.707 : wb) + propMm);
+    const guardExtraMm = ev.propGuard && ev.propGuard.active ? 24 : 0;
+    const spanMm = Math.round((isQuad ? wb * 0.707 : wb) + propMm + guardExtraMm);
     const heightMm =
       wb >= 1100 ? 480 : wb >= 800 ? 360 : wb >= 500 ? 260 : wb >= 320 ? 150 : 95;
     const dimsMm = `${spanMm}×${spanMm}×${heightMm}`;
@@ -2087,6 +2253,20 @@
         note: qty > 1 ? `${qty}EA` : "1SET"
       });
     });
+    if (ev.propGuard && ev.propGuard.mode === "detachable" && ev.propGuard.active && ev.propGuard.price > 0) {
+      purchaseTotal += ev.propGuard.price;
+      purchaseRows.push({
+        date: today,
+        category: "안전 옵션",
+        partName: `탈부착 프로펠러 가드 링 세트 (${ev.propGuard.propInch}" 전용 · 4EA)`,
+        maker: "AeroBuild 파트너",
+        unitPrice: ev.propGuard.price,
+        qty: 1,
+        subtotal: ev.propGuard.price,
+        vendor: "온라인 부품몰 / AeroBuild",
+        note: "1SET"
+      });
+    }
 
     const partSummaryNames = purchaseRows.slice(0, 4).map((r) => r.category).join(", ");
     const defaultReason =
@@ -2118,6 +2298,7 @@
 
   const exported = {
     evaluateBuild,
+    evaluatePropGuard,
     evaluateRegulation,
     checkPartCompatibility,
     getQtyAndUnit,

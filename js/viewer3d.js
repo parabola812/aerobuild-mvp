@@ -904,7 +904,7 @@
           }
         } else {
           // Detachable guard: 4-sided faceted Torus ring (16 radial segments) + 3 angled struts
-          const torusGeo = new THREE.TorusGeometry(guardR, 0.028, 4, 16);
+          const torusGeo = new THREE.TorusGeometry(guardR, 0.036, 4, 16);
           torusGeo.rotateX(Math.PI / 2);
           const torusMesh = new THREE.Mesh(torusGeo, guardMat);
           torusMesh.position.y = 0.36;

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=5.7" />
+  <link rel="stylesheet" href="css/style.css?v=5.7.1" />
   <script>
     (function () {
       try {
@@ -175,6 +175,7 @@
             <button class="cam-btn" data-cam="top" type="button">상면</button>
             <button class="cam-btn" data-cam="side" type="button">측면</button>
             <button id="btn-toggle-spin" class="spin-toggle active" type="button">회전 ON</button>
+            <button id="btn-toggle-guard" class="guard-toggle-btn" type="button" title="프로펠러 가드 링 장착 전환">가드 OFF</button>
             <button id="btn-spare-mode" class="spare-mode-btn" type="button" title="3D에서 파손·교체 부품을 클릭해 스페어 장바구니에 담기">🔧 스페어 모드</button>
           </div>
         </div>
@@ -344,11 +345,6 @@
         </div>
 
         <div id="tab-pane-build" class="rtab-pane">
-          <div class="labor-card">
-            <h3>조립 · 출고 옵션</h3>
-            <div id="labor-options" class="labor-options"></div>
-          </div>
-
           <div id="prop-guard-box" class="prop-guard-box">
             <label class="pg-toggle-row">
               <input id="prop-guard-toggle" type="checkbox" />
@@ -356,6 +352,11 @@
               <span id="prop-guard-badge" class="pg-badge">미장착</span>
             </label>
             <p id="prop-guard-desc" class="pg-desc">실내·근접 비행 시 프로펠러 보호 (중량·비용·공력 자동 반영)</p>
+          </div>
+
+          <div class="labor-card">
+            <h3>조립 · 출고 옵션</h3>
+            <div id="labor-options" class="labor-options"></div>
           </div>
 
           <div class="custom-payload-box">
@@ -704,12 +705,12 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="data/parts.js?v=5.7"></script>
-  <script src="js/partThumbs.js?v=5.7"></script>
-  <script src="js/engine.js?v=5.7"></script>
-  <script src="js/aiAdvisor.js?v=5.7"></script>
-  <script src="js/svgViewer.js?v=5.7"></script>
-  <script src="js/viewer3d.js?v=5.7"></script>
-  <script src="js/app.js?v=5.7"></script>
+  <script src="data/parts.js?v=5.7.1"></script>
+  <script src="js/partThumbs.js?v=5.7.1"></script>
+  <script src="js/engine.js?v=5.7.1"></script>
+  <script src="js/aiAdvisor.js?v=5.7.1"></script>
+  <script src="js/svgViewer.js?v=5.7.1"></script>
+  <script src="js/viewer3d.js?v=5.7.1"></script>
+  <script src="js/app.js?v=5.7.1"></script>
 </body>
 </html>

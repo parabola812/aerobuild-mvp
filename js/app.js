@@ -609,29 +609,50 @@
     const pgToggle = document.getElementById("prop-guard-toggle");
     const pgBadge = document.getElementById("prop-guard-badge");
     const pgDesc = document.getElementById("prop-guard-desc");
-    if (pgBox && pgToggle && pgBadge && pgDesc && evalResult && evalResult.propGuard) {
+    const pgCamBtn = document.getElementById("btn-toggle-guard");
+    if (evalResult && evalResult.propGuard) {
       const pg = evalResult.propGuard;
-      if (pg.mode === "integrated") {
-        pgToggle.checked = true;
-        pgToggle.disabled = true;
-        pgBox.classList.add("is-active");
-        pgBox.classList.remove("is-disabled");
-        pgBadge.textContent = "일체형 기본";
-        pgDesc.textContent = pg.reason;
-      } else if (pg.mode === "detachable") {
-        pgToggle.checked = Boolean(state.propGuard);
-        pgToggle.disabled = false;
-        pgBox.classList.toggle("is-active", pg.active);
-        pgBox.classList.remove("is-disabled");
-        pgBadge.textContent = pg.active ? `+${pg.weightG}g · +${(pg.price / 1000).toFixed(0)}천원` : "미장착";
-        pgDesc.textContent = pg.interference ? pg.interferenceReason : pg.reason;
-      } else {
-        pgToggle.checked = false;
-        pgToggle.disabled = true;
-        pgBox.classList.remove("is-active");
-        pgBox.classList.add("is-disabled");
-        pgBadge.textContent = "장착 불가";
-        pgDesc.textContent = pg.reason;
+      if (pgBox && pgToggle && pgBadge && pgDesc) {
+        if (pg.mode === "integrated") {
+          pgToggle.checked = true;
+          pgToggle.disabled = true;
+          pgBox.classList.add("is-active");
+          pgBox.classList.remove("is-disabled");
+          pgBadge.textContent = "일체형 기본";
+          pgDesc.textContent = pg.reason;
+        } else if (pg.mode === "detachable") {
+          pgToggle.checked = Boolean(state.propGuard);
+          pgToggle.disabled = false;
+          pgBox.classList.toggle("is-active", pg.active);
+          pgBox.classList.remove("is-disabled");
+          pgBadge.textContent = pg.active ? `+${pg.weightG}g · +${(pg.price / 1000).toFixed(0)}천원` : "미장착";
+          pgDesc.textContent = pg.interference ? pg.interferenceReason : pg.reason;
+        } else {
+          pgToggle.checked = false;
+          pgToggle.disabled = true;
+          pgBox.classList.remove("is-active");
+          pgBox.classList.add("is-disabled");
+          pgBadge.textContent = "장착 불가";
+          pgDesc.textContent = pg.reason;
+        }
+      }
+      if (pgCamBtn) {
+        if (pg.mode === "integrated") {
+          pgCamBtn.disabled = true;
+          pgCamBtn.classList.add("active");
+          pgCamBtn.textContent = "덕트 기본";
+          pgCamBtn.title = pg.reason;
+        } else if (pg.mode === "detachable") {
+          pgCamBtn.disabled = false;
+          pgCamBtn.classList.toggle("active", pg.active);
+          pgCamBtn.textContent = pg.active ? "가드 ON" : "가드 OFF";
+          pgCamBtn.title = pg.interference ? pg.interferenceReason : pg.reason;
+        } else {
+          pgCamBtn.disabled = true;
+          pgCamBtn.classList.remove("active");
+          pgCamBtn.textContent = "가드 불가";
+          pgCamBtn.title = pg.reason;
+        }
       }
     }
 
@@ -2692,6 +2713,14 @@
   if (propGuardToggleEl) {
     propGuardToggleEl.addEventListener("change", (e) => {
       state.propGuard = Boolean(e.target.checked);
+      renderBuilder();
+    });
+  }
+  const propGuardCamBtn = document.getElementById("btn-toggle-guard");
+  if (propGuardCamBtn) {
+    propGuardCamBtn.addEventListener("click", () => {
+      if (propGuardCamBtn.disabled) return;
+      state.propGuard = !state.propGuard;
       renderBuilder();
     });
   }

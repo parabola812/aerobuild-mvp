@@ -430,7 +430,7 @@
     const contentHpf =
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<opf:package xmlns:opf="http://www.idpf.org/2007/opf/" xmlns:hpf="http://www.hancom.co.kr/schema/2011/hpf" xmlns:hh="http://www.hancom.co.kr/hwpml/2011/head">` +
-      `<opf:metadata><opf:meta name="generator" content="AeroBuild v5.8"/></opf:metadata>` +
+      `<opf:metadata><opf:meta name="generator" content="AeroBuild v5.9"/></opf:metadata>` +
       `<opf:manifest>` +
       `<opf:item id="header" href="Contents/header.xml" media-type="application/xml"/>` +
       `<opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/>` +

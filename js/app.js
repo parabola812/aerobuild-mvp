@@ -3252,7 +3252,7 @@
       const metaEl = document.getElementById("compare-print-meta");
       if (metaEl) {
         const today = new Date().toISOString().slice(0, 10);
-        metaEl.textContent = `작성일 ${today} · AeroBuild v5.8 공학·항공안전법 자동 검증 기준`;
+        metaEl.textContent = `작성일 ${today} · AeroBuild v5.9 공학·항공안전법 자동 검증 기준`;
       }
       document.body.classList.add("printing-compare");
       window.print();
@@ -3306,7 +3306,7 @@
     const refinePopup = document.getElementById("ai-refine-popup");
     if (state.refineOpen || (refinePopup && !refinePopup.classList.contains("hidden"))) {
       state.refineOpen = false;
-      if (refinePopup) refinePopup.classList.add("hidden");
+      renderRefinePopup();
     }
   });
 

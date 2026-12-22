@@ -602,6 +602,13 @@
       );
     }
 
+    const cg = estimateCenterOfGravity(selectedParts, state, totalWeightG, propGuard);
+    if (cg && cg.status === "warn") {
+      warnings.push(`무게중심(CG) 편심 주의: ${cg.note}`);
+    } else if (cg && Math.abs(cg.batOffsetXmm) >= 15) {
+      notices.push(`무게중심(CG) 균형: ${cg.note}`);
+    }
+
     if (missing.length > 0) {
       errors.unshift(`미선택 항목 있음: ${missing.join(", ")}`);
     }
@@ -660,7 +667,7 @@
       notices,
       flags,
       propGuard,
-      cg: estimateCenterOfGravity(selectedParts, state, totalWeightG, propGuard),
+      cg,
       overallStatus,
       overallLabel,
       regulation
@@ -2649,7 +2656,7 @@
     let paramContent = "";
     if (!isBetaflight) {
       const lines = [
-        `# AeroBuild v5.8 ArduPilot 초기 세팅 파라미터 (${today})`,
+        `# AeroBuild v5.9 ArduPilot 초기 세팅 파라미터 (${today})`,
         `# 기체: ${frame ? frame.name : "Custom"} | ${fm.desc} | 총중량 ${ev.totalWeightG}g`,
         `# FC: ${fc ? fc.name : "자체 보유 ArduPilot/PX4 FC"} | 배터리: ${cells}S ${mah}mAh`,
         `# 주의: 실비행 전 프로펠러를 분리한 상태에서 모터 방향·전압 캘리브레이션을 반드시 확인하세요.`,
@@ -2688,7 +2695,7 @@
       paramContent = lines.join("\n");
     } else {
       const lines = [
-        `# AeroBuild v5.8 ${firmware} CLI 초기 세팅 (${today})`,
+        `# AeroBuild v5.9 ${firmware} CLI 초기 세팅 (${today})`,
         `# 기체: ${frame ? frame.name : "Custom"} | ${fm.desc} | 총중량 ${ev.totalWeightG}g`,
         `# FC: ${fc ? fc.name : "Mini FC"} | 배터리: ${cells}S ${mah}mAh`,
         `# 적용 방법: Configurator CLI 탭에 붙여넣고 마지막 save 실행 (프롭 분리 필수)`,
@@ -2745,7 +2752,7 @@
     ];
 
     const checklistText = [
-      `=== AeroBuild v5.8 맞춤형 조립·배선 체크리스트 (${today}) ===`,
+      `=== AeroBuild v5.9 맞춤형 조립·배선 체크리스트 (${today}) ===`,
       `기체: ${frame ? frame.name : "Custom"} | ${fm.desc} | 총중량 ${ev.totalWeightG}g`,
       `FC: ${fc ? fc.name : "자체 보유 FC"} (${firmware}) | 배터리: ${cells}S ${mah}mAh`,
       ``,

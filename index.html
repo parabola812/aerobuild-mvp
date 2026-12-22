@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AeroBuild v5.8 — AI 대화형 맞춤 드론 설계 · 로우폴리 3D 검증 플랫폼</title>
+  <title>AeroBuild v5.9 — AI 대화형 맞춤 드론 설계 · 로우폴리 3D 검증 플랫폼</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-emblem.svg" />
   <link rel="shortcut icon" href="assets/logo-emblem.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=5.9.0" />
+  <link rel="stylesheet" href="css/style.css?v=5.9" />
   <script>
     (function () {
       try {
@@ -46,7 +46,7 @@
         <span class="brand-logotype">
           <span class="brand-word-aero">AERO</span><span class="brand-word-build">BUILD</span>
         </span>
-        <span class="badge-v4">v5.8 AI · 3D</span>
+        <span class="badge-v4">v5.9 AI · 3D</span>
       </div>
 
       <div class="header-actions">
@@ -455,7 +455,7 @@
     </div>
   </main>
 
-  <!-- 2단계 전용: AI 추가 수정 팝업 (상단 AI 바 버튼에서 토글) -->
+  <!-- 2단계 전용: AI 추가 수정 팝업 (3D 하단 바 버튼에서 토글 · 하단 중앙 도킹) -->
   <section id="ai-refine-popup" class="ai-refine-popup hidden" role="dialog" aria-label="AI 설계 추가 수정">
     <div class="refine-head">
       <div class="refine-title-wrap">
@@ -512,9 +512,9 @@
         <p><strong>왜 만들었나요?</strong><br />국토교통부 2025 드론 실태조사 기준 국내 사업체의 <strong>89.6%가 활용·서비스 업체</strong>이지만, 완제품은 비싸고 부품몰은 전문 용어·호환성·법규 장벽이 높습니다.</p>
         <p><strong>핵심 해결 방식</strong></p>
         <ul class="about-list">
-          <li><strong>3턴 AI 인터뷰:</strong> 임무·풍량 → 비행시간·페이로드 → 동력계·구조를 구체화하고 비교 후보만 좁혀줍니다.</li>
-          <li><strong>실시간 3D 입체 검증:</strong> True-X·데드캣·헥사·동축 Y6/X8·옥타의 적층 및 간섭을 3D로 확인합니다.</li>
-          <li><strong>풍량별 TWR · 전선중량 반영:</strong> 약풍/보통/강풍 기준 과추력까지 판별하고 전선·커넥터 중량을 합산합니다.</li>
+          <li><strong>3턴 AI 인터뷰 · 실내 가드 우선:</strong> 임무·풍량 → 비행시간·페이로드 → 동력계·구조를 구체화하고 비교 후보만 좁혀줍니다.</li>
+          <li><strong>실시간 3D 입체 검증 · 상시 가드 스위치:</strong> True-X·데드캣·헥사·동축 Y6/X8·옥타의 적층과 프로펠러 가드·CG 자동 밸런싱을 3D로 확인합니다.</li>
+          <li><strong>4종 풍량 TWR · 민원서류/FC 세팅:</strong> 약풍/보통/강풍/고속 추격 TWR, 전선 중량, 드론원스톱(.hwpx/.xlsx)·FC 파라미터(.param/.txt)까지 즉시 산출합니다.</li>
         </ul>
       </div>
     </div>
@@ -817,13 +817,13 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
-  <script src="data/parts.js?v=5.9.0"></script>
-  <script src="js/partThumbs.js?v=5.9.0"></script>
-  <script src="js/engine.js?v=5.9.1"></script>
-  <script src="js/aiAdvisor.js?v=5.9.0"></script>
-  <script src="js/svgViewer.js?v=5.9.0"></script>
-  <script src="js/viewer3d.js?v=5.9.1"></script>
-  <script src="js/docExporter.js?v=5.9.0"></script>
-  <script src="js/app.js?v=5.9.0"></script>
+  <script src="data/parts.js?v=5.9"></script>
+  <script src="js/partThumbs.js?v=5.9"></script>
+  <script src="js/engine.js?v=5.9"></script>
+  <script src="js/aiAdvisor.js?v=5.9"></script>
+  <script src="js/svgViewer.js?v=5.9"></script>
+  <script src="js/viewer3d.js?v=5.9"></script>
+  <script src="js/docExporter.js?v=5.9"></script>
+  <script src="js/app.js?v=5.9"></script>
 </body>
 </html>

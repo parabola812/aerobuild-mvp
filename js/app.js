@@ -836,11 +836,6 @@
     document.getElementById("tab-pane-law").classList.toggle("hidden", state.rightTab !== "law");
     document.getElementById("tab-pane-build").classList.toggle("hidden", state.rightTab !== "build");
 
-    const regMiniText = document.getElementById("reg-mini-text");
-    if (regMiniText) {
-      regMiniText.textContent = `${reg.tier} · ${reg.license.split(" (")[0]}`;
-    }
-
     document.getElementById("price-breakdown-line").textContent =
       `${evalResult.partsPrice.toLocaleString()}원 + ${evalResult.laborOption.price.toLocaleString()}원`;
     document.getElementById("total-price").textContent = `${evalResult.totalPrice.toLocaleString()}원`;
@@ -2087,12 +2082,6 @@
       const evalResult = engine.evaluateBuild(data, state);
       renderRightPanel(evalResult);
     });
-  });
-
-  document.getElementById("reg-mini-summary").addEventListener("click", () => {
-    state.rightTab = "law";
-    const evalResult = engine.evaluateBuild(data, state);
-    renderRightPanel(evalResult);
   });
 
   document.getElementById("btn-theme-toggle").addEventListener("click", toggleTheme);

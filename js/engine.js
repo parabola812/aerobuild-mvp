@@ -2523,7 +2523,7 @@
     const annualConsumables = annualPropCost + annualBearingCost + annualBatCost;
 
     const wtKg = (Number(ev.totalWeightG) || 0) / 1000;
-    const isCommercial = Boolean(state && state.commercial);
+    const isCommercial = Boolean(state && (state.purpose === "commercial" || state.commercial));
     let insurancePerUnit = 0;
     if (wtKg > 25) insurancePerUnit = 480000;
     else if (wtKg > 7) insurancePerUnit = 260000;
@@ -2564,7 +2564,7 @@
       tco1Yr,
       tco3Yr,
       monthlyPerUnit,
-      regTierLabel: reg.tierLabel || (wtKg > 25 ? "1종 (25kg 초과)" : wtKg > 7 ? "2종" : wtKg > 2 ? "3종" : "4종"),
+      regTierLabel: reg.tier || reg.tierLabel || (wtKg <= 0.25 ? "250g 이하 (초경량)" : wtKg > 25 ? "1종 (25kg 초과)" : wtKg > 7 ? "2종" : wtKg > 2 ? "3종" : "4종"),
       propSetsPerYr,
       cyclesPerYr,
       batPacksPerYr
@@ -2596,7 +2596,7 @@
     const lowVolt = Number((cells * 3.55).toFixed(2));
     const critVolt = Number((cells * 3.40).toFixed(2));
     const hasGps = Boolean(nav && nav.id !== "nav_elrs_only");
-    const isIndoor = !hasGps || Boolean(guard.active) || (state && state.windProfile === "calm");
+    const isIndoor = !hasGps || Boolean(guard.active) || Boolean(state && (state.windLevel === "calm" || state.windProfile === "calm"));
     const frameSlug = frame ? frame.id.replace(/^frame_/, "").toUpperCase() : "CUSTOM";
     const today = new Date().toISOString().slice(0, 10);
 

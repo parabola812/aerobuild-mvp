@@ -75,9 +75,10 @@ aerobuild/
 ├── css/
 │   └── style.css                # 플랫 테크니컬 UI, 라이트·다크 테마, 데이터시트/확인 모달, 명세표 인쇄 스타일
 ├── data/
-│   └── parts.js                 # 9모듈 105종 실전 부품 DB · 풍량 프로파일 · 예시 프롬프트
+│   └── parts.js                 # 9모듈 109종 실전 부품 DB(20종 프레임 포함) · 풍량 프로파일 · 예시 프롬프트
 ├── js/
 │   ├── aiAdvisor.js             # 3턴 인터뷰 & 2단계 추가 수정 API 호출 · 내장 문맥 엔진 · 응답 교차검증
+│   ├── docExporter.js           # 무의존성 브라우저 ZIP 빌더 기반 드론원스톱 .hwpx/.xlsx 직접 생성
 │   ├── engine.js                # 공력·전장·C-rate 검증, TWR·호버링 계산, 안전 임무장비 매칭, 항공법규 판별
 │   ├── viewer3d.js              # Three.js 로우폴리 3D 입체 설계도(부품별 고유 형상·스케일 HUD·클릭 선택)
 │   ├── svgViewer.js             # 2D SVG 도면 뷰어

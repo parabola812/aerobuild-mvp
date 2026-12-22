@@ -2592,6 +2592,10 @@
     const sheet = engine.buildSpecSheetData(data, state, evalResult, loadAuthProfile());
     syncCivilDocDefaults(sheet);
 
+    const hwpxBtn = document.getElementById("btn-download-civil-hwpx");
+    if (hwpxBtn) hwpxBtn.classList.toggle("hidden", civilDocState.tab === "purchase");
+    const xlsxBtn = document.getElementById("btn-download-purchase-xlsx");
+    if (xlsxBtn) xlsxBtn.classList.toggle("hidden", civilDocState.tab !== "purchase");
     const csvBtn = document.getElementById("btn-download-purchase-csv");
     if (csvBtn) csvBtn.classList.toggle("hidden", civilDocState.tab !== "purchase");
     document.querySelectorAll(".civil-tab-btn").forEach((b) => {
@@ -2671,6 +2675,71 @@
       openSpecSheetModal();
     });
   });
+  function triggerBinaryDownload(bytes, filename, mimeType) {
+    const blob = new Blob([bytes], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+  function getMergedCivilSheet() {
+    const evalResult = engine.evaluateBuild(data, state);
+    const sheet = engine.buildSpecSheetData(data, state, evalResult, loadAuthProfile());
+    syncCivilDocDefaults(sheet);
+    return {
+      ...sheet,
+      modelName: civilDocState.modelName || sheet.modelName,
+      serialNo: civilDocState.serialNo || sheet.serialNo,
+      dimsMm: civilDocState.dimsMm || sheet.dimsMm,
+      ownerName: civilDocState.ownerName || sheet.ownerName,
+      ownerPhone: civilDocState.ownerPhone || sheet.ownerPhone,
+      date: civilDocState.date || sheet.date,
+      dateDot: (civilDocState.date || sheet.date || "").replace(/-/g, ".")
+    };
+  }
+  const dlHwpxBtn = document.getElementById("btn-download-civil-hwpx");
+  if (dlHwpxBtn) {
+    dlHwpxBtn.addEventListener("click", () => {
+      const exp = window.AEROBUILD_DOC_EXPORTER;
+      if (!exp) return;
+      const merged = getMergedCivilSheet();
+      const safeModel = (merged.modelName || "AeroBuild").replace(/[^A-Za-z0-9가-힣_\-]/g, "_");
+      if (civilDocState.tab === "ownership") {
+        const bytes = exp.buildOwnershipHwpx(merged, {
+          ownerName: civilDocState.ownerName,
+          ownerPhone: civilDocState.ownerPhone,
+          reason: civilDocState.reason,
+          route: civilDocState.route
+        });
+        triggerBinaryDownload(bytes, `1_초경량비행장치_소유_확인서_${safeModel}.hwpx`, "application/hwp+zip");
+        showToast("초경량비행장치 소유 확인서(.hwpx) 다운로드 완료", "success");
+      } else {
+        const bytes = exp.buildSpecSheetHwpx(merged);
+        triggerBinaryDownload(bytes, `2_성능_및_제원표_${safeModel}.hwpx`, "application/hwp+zip");
+        showToast("제원 및 성능표(.hwpx) 다운로드 완료", "success");
+      }
+    });
+  }
+  const dlXlsxBtn = document.getElementById("btn-download-purchase-xlsx");
+  if (dlXlsxBtn) {
+    dlXlsxBtn.addEventListener("click", () => {
+      const exp = window.AEROBUILD_DOC_EXPORTER;
+      if (!exp) return;
+      const merged = getMergedCivilSheet();
+      const safeModel = (merged.modelName || "AeroBuild").replace(/[^A-Za-z0-9가-힣_\-]/g, "_");
+      const bytes = exp.buildPurchaseXlsx(merged);
+      triggerBinaryDownload(
+        bytes,
+        `1_부품_구매목록_${safeModel}.xlsx`,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      showToast("부품 구매목록 엑셀(.xlsx) 다운로드 완료", "success");
+    });
+  }
   const dlCsvBtn = document.getElementById("btn-download-purchase-csv");
   if (dlCsvBtn) dlCsvBtn.addEventListener("click", downloadPurchaseCsv);
 

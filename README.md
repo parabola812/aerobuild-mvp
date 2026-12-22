@@ -125,7 +125,7 @@ aerobuild/
   - **다기체 플릿(Fleet) 도입 견적 & 연간 TCO 리포트(`calculateFleetTCO`)**: 기관·연구실 2~10대 일괄 도입 시 수량 할인(-5%/-8%/-12%), 대당 예비 배터리·프롭 번들, 연간 소모품 교체비(50h/100h/150회)·의무보험·1종 KIAST 정기검사비를 합산한 1년/3년 TCO 리포트 및 A4 인쇄 지원
   - **FC 초기 세팅 파라미터 & 배선 체크리스트(`generateFcSetupPackage`)**: 선택된 FC에 맞춰 **ArduPilot(`.param`)** / **Betaflight·INAV CLI(`.txt`)**로 자동 분기하고, `FRAME_CLASS/TYPE`, 셀 수(S)별 저전압·비상귀환 임계값, 실내·가드 안전 설정 및 9모듈 맞춤형 6단계 배선 체크리스트 원클릭 다운로드·복사·인쇄 제공
   - **2인치 250g 미만 초소형 덕트 시네우프(`Aero-CW95`) 추가**: `frame_cw95_duct`(95mm·2.0" 고정 일체형 덕트) + `motor_1103` + `prop_2_4b` + `bat_2s_650` 추가(총 109종 부품 · 20종 프레임)로 비신고 4종 실내 교육용 조합 지원
-  - **3D 무게중심(CG) 마커 · 외곽 치수 박스 · 민원서류 PDF 직접 저장 · 모바일 반응형**: 9모듈 질량 가중 평균 추정 CG(`estimateCenterOfGravity`) 3축 마커·편심 경고 HUD·가드(+24mm) 포함 외곽 치수선 토글, `html2pdf.js` 민원서류 A4 PDF 직접 저장, `<=768px` 모바일 세로 레이아웃 보강
+  - **3D 무게중심(CG) 마커 · 외곽 치수 박스 · 민원서류 한글(`.hwpx`)/엑셀(`.xlsx`)/PDF 직접 저장 · 모바일 반응형**: 9모듈 질량 가중 평균 추정 CG(`estimateCenterOfGravity`) 3축 마커·편심 경고 HUD·가드(+24mm) 포함 외곽 치수선 토글, 무의존 브라우저 `js/docExporter.js` 기반 **제원 및 성능표(`.hwpx`) · 소유 확인서(`.hwpx`) · 부품 구매목록(`.xlsx`, `=SUM` 수식 포함)** 직접 다운로드, `html2pdf.js` A4 PDF 저장 및 `<=768px` 모바일 세로 레이아웃 보강
 
 ---
 

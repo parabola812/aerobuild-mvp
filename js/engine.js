@@ -346,6 +346,20 @@
         errors.push(
           `프로펠러 기구 간섭: ${prop.diameterInch}인치 프롭이 ${frame.name} 최대 허용 직경(${frame.maxPropInch}인치)을 초과합니다.`
         );
+      } else if (frame.wheelbaseMm > 0 && frame.armCount >= 3) {
+        const chordMm = frame.wheelbaseMm * Math.sin(Math.PI / frame.armCount);
+        const propMm = prop.diameterInch * 25.4;
+        const tipClearanceMm = chordMm - propMm;
+        if (tipClearanceMm <= 0) {
+          flags.propCollision = true;
+          errors.push(
+            `인접 프로펠러 물리 간섭: ${prop.diameterInch}인치 프롭(${Math.round(propMm)}mm)이 인접 암 간격(${Math.round(chordMm)}mm)보다 커 프롭 끝단이 ${Math.round(Math.abs(tipClearanceMm))}mm 겹칩니다.`
+          );
+        } else if (tipClearanceMm < 15) {
+          warnings.push(
+            `프로펠러 끝단 간격 협소: 인접 프롭 간 여유 거리가 ${Math.round(tipClearanceMm)}mm로 좁아 강풍·기동 시 블레이드 간섭 위험이 있습니다.`
+          );
+        }
       }
     }
     if (propGuard.interference) {

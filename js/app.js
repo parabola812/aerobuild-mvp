@@ -1574,7 +1574,7 @@
     const propText = prop ? `${prop.diameterInch}"` : `${frame.maxPropInch}"`;
     const cg = evalResult && evalResult.cg ? evalResult.cg : null;
     const cgSpan = cg
-      ? `<span>·</span><span class="${cg.status === "warn" ? "hud-cg-warn" : "hud-cg-ok"}" title="${escapeHtml(cg.note)}">CG <strong>${cg.status === "warn" ? "⚠ " : ""}${cg.offsetRatioPct}%</strong></span>`
+      ? `<span>·</span><span class="${cg.status === "warn" ? "hud-cg-warn" : "hud-cg-ok"}" title="${escapeHtml(cg.note)}">CG 편심 <strong>${cg.status === "warn" ? `⚠ ${cg.offsetRatioPct}%` : `${cg.offsetRatioPct}% (양호)`}</strong></span>`
       : "";
     el.innerHTML = `<span>축간 <strong>${wb.toLocaleString()}mm</strong></span><span>·</span><span>프롭 <strong>${propText}</strong></span><span>·</span><span>격자 1칸 = <strong>100mm</strong></span>${cgSpan}`;
   }
@@ -4337,7 +4337,7 @@
 
     bodyEl.innerHTML = `
       <div class="tco-print-head">
-        <div class="tco-print-title">AeroBuild 다기체 플릿(Fleet) 도입 견적 및 3년 TCO 리포트</div>
+        <div class="tco-print-title">AeroBuild 여러 대 일괄 도입 견적 & 1·3년 유지비 리포트</div>
         <div class="tco-print-meta">기준 기체: ${escapeHtml(frame ? frame.name : "맞춤 기체")} (${ev.totalWeightG.toLocaleString()}g · ${escapeHtml(tco.regTierLabel)} · ${state.purpose === "commercial" ? "영리" : "비영리"}) · 작성일 ${today}</div>
       </div>
       <div class="tco-kpi-grid">
@@ -4347,12 +4347,12 @@
           <small>대당 ${tco.unitNetCapex.toLocaleString()}원 (할인 -${tco.discountAmount.toLocaleString()}원)</small>
         </div>
         <div class="tco-kpi-card">
-          <span>1년 총소유비용 (1Yr TCO)</span>
+          <span>1년 총비용 (도입+유지비)</span>
           <strong>${tco.tco1Yr.toLocaleString()}원</strong>
-          <small>초기 도입 + 1년 유지비 ${tco.annualOpex.toLocaleString()}원</small>
+          <small>연간 유지비 ${tco.annualOpex.toLocaleString()}원 포함</small>
         </div>
         <div class="tco-kpi-card is-accent">
-          <span>3년 총소유비용 (3Yr TCO)</span>
+          <span>3년 총비용 (도입+3년 유지)</span>
           <strong>${tco.tco3Yr.toLocaleString()}원</strong>
           <small>대당 월 환산 약 ${tco.monthlyPerUnit.toLocaleString()}원</small>
         </div>
@@ -4373,17 +4373,17 @@
               <td class="num">${((tco.unitPartsPrice + tco.unitLaborPrice) * tco.qty).toLocaleString()}</td>
             </tr>
             <tr>
-              <td><strong>초기 예비 번들</strong></td>
+              <td><strong>초기 예비 부품 번들</strong></td>
               <td>대당 예비 배터리 ${tco.spareBatsPerUnit}팩 + 프롭 ${tco.sparePropSetsPerUnit}세트 (${tco.unitSpareBundle.toLocaleString()}원 × ${tco.qty}대)</td>
               <td class="num">${(tco.unitSpareBundle * tco.qty).toLocaleString()}</td>
             </tr>
             <tr class="tco-row-discount">
-              <td><strong>다기체 수량 할인 (-${tco.discountPct}%)</strong></td>
-              <td>2~4대 5% · 5~7대 8% · 8~10대 12% 기관 일괄 도입 할인</td>
+              <td><strong>여러 대 수량 할인 (-${tco.discountPct}%)</strong></td>
+              <td>2~4대 5% · 5~7대 8% · 8~10대 12% 일괄 도입 할인</td>
               <td class="num">-${tco.discountAmount.toLocaleString()}</td>
             </tr>
             <tr class="tco-row-sub">
-              <td><strong>초기 도입비 합계 (CAPEX)</strong></td>
+              <td><strong>초기 도입비 합계 (할인 적용)</strong></td>
               <td>일괄 발주 순도입비 (부가세 포함 기준)</td>
               <td class="num"><strong>${tco.capexNet.toLocaleString()}</strong></td>
             </tr>
@@ -4398,13 +4398,13 @@
               <td class="num">${tco.annualInsuranceReg.toLocaleString()}</td>
             </tr>
             <tr class="tco-row-sub">
-              <td><strong>연간 운영비 소계 (OPEX/년)</strong></td>
+              <td><strong>연간 유지비 합계 (배터리·프롭·보험)</strong></td>
               <td>연간 소모품 + 보험·정기검사 합계</td>
               <td class="num"><strong>${tco.annualOpex.toLocaleString()}</strong></td>
             </tr>
             <tr class="tco-row-total">
-              <td><strong>3년 총소유비용 (3Yr TCO)</strong></td>
-              <td>초기 도입비 + 3년 운영비 (대당 월 ${tco.monthlyPerUnit.toLocaleString()}원)</td>
+              <td><strong>3년 총비용 (도입비 + 3년 유지비)</strong></td>
+              <td>초기 도입비 + 3년 유지비 (대당 월 ${tco.monthlyPerUnit.toLocaleString()}원)</td>
               <td class="num"><strong>${tco.tco3Yr.toLocaleString()}</strong></td>
             </tr>
           </tbody>

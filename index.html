@@ -375,13 +375,20 @@
               </div>
             </div>
           </div>
+
+          <div class="build-doc-actions">
+            <button id="btn-open-fc-setup" class="btn-outline-sm btn-full" type="button" title="ArduPilot(.param) / Betaflight CLI(.txt) 초기 파라미터 및 배선 체크리스트">⚙ FC 초기 세팅(.param) · 배선 체크리스트</button>
+          </div>
         </div>
 
         <div class="quote-footer">
           <div class="price-summary">
             <div class="price-sub-row">
               <span>부품 + 조립 공임</span>
-              <span id="price-breakdown-line">0원 + 0원</span>
+              <div class="price-sub-right">
+                <span id="price-breakdown-line">0원 + 0원</span>
+                <button id="btn-open-fleet-tco" class="btn-chip-inline" type="button" title="2~10대 일괄 도입 시 수량할인 및 1·3년 유지비 계산">여러 대 · 유지비</button>
+              </div>
             </div>
             <div class="price-total-row" id="card-metric-price">
               <span class="price-total-lbl">최종 예상 견적 <span id="delta-price" class="metric-delta hidden"></span></span>
@@ -389,10 +396,6 @@
             </div>
           </div>
           <button id="btn-open-quote" class="btn-primary-lg" type="button">거래명세표 · 견적서 발행</button>
-          <div class="quote-sub-actions">
-            <button id="btn-open-fleet-tco" class="btn-outline-sm" type="button" title="2~10대 기관 일괄 도입 수량할인 및 1·3년 총소유비용(TCO) 리포트">🏢 다기체 TCO</button>
-            <button id="btn-open-fc-setup" class="btn-outline-sm" type="button" title="ArduPilot(.param) / Betaflight CLI(.txt) 초기 파라미터 및 배선 체크리스트">⚙ FC 세팅(.param)</button>
-          </div>
         </div>
       </aside>
     </div>
@@ -717,7 +720,7 @@
   <div id="fleet-tco-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fleet-tco-title">
     <div class="modal-card modal-statement">
       <div class="modal-head no-print">
-        <h3 id="fleet-tco-title">🏢 다기체 플릿(Fleet) 도입 견적 & 연간 TCO 리포트</h3>
+        <h3 id="fleet-tco-title">🏢 여러 대 일괄 도입 견적 & 1·3년 유지비 계산</h3>
         <div class="modal-head-actions">
           <button id="btn-print-fleet-tco" class="btn-primary-sm" type="button">A4 인쇄 / PDF</button>
           <button id="btn-close-fleet-tco" class="icon-btn" type="button" aria-label="닫기">✕</button>

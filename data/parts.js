@@ -379,7 +379,7 @@ const AEROBUILD_DATA = {
         coaxial: false,
         coaxialEffFactor: 1.0,
         redundancy: true,
-        wheelbaseMm: 680,
+        wheelbaseMm: 750,
         maxPropInch: 13.5,
         motorMounts: [19, 25],
         stackMounts: [30.5],
@@ -389,7 +389,7 @@ const AEROBUILD_DATA = {
           useCase: "해안가·강풍 시설물 점검, 열화상 관측, 안전 중시 사업용 임무",
           pros: "후류 손실 없는 6로터 독립 추력 + 강풍 안정성 + 폴딩 암 수납",
           caution: "모터·프롭·ESC가 6개씩 필요하며 총중량 2kg 초과(3종 자격/신고) 대상",
-          dims: "대각 680mm · 6암 폴딩 · 기타 전선 추정 +110g"
+          dims: "대각 750mm · 6암 폴딩 · 기타 전선 추정 +110g"
         },
         badges: ["헥사 6모터", "강풍·이중화", "최대 13.5\"", "전선+110g"]
       },
@@ -431,7 +431,7 @@ const AEROBUILD_DATA = {
         coaxial: false,
         coaxialEffFactor: 1.0,
         redundancy: true,
-        wheelbaseMm: 850,
+        wheelbaseMm: 900,
         maxPropInch: 16.5,
         motorMounts: [25],
         stackMounts: [30.5],
@@ -441,7 +441,7 @@ const AEROBUILD_DATA = {
           useCase: "장시간 LiDAR 측량, 송전선·풍력발전기 강풍 정밀 점검",
           pros: "16인치 고효율 + 6모터 이중화 + 680급 대비 한 체급 큰 여유 양력",
           caution: "25mm 마운트 모터 전용(4114/5010/5015)",
-          dims: "대각 850mm · 6암 폴딩 · 기타 전선 추정 +150g"
+          dims: "대각 900mm · 6암 폴딩 · 기타 전선 추정 +150g"
         },
         badges: ["헥사 6모터", "16인치", "최대 16.5\"", "전선+150g"]
       },
@@ -457,17 +457,17 @@ const AEROBUILD_DATA = {
         coaxial: false,
         coaxialEffFactor: 1.0,
         redundancy: true,
-        wheelbaseMm: 900,
+        wheelbaseMm: 1300,
         maxPropInch: 18.5,
         motorMounts: [25],
         stackMounts: [30.5],
         svgScale: 1.2,
-        summary: "8개 독립 암으로 1~5kg대 측량·LiDAR 임무를 수행하는 900급 옥타 플랫폼",
+        summary: "8개 독립 암으로 1~5kg대 측량·LiDAR 임무를 수행하는 중대형 옥타 플랫폼",
         detail: {
           useCase: "중대형 정사영상·LiDAR 측량, 산업용 다중 센서 플랫폼",
           pros: "동축 손실 없는 8로터 순수 추력 + 높은 모터 고장 안전성",
           caution: "10kg 이상 화물·방제 임무에는 1200/1500급 초대형 프레임 권장",
-          dims: "대각 900mm · 8암 방사형 · 기타 전선 추정 +160g"
+          dims: "대각 1300mm · 8암 방사형 · 기타 전선 추정 +160g"
         },
         badges: ["옥타 8모터", "중대형", "최대 18.5\"", "전선+160g"]
       },
@@ -509,7 +509,7 @@ const AEROBUILD_DATA = {
         coaxial: false,
         coaxialEffFactor: 1.0,
         redundancy: true,
-        wheelbaseMm: 1050,
+        wheelbaseMm: 1200,
         maxPropInch: 22.5,
         motorMounts: [25, 30],
         stackMounts: [30.5],
@@ -519,7 +519,7 @@ const AEROBUILD_DATA = {
           useCase: "5kg 중형 물류·구호품, 대형 LiDAR·멀티스펙트럴 장시간 비행",
           pros: "동축 손실 없는 6모터 순수 추력으로 22인치 프롭 효율 극대화",
           caution: "U8 6015급 이상 30mm 마운트 모터 및 12S 배터리 권장",
-          dims: "대각 1050mm · 6암 폴딩 · 최대 22.5\" · 전선+220g"
+          dims: "대각 1200mm · 6암 폴딩 · 최대 22.5\" · 전선+220g"
         },
         badges: ["22인치 헥사", "이중화", "최대 22.5\"", "전선+220g"]
       },
@@ -535,7 +535,7 @@ const AEROBUILD_DATA = {
         coaxial: false,
         coaxialEffFactor: 1.0,
         redundancy: true,
-        wheelbaseMm: 1150,
+        wheelbaseMm: 1700,
         maxPropInch: 24.5,
         motorMounts: [30, 32],
         stackMounts: [30.5],
@@ -543,9 +543,9 @@ const AEROBUILD_DATA = {
         summary: "22~24인치 프롭 8개로 5~10kg급 중량 화물·10L 방제를 안정 운용하는 옥타 프레임",
         detail: {
           useCase: "10L 중형 농업 방제, 5~10kg 물류 배송 및 강풍 산업 임무",
-          pros: "1500급보다 1.7kg 가벼우면서도 8로터 리던던시와 24인치 프롭 수용",
+          pros: "초대형 카고급보다 1.7kg 가벼우면서도 8로터 리던던시와 24인치 프롭 수용",
           caution: "30/32mm 마운트 모터 전용(6015/7015/8110)",
-          dims: "대각 1150mm · 8암 폴딩 · 최대 24.5\" · 전선+290g"
+          dims: "대각 1700mm · 8암 폴딩 · 최대 24.5\" · 전선+290g"
         },
         badges: ["24인치 옥타", "10L·물류", "최대 24.5\"", "전선+290g"]
       },
@@ -587,7 +587,7 @@ const AEROBUILD_DATA = {
         coaxial: false,
         coaxialEffFactor: 1.0,
         redundancy: true,
-        wheelbaseMm: 1400,
+        wheelbaseMm: 1600,
         maxPropInch: 30.5,
         motorMounts: [32, 40],
         stackMounts: [30.5],
@@ -597,7 +597,7 @@ const AEROBUILD_DATA = {
           useCase: "10L 중형 농업 방제, 10kg+ 장거리 산림 물류 배송",
           pros: "옥타 대비 모터·ESC 수량을 6개로 줄여 정비성·비용 절감",
           caution: "32/40mm 대형 마운트 모터(7015/8110/10010) 필요",
-          dims: "대각 1400mm · 6암 폴딩 · 최대 30.5\" · 전선+340g"
+          dims: "대각 1600mm · 6암 폴딩 · 최대 30.5\" · 전선+340g"
         },
         badges: ["30인치 헥사", "10L 방제", "최대 30.5\"", "전선+340g"]
       },
@@ -613,17 +613,17 @@ const AEROBUILD_DATA = {
         coaxial: false,
         coaxialEffFactor: 1.0,
         redundancy: true,
-        wheelbaseMm: 1500,
+        wheelbaseMm: 2350,
         maxPropInch: 34,
         motorMounts: [32, 40],
         stackMounts: [30.5],
         svgScale: 1.32,
-        summary: "20L 농업 방제 탱크 및 20kg급 초대형 화물 운반을 위한 1500급 카본 옥타 프레임",
+        summary: "20L 농업 방제 탱크 및 20kg급 초대형 화물 운반을 위한 초대형 카본 옥타 프레임",
         detail: {
           useCase: "20L 이상 대규모 농업 방제, 산림·재난 구호품 운송 (1종)",
           pros: "32인치 초대형 프롭 8개로 총 150kg급 이상 추력 수용 가능",
           caution: "항공안전법 제124·127조 안전성인증 및 전 공역 사전 비행승인 필수",
-          dims: "대각 1500mm · 8암 접이식 · 기타 전선 추정 +420g"
+          dims: "대각 2350mm · 8암 접이식 · 기타 전선 추정 +420g"
         },
         badges: ["1종 방제·카고", "옥타 8모터", "최대 34\"", "전선+420g"]
       }

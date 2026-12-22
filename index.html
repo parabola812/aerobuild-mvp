@@ -121,10 +121,6 @@
           </div>
         </div>
         <div class="ai-sum-actions">
-          <button id="ai-fab-btn" class="btn-ai-refine-top" type="button" aria-expanded="false" aria-controls="ai-refine-popup">
-            <span class="ai-fab-icon">✦</span>
-            <span>AI 설계 수정</span>
-          </button>
           <button id="btn-toggle-rationale" class="btn-outline-sm btn-ghost-sm" type="button">상세 근거 ▾</button>
           <button id="btn-open-compare" class="btn-outline-sm btn-ghost-sm" type="button" title="설계안 A/B 슬롯 저장 및 비교">A/B 비교</button>
           <button id="btn-share-build" class="btn-outline-sm btn-ghost-sm" type="button" title="현재 설계 조합을 URL 링크로 복사">공유 링크</button>
@@ -202,7 +198,13 @@
         </div>
 
         <div class="viewer-subbar">
-          <span class="viewer-subbar-hint">운용 중 파손·소모된 부품이 있다면 스페어 모드에서 3D 클릭으로 바로 담을 수 있습니다.</span>
+          <div class="viewer-subbar-left">
+            <button id="ai-fab-btn" class="btn-ai-refine-bar" type="button" aria-expanded="false" aria-controls="ai-refine-popup" title="경고·부품을 보면서 대화로 설계 즉시 수정">
+              <span class="ai-fab-icon">✦</span>
+              <span>AI 설계 수정</span>
+            </button>
+            <span class="viewer-subbar-hint">경고·부품 확인 후 대화로 즉시 조정</span>
+          </div>
           <button id="btn-spare-mode" class="tech-btn-switch" type="button" role="switch" aria-checked="false" title="3D에서 파손·교체 부품을 클릭해 스페어 장바구니에 담기">
             <span class="ts-track" aria-hidden="true"><span class="ts-knob"></span></span>
             <span class="ts-label">◈ 스페어 모드</span>

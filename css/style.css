@@ -655,7 +655,7 @@ button, input, select { font-family: inherit; }
   border-radius: var(--r-sm);
 }
 .ai-sum-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.btn-ai-refine-top {
+.btn-ai-refine-bar {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -671,8 +671,8 @@ button, input, select { font-family: inherit; }
   box-shadow: var(--shadow-sm);
   transition: transform 0.06s ease, box-shadow 0.06s ease;
 }
-.btn-ai-refine-top:hover { filter: brightness(1.06); }
-.btn-ai-refine-top:active { transform: translate(1px, 1px); box-shadow: none; }
+.btn-ai-refine-bar:hover { filter: brightness(1.06); }
+.btn-ai-refine-bar:active { transform: translate(1px, 1px); box-shadow: none; }
 .btn-ghost-sm { box-shadow: none; background: var(--surface-2); border-color: var(--line); }
 .ai-adaptation-box {
   background: var(--warn-bg);
@@ -1041,6 +1041,13 @@ button, input, select { font-family: inherit; }
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--surface-2);
+}
+.viewer-subbar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 .viewer-subbar-hint {
   font-size: 11px;
@@ -1709,15 +1716,17 @@ button, input, select { font-family: inherit; }
 .btn-autofix:hover { filter: brightness(1.06); }
 .btn-autofix:active { transform: translate(1px, 1px); box-shadow: none; }
 
-/* ---------------------------------------------- 2단계 AI 추가 수정 팝업 (상단 AI 바 도킹) */
+/* ---------------------------------------------- 2단계 AI 추가 수정 팝업 (하단 중앙 도킹) */
 .ai-refine-popup {
   position: fixed;
-  right: 20px;
-  top: 118px;
-  bottom: auto;
-  width: 340px;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  top: auto;
+  right: auto;
+  width: 460px;
   max-width: calc(100vw - 28px);
-  max-height: min(560px, calc(100vh - 138px));
+  max-height: min(520px, calc(100vh - 100px));
   z-index: 48;
   background: var(--surface);
   border: 1.5px solid var(--line-strong);
@@ -1873,7 +1882,7 @@ button, input, select { font-family: inherit; }
   font-weight: 700;
 }
 @media (max-width: 768px) {
-  .ai-refine-popup { top: 58px; left: 10px; right: 10px; width: auto; max-width: none; max-height: calc(100vh - 72px); }
+  .ai-refine-popup { top: auto; bottom: 12px; left: 10px; right: 10px; transform: none; width: auto; max-width: none; max-height: calc(100vh - 76px); }
 }
 
 /* ---------------------------------------- Phase 1 BM: Spare / Hangar / Retrofit (Flat Technical) */

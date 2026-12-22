@@ -754,6 +754,7 @@
 
     // 3. Battery underneath (--c-battery)
     let lowestY = isMicro ? -0.10 : -0.12;
+    let batMeshRef = null;
     if (battery) {
       const batH = (battery.cells >= 12 ? 0.36 : battery.cells >= 6 ? 0.28 : 0.2) * (isMicro ? 0.85 : 1);
       const batMesh = tagCat(
@@ -769,6 +770,7 @@
         "battery"
       );
       batMesh.position.y = -0.11 - batH / 2;
+      batMeshRef = batMesh;
       droneGroup.add(batMesh);
       lowestY = Math.min(lowestY, -0.11 - batH);
     }
@@ -1238,6 +1240,13 @@
 
     // 바닥 격자 1칸 = 실제 100mm(10cm) 고정 + 동적 바닥 높이 적용
     const unitPerMm = (2 * avgArmRadius) / wbMm;
+    if (batMeshRef && evalResult && evalResult.cg && Number.isFinite(evalResult.cg.batOffsetXmm)) {
+      const maxVisualShift = 0.45;
+      batMeshRef.position.z = Math.max(
+        -maxVisualShift,
+        Math.min(maxVisualShift, -evalResult.cg.batOffsetXmm * unitPerMm)
+      );
+    }
     const cellUnits = 100 * unitPerMm;
     let divisions = Math.max(6, Math.min(60, Math.round(12 / cellUnits)));
     if (divisions % 2 !== 0) divisions += 1;

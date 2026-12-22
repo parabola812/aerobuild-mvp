@@ -2447,14 +2447,6 @@
       addMass(Number(nav.weightG) || 0, navX, 0, Math.round(wb * 0.11));
     }
 
-    if (bat) {
-      const batW = Number(bat.weightG) || 0;
-      const hasFrontCam = pay && /micro_hd|fpv|gimbal|thermal|mirrorless/i.test(pay.id || "");
-      const batX = hasFrontCam ? -wb * 0.08 : -wb * 0.03;
-      const batZ = wb >= 650 ? -wb * 0.07 : wb * 0.075;
-      addMass(batW, batX, 0, batZ);
-    }
-
     if (pay && Number(pay.weightG) > 0) {
       const pid = pay.id || "";
       let px = wb * 0.04;
@@ -2472,6 +2464,20 @@
       addMass(customPayloadG, wb * 0.12, 0, -wb * 0.10);
     }
 
+    let batOffsetXmm = 0;
+    if (bat) {
+      const batW = Number(bat.weightG) || 0;
+      const maxSlideMm = wb * 0.24;
+      const hasFrontCam = pay && /micro_hd|fpv|gimbal|thermal|mirrorless/i.test(pay.id || "");
+      const fallbackX = hasFrontCam ? -wb * 0.08 : -wb * 0.03;
+      // 비배터리 질량 모멘트를 상쇄하도록 배터리 전후 슬라이드 위치를 물리 한계(±0.24*WB) 내에서 자동 최적화
+      const idealBatX = batW > 0 ? -sumWX / batW : fallbackX;
+      const batX = Math.max(-maxSlideMm, Math.min(maxSlideMm, idealBatX));
+      batOffsetXmm = Number(batX.toFixed(1));
+      const batZ = wb >= 650 ? -wb * 0.07 : wb * 0.075;
+      addMass(batW, batX, 0, batZ);
+    }
+
     const denom = sumW || totalWeightG || 1;
     const cgXmm = Number((sumWX / denom).toFixed(1));
     const cgYmm = Number((sumWY / denom).toFixed(1));
@@ -2480,16 +2486,21 @@
     const offsetRatioPct = Number(((offsetMm / wb) * 100).toFixed(1));
     const status = offsetRatioPct > 8.0 ? "warn" : "ok";
     const dirLabel = cgXmm > 2 ? "전방" : cgXmm < -2 ? "후방" : "중앙";
-    const shiftMm = Math.max(5, Math.round(Math.abs(cgXmm) * 1.4));
+    const batDirLabel = batOffsetXmm > 2 ? "전방" : batOffsetXmm < -2 ? "후방" : "중앙";
+    const batSlideTxt =
+      Math.abs(batOffsetXmm) >= 2
+        ? `배터리 ${batDirLabel} ${Math.round(Math.abs(batOffsetXmm))}mm 자동 배치`
+        : "배터리 중앙 배치";
     const note =
       status === "warn"
-        ? `${dirLabel} 편심 ${offsetRatioPct}% (${offsetMm}mm) — 배터리를 ${cgXmm > 0 ? "후방" : "전방"}으로 약 ${shiftMm}mm 이동해 균형을 맞추세요.`
-        : `무게중심 균형 양호 (${dirLabel} 편심 ${offsetRatioPct}%, ${offsetMm}mm)`;
+        ? `배터리 최대 이동(${batSlideTxt})에도 ${dirLabel} 편심 ${offsetRatioPct}% (${offsetMm}mm) — 배터리 증량 또는 전면 장비 경량화 권장.`
+        : `무게중심 균형 양호 (${batSlideTxt} · ${dirLabel} 편심 ${offsetRatioPct}%)`;
 
     return {
       cgXmm,
       cgYmm,
       cgZmm,
+      batOffsetXmm,
       offsetMm,
       offsetRatioPct,
       wheelbaseMm: wb,

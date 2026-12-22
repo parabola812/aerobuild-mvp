@@ -1131,12 +1131,18 @@
             if (wantNoGuard && frame.hasIntegratedGuard) {
               score -= 650;
             } else if (wantPropGuard) {
+              const explicitUnguardedLayout =
+                isExplicitLayout &&
+                (layoutPref === "hexa_6" ||
+                  layoutPref === "coax_x8" ||
+                  layoutPref === "coax_y6" ||
+                  layoutPref === "octa_8");
               if (frame.hasIntegratedGuard) {
-                score += effectivePayloadG <= 150 ? 340 : 220;
+                score += effectivePayloadG <= 180 ? 580 : 360;
               } else if (autoGuardOn) {
-                score += 220;
-              } else {
-                score -= 120;
+                score += 480;
+              } else if (!explicitUnguardedLayout) {
+                score -= 520;
               }
             }
 
@@ -1265,6 +1271,19 @@
         kind: "prop",
         title: `프로펠러 치수 보정 (${targetPropInch}" 요청 → ${best.prop.diameterInch}" 적용)`,
         detail: `${loadClause}비행 조건(${windProfile.shortLabel}) 기준 호환 오류 없는 조합을 구성하기 위해 ${targetPropInch}인치 대신 ${best.prop.diameterInch}인치 프롭과 ${best.frame.name} 조합을 선정했습니다.`
+      });
+    }
+    if (
+      wantPropGuard &&
+      !wantNoGuard &&
+      best.evalRes &&
+      best.evalRes.propGuard &&
+      !best.evalRes.propGuard.active
+    ) {
+      adaptations.push({
+        kind: "guard",
+        title: "프로펠러 가드 미장착 안내 (기구 제약)",
+        detail: `실내·안전 가드 조건이 요청되었으나 현재 하중·기체 구조(${best.frame.name})는 ${best.evalRes.propGuard.reason} 조건으로 가드를 장착할 수 없습니다.`
       });
     }
     const wG = best.evalRes.totalWeightG;

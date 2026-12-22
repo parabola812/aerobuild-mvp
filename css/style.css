@@ -212,14 +212,22 @@ button, input, select { font-family: inherit; }
   white-space: nowrap;
   transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
 }
-.tech-btn-switch:hover {
+.tech-btn-switch:hover:not(:disabled) {
   border-color: var(--line-strong);
   color: var(--text);
+}
+.tech-btn-switch:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
 }
 .tech-btn-switch.active {
   border-color: var(--line-strong);
   background: var(--surface);
   color: var(--text);
+}
+.tech-btn-switch.active:disabled {
+  opacity: 0.85;
+  cursor: default;
 }
 .ts-track {
   position: relative;
@@ -976,27 +984,6 @@ button, input, select { font-family: inherit; }
   z-index: 4;
 }
 .viewer-hud-scale strong { color: var(--text); font-weight: 700; }
-.viewer-hud-guard {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 4px 8px;
-  border: 1px solid var(--accent);
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--accent-soft) 94%, transparent);
-  color: var(--accent);
-  font-family: var(--mono);
-  font-size: 10.5px;
-  font-weight: 700;
-  cursor: pointer;
-  z-index: 4;
-}
-.viewer-hud-guard:disabled {
-  cursor: default;
-  border-color: var(--line-strong);
-  color: var(--text-2);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-}
 .viewer-hud-legend {
   position: absolute;
   bottom: 8px;
@@ -1077,42 +1064,84 @@ button, input, select { font-family: inherit; }
 
 /* ------------------------------------------------------------- Right Panel */
 .panel-right {
-  position: sticky;
-  top: 62px;
-  max-height: max(540px, calc(100vh - 134px));
+  position: static;
+  align-self: start;
+  max-height: none;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
 }
-.right-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 3px;
-  background: var(--surface-2);
+.rp-disclosure-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rp-disclosure {
   border: 1px solid var(--line);
   border-radius: var(--r);
-  padding: 3px;
-  margin-bottom: 8px;
-  flex-shrink: 0;
+  background: var(--surface-2);
+  overflow: hidden;
 }
-.rtab-scroll-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-.rtab-btn {
+.rp-disc-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
   border: none;
   background: transparent;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 700;
-  padding: 5px 4px;
-  border-radius: var(--r-sm);
+  color: var(--text);
   cursor: pointer;
+  text-align: left;
+  transition: background-color 0.12s ease;
 }
-.rtab-btn.active { background: var(--text); color: var(--surface); }
-.rtab-pane { margin-bottom: 4px; }
+.rp-disc-head:hover {
+  background: var(--surface-3);
+}
+.rp-disc-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.rp-disc-title-wrap strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+.rp-disc-summary {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 1px 6px;
+  border-radius: var(--r-sm);
+  white-space: nowrap;
+}
+.rp-disc-body {
+  padding: 9px 10px 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rp-disc-body .reg-card {
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  margin-bottom: 0;
+  background: transparent;
+}
+.rp-disc-body .prop-guard-box,
+.rp-disc-body .custom-payload-box {
+  margin: 0;
+}
+.rp-disc-body .build-doc-actions {
+  margin-top: 0;
+}
 .status-banner {
   padding: 8px 11px;
   border-radius: var(--r);
@@ -1622,7 +1651,6 @@ button, input, select { font-family: inherit; }
   .panel-center { position: static; order: 1; }
   .panel-right { position: static; order: 2; max-height: none; overflow: visible; }
   .panel-left { order: 3; }
-  .rtab-scroll-body { overflow: visible; padding-right: 0; }
   .quote-summary-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
@@ -2549,7 +2577,7 @@ button, input, select { font-family: inherit; }
 
 /* ---------------- Phase-2: 실전 운용 시뮬레이터 · 제원표 · 소모품 수명 ---------------- */
 .env-sim-box {
-  margin-top: 10px;
+  margin-top: 0;
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--surface-2);
@@ -3438,12 +3466,8 @@ button, input, select { font-family: inherit; }
     max-width: calc(100% - 16px);
     flex-wrap: wrap;
   }
-  .viewer-hud-guard {
-    top: auto;
-    bottom: 8px;
-    right: 8px;
-    font-size: 10px;
-    padding: 3px 6px;
+  .cam-toggle-group {
+    flex-wrap: wrap;
   }
   .viewer-hud-legend {
     font-size: 10px;

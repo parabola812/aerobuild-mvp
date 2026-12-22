@@ -51,13 +51,13 @@
     }
 
     const isCommercial = /사업|영리|점검|방제|측량|산업|배송|상업|영화\s*현장|물류|택배/.test(text);
-    const isIndoor = /실내|실험실|연구실\s*실내|모션캡처|gps\s*빼|gps\s*제외|근접\s*촬영|인물\s*근접/.test(text);
+    const isIndoor = /실내|옥내|건물\s*안|강당|체육관|창고|실험실|연구실\s*실내|모션캡처|gps\s*빼|gps\s*제외|근접\s*촬영|인물\s*근접/.test(text);
     const isResearch = domain === "research";
 
     let windLevel = "moderate";
     if (domain === "action_chase") windLevel = "chase";
     else if (/강풍|해안|바닷가|산악|바람\s*부|풍력|터빈|고층|교량/.test(text)) windLevel = "strong";
-    else if (/약풍|실내|실험실|무풍|모션캡처|덕트|시네우프/.test(text)) windLevel = "calm";
+    else if (/약풍|실내|옥내|건물\s*안|강당|체육관|창고|실험실|무풍|모션캡처|덕트|시네우프/.test(text)) windLevel = "calm";
 
     const preferDeadcat =
       /데드캣|deadcat|프로펠러\s*안|프롭\s*안|화각|프롭\s*가림/.test(text) ||
@@ -265,7 +265,16 @@
       designPoints.push("4S 4500mAh + 4K 2축 짐벌 (전선류 포함 867g · 4종)");
     }
 
-    const hasWindOrSpeed = /강풍|바람|해안|산악|약풍|실내|보통|야외|시속|km|고속|저속|풍력|터빈|고층|교량/.test(text);
+    const noGuardRegex = /가드\s*(?:없이|제외|빼|제거|off|해제)|덕트\s*없이/;
+    const guardRegex = /프로펠러\s*가드|프롭\s*가드|가드\s*링|가드링|안전\s*가드|보호\s*가드|덕트|시네우프/;
+    const wantNoGuardFlag = noGuardRegex.test(lastUserText || text);
+    const wantPropGuardFlag =
+      !wantNoGuardFlag && (isIndoor || windLevel === "calm" || guardRegex.test(text));
+    if (wantPropGuardFlag) {
+      designPoints.unshift("실내·근접 안전을 위해 프로펠러 가드(덕트 또는 탈부착 가드 링) 우선 적용");
+    }
+
+    const hasWindOrSpeed = /강풍|바람|해안|산악|약풍|실내|옥내|강당|체육관|창고|보통|야외|시속|km|고속|저속|풍력|터빈|고층|교량/.test(text);
     const hasWeightOrTime =
       /250g|2kg|4종|3종|2종|1종|고중량|장시간|단시간|표준|10분|15분|20분|롱레인지|장거리|7인치|5kg|10l|15kg|20l|인치/.test(
         text
@@ -297,10 +306,8 @@
         redundancy: wantHexa || wantCoaxX8 || wantOcta,
         preferDeadcat,
         indoorNoGps: isIndoor,
-        wantNoGuard: /가드\s*(?:없이|제외|빼|제거|off|해제)|덕트\s*없이/.test(lastUserText || text),
-        wantPropGuard:
-          !/가드\s*(?:없이|제외|빼|제거|off|해제)|덕트\s*없이/.test(lastUserText || text) &&
-          (isIndoor || windLevel === "calm" || /프로펠러\s*가드|프롭\s*가드|가드\s*링|덕트|시네우프/.test(text)),
+        wantNoGuard: wantNoGuardFlag,
+        wantPropGuard: wantPropGuardFlag,
         customPayloadG,
         customPayloadNote,
         payloadType,
@@ -677,11 +684,11 @@
       else s.windLevel = "moderate";
     }
     const remoteWantNoGuard = /가드\s*(?:없이|제외|빼|제거|off|해제)|덕트\s*없이/.test(activeText);
-    const remoteWantIndoorGuard = /실내|실험실|모션캡처|덕트|시네우프|프로펠러\s*가드|프롭\s*가드|가드\s*링/.test(activeText);
+    const remoteWantIndoorGuard = /실내|옥내|건물\s*안|강당|체육관|창고|실험실|모션캡처|근접\s*촬영|인물\s*근접|덕트|시네우프|프로펠러\s*가드|프롭\s*가드|가드\s*링|가드링|안전\s*가드|보호\s*가드/.test(activeText);
     if (remoteWantNoGuard) {
       s.wantPropGuard = false;
       s.wantNoGuard = true;
-    } else if (remoteWantIndoorGuard || s.windLevel === "calm") {
+    } else if (Boolean(s.wantPropGuard) || Boolean(s.indoorNoGps) || remoteWantIndoorGuard || s.windLevel === "calm") {
       s.wantPropGuard = true;
       s.wantNoGuard = false;
       if (remoteWantIndoorGuard && !/강풍|해안|산악|고속|추격/.test(activeText)) {
@@ -1044,6 +1051,9 @@
       base.wantPropGuard = false;
       base.wantNoGuard = true;
       changes.push("프로펠러 가드 해제");
+    } else if (/프로펠러\s*가드|프롭\s*가드|가드\s*링|가드링|안전\s*가드|보호\s*가드|덕트|시네우프|실내|옥내|건물\s*안|강당|체육관|창고/.test(t)) {
+      base.wantNoGuard = false;
+      base.wantPropGuard = true;
     }
     if (/고속|추격|액션|레이싱|차량/.test(t)) {
       base.mission = "action_chase";
@@ -1054,7 +1064,7 @@
       base.windLevel = "strong";
       base.wantPropGuard = false;
       changes.push("강풍 대응 TWR 상향");
-    } else if (/약풍|실내|실험실|무풍|모션캡처|덕트|시네우프|프로펠러\s*가드|프롭\s*가드|가드\s*링/.test(t)) {
+    } else if (/약풍|실내|옥내|건물\s*안|강당|체육관|창고|실험실|무풍|모션캡처|덕트|시네우프|프로펠러\s*가드|프롭\s*가드|가드\s*링|가드링|안전\s*가드|보호\s*가드/.test(t)) {
       base.windLevel = "calm";
       if (!base.wantNoGuard) base.wantPropGuard = true;
       changes.push("실내·실험실 환경 프로펠러 가드 반영");

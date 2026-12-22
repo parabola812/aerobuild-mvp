@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=5.8.1" />
+  <link rel="stylesheet" href="css/style.css?v=5.9.0" />
   <script>
     (function () {
       try {
@@ -185,6 +185,10 @@
                 <span class="ts-track" aria-hidden="true"><span class="ts-knob"></span></span>
                 <span class="ts-label">CG·치수</span>
               </button>
+              <button id="btn-toggle-guard" class="tech-btn-switch" type="button" role="switch" aria-checked="false" title="프로펠러 가드 링 장착/해제">
+                <span class="ts-track" aria-hidden="true"><span class="ts-knob"></span></span>
+                <span id="btn-toggle-guard-label" class="ts-label">가드</span>
+              </button>
             </div>
           </div>
         </div>
@@ -192,7 +196,6 @@
         <div class="viewer-stage-wrap">
           <div id="viewer-stage" class="viewer-stage"></div>
           <div id="viewer-hud-scale" class="viewer-hud-scale" aria-label="기체 실측 치수 및 그리드 스케일"></div>
-          <button id="btn-toggle-guard" class="viewer-hud-guard hidden" type="button" title="프로펠러 가드 상태 및 해제">가드 ON · 해제</button>
           <div id="viewer-hud-legend" class="viewer-hud-legend" aria-label="3D 상태 범례"></div>
           <div id="viewer-hud-tip" class="viewer-hud-tip">좌측 카드 호버 ↔ 3D 부품 클릭 연동</div>
         </div>
@@ -268,36 +271,29 @@
           </div>
         </div>
 
-        <div class="right-tabs" role="tablist" aria-label="세부 설정 탭">
-          <button class="rtab-btn active" data-rtab="flight" type="button" role="tab">성능·풍량</button>
-          <button class="rtab-btn" data-rtab="law" type="button" role="tab">항공법규</button>
-          <button class="rtab-btn" data-rtab="build" type="button" role="tab">조립·장비</button>
+        <div class="wind-box">
+          <div class="wind-head">
+            <strong>비행 풍량 조건 (적정 TWR 연동)</strong>
+          </div>
+          <div class="wind-tabs" role="group" aria-label="풍량 및 비행 조건">
+            <button class="wind-btn" data-wind="calm" type="button">약풍·실내</button>
+            <button class="wind-btn active" data-wind="moderate" type="button">보통 야외</button>
+            <button class="wind-btn" data-wind="strong" type="button">강풍·해안</button>
+            <button class="wind-btn" data-wind="chase" type="button">고속 추격</button>
+          </div>
+          <div id="wind-desc" class="wind-desc"></div>
         </div>
 
-        <div class="rtab-scroll-body">
-          <div id="tab-pane-flight" class="rtab-pane">
-          <div class="wind-box">
-            <div class="wind-head">
-              <strong>비행 풍량 조건 (적정 TWR 연동)</strong>
-            </div>
-            <div class="wind-tabs" role="group" aria-label="풍량 및 비행 조건">
-              <button class="wind-btn" data-wind="calm" type="button">약풍·실내</button>
-              <button class="wind-btn active" data-wind="moderate" type="button">보통 야외</button>
-              <button class="wind-btn" data-wind="strong" type="button">강풍·해안</button>
-              <button class="wind-btn" data-wind="chase" type="button">고속 추격</button>
-            </div>
-            <div id="wind-desc" class="wind-desc"></div>
-          </div>
-
-          <div class="env-sim-box" aria-label="실전 운용 환경 시뮬레이터">
-            <button id="btn-toggle-env-sim" class="env-sim-toggle-head" type="button" aria-expanded="false" aria-controls="env-sim-body">
-              <span class="env-sim-title-wrap">
+        <div class="rp-disclosure-list" aria-label="세부 설정 및 분석 토글">
+          <div class="rp-disclosure env-sim-box" aria-label="실전 운용 환경 시뮬레이터">
+            <button id="btn-toggle-env-sim" class="rp-disc-head env-sim-toggle-head" type="button" aria-expanded="false" aria-controls="env-sim-body">
+              <span class="rp-disc-title-wrap env-sim-title-wrap">
                 <strong>실전 운용 시뮬레이터</strong>
-                <span id="env-sim-summary" class="env-sim-summary mono">-</span>
+                <span id="env-sim-summary" class="rp-disc-summary env-sim-summary mono">-</span>
               </span>
               <span class="disc-chev" aria-hidden="true">▾</span>
             </button>
-            <div id="env-sim-body" class="env-sim-body hidden">
+            <div id="env-sim-body" class="rp-disc-body env-sim-body hidden">
               <div class="env-sim-head">
                 <strong>비행 패턴 (기온·풍속 보정)</strong>
                 <div class="env-mode-tabs" role="group" aria-label="비행 패턴">
@@ -344,62 +340,89 @@
               <div id="env-sim-note" class="env-sim-note"></div>
             </div>
           </div>
-        </div>
 
-        <div id="tab-pane-law" class="rtab-pane hidden">
-          <div class="reg-card">
-            <div class="reg-head">
-              <div class="reg-title-col">
-                <strong>국내 드론 법규 자동 판별</strong>
-                <span id="reg-tier-badge" class="reg-tier"></span>
-              </div>
-              <div class="purpose-mini">
-                <button id="purpose-nonprofit" class="pm-btn active" type="button">비영리</button>
-                <button id="purpose-commercial" class="pm-btn" type="button">영리</button>
-              </div>
-            </div>
-            <ul id="reg-list" class="reg-list"></ul>
-            <div id="reg-tip" class="reg-tip hidden"></div>
-            <div class="reg-doc-actions">
-              <button id="btn-open-specsheet" class="btn-outline-sm btn-full" type="button">드론원스톱 민원서류 출력 (제원표·소유확인서)</button>
-            </div>
-          </div>
-        </div>
-
-        <div id="tab-pane-build" class="rtab-pane hidden">
-          <div id="prop-guard-box" class="prop-guard-box hidden">
-            <label class="pg-toggle-row">
-              <input id="prop-guard-toggle" class="tech-switch-input" type="checkbox" />
-              <span class="pg-title"><strong>프로펠러 가드 링 장착</strong></span>
-              <span id="prop-guard-badge" class="pg-badge">미장착</span>
-            </label>
-            <p id="prop-guard-desc" class="pg-desc">실내·근접 비행 시 프로펠러 보호 (중량·비용·공력 자동 반영)</p>
-          </div>
-
-          <div class="labor-card">
-            <h3>조립 · 출고 옵션</h3>
-            <div id="labor-options" class="labor-options"></div>
-          </div>
-
-          <div class="custom-payload-box">
-            <div class="cp-header">
-              <label for="custom-payload-input"><strong>자체 보유 페이로드 무게</strong></label>
-              <span id="custom-payload-badge" class="cp-badge">0 g</span>
-            </div>
-            <p class="cp-desc">Jetson·LiDAR 등 자체 장비 무게 입력 시 총중량·TWR에 즉시 반영됩니다.</p>
-            <div class="cp-inputs">
-              <input id="custom-payload-range" type="range" min="0" max="30000" step="50" value="0" />
-              <div class="cp-num-wrap">
-                <input id="custom-payload-input" type="number" min="0" max="50000" step="50" value="0" />
-                <span>g</span>
+          <div class="rp-disclosure">
+            <button id="btn-toggle-law" class="rp-disc-head" type="button" aria-expanded="false" aria-controls="rp-body-law">
+              <span class="rp-disc-title-wrap">
+                <strong>국내 드론 법규 판별</strong>
+                <span id="rp-summary-law" class="rp-disc-summary">-</span>
+              </span>
+              <span class="disc-chev" aria-hidden="true">▾</span>
+            </button>
+            <div id="rp-body-law" class="rp-disc-body hidden">
+              <div class="reg-card">
+                <div class="reg-head">
+                  <div class="reg-title-col">
+                    <strong>적용 규제 등급</strong>
+                    <span id="reg-tier-badge" class="reg-tier"></span>
+                  </div>
+                  <div class="purpose-mini">
+                    <button id="purpose-nonprofit" class="pm-btn active" type="button">비영리</button>
+                    <button id="purpose-commercial" class="pm-btn" type="button">영리</button>
+                  </div>
+                </div>
+                <ul id="reg-list" class="reg-list"></ul>
+                <div id="reg-tip" class="reg-tip hidden"></div>
+                <div class="reg-doc-actions">
+                  <button id="btn-open-specsheet" class="btn-outline-sm btn-full" type="button">드론원스톱 민원서류 출력 (제원표·소유확인서)</button>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="build-doc-actions">
-            <button id="btn-open-fc-setup" class="btn-outline-sm btn-full" type="button" title="ArduPilot(.param) / Betaflight CLI(.txt) 초기 파라미터 및 배선 체크리스트">⚙ FC 초기 세팅(.param) · 배선 체크리스트</button>
+          <div class="rp-disclosure">
+            <button id="btn-toggle-labor" class="rp-disc-head" type="button" aria-expanded="false" aria-controls="rp-body-labor">
+              <span class="rp-disc-title-wrap">
+                <strong>조립 · 출고 옵션</strong>
+                <span id="rp-summary-labor" class="rp-disc-summary mono">-</span>
+              </span>
+              <span class="disc-chev" aria-hidden="true">▾</span>
+            </button>
+            <div id="rp-body-labor" class="rp-disc-body hidden">
+              <div class="labor-card">
+                <div id="labor-options" class="labor-options"></div>
+              </div>
+            </div>
           </div>
-        </div>
+
+          <div class="rp-disclosure">
+            <button id="btn-toggle-gear" class="rp-disc-head" type="button" aria-expanded="false" aria-controls="rp-body-gear">
+              <span class="rp-disc-title-wrap">
+                <strong>자체 페이로드 · 가드 설정</strong>
+                <span id="rp-summary-gear" class="rp-disc-summary mono">-</span>
+              </span>
+              <span class="disc-chev" aria-hidden="true">▾</span>
+            </button>
+            <div id="rp-body-gear" class="rp-disc-body hidden">
+              <div id="prop-guard-box" class="prop-guard-box">
+                <label class="pg-toggle-row">
+                  <input id="prop-guard-toggle" class="tech-switch-input" type="checkbox" />
+                  <span class="pg-title"><strong>프로펠러 가드 링 장착</strong></span>
+                  <span id="prop-guard-badge" class="pg-badge">미장착</span>
+                </label>
+                <p id="prop-guard-desc" class="pg-desc">실내·근접 비행 시 프로펠러 보호 (중량·비용·공력 자동 반영)</p>
+              </div>
+
+              <div class="custom-payload-box">
+                <div class="cp-header">
+                  <label for="custom-payload-input"><strong>자체 보유 페이로드 무게</strong></label>
+                  <span id="custom-payload-badge" class="cp-badge">0 g</span>
+                </div>
+                <p class="cp-desc">Jetson·LiDAR 등 자체 장비 무게 입력 시 총중량·TWR에 즉시 반영됩니다.</p>
+                <div class="cp-inputs">
+                  <input id="custom-payload-range" type="range" min="0" max="30000" step="50" value="0" />
+                  <div class="cp-num-wrap">
+                    <input id="custom-payload-input" type="number" min="0" max="50000" step="50" value="0" />
+                    <span>g</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="build-doc-actions">
+                <button id="btn-open-fc-setup" class="btn-outline-sm btn-full" type="button" title="ArduPilot(.param) / Betaflight CLI(.txt) 초기 파라미터 및 배선 체크리스트">⚙ FC 초기 세팅(.param) · 배선 체크리스트</button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="quote-footer">
@@ -794,13 +817,13 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
-  <script src="data/parts.js?v=5.8.1"></script>
-  <script src="js/partThumbs.js?v=5.8.1"></script>
-  <script src="js/engine.js?v=5.8.1"></script>
-  <script src="js/aiAdvisor.js?v=5.8.1"></script>
-  <script src="js/svgViewer.js?v=5.8.1"></script>
-  <script src="js/viewer3d.js?v=5.8.1"></script>
-  <script src="js/docExporter.js?v=5.8.1"></script>
-  <script src="js/app.js?v=5.8.1"></script>
+  <script src="data/parts.js?v=5.9.0"></script>
+  <script src="js/partThumbs.js?v=5.9.0"></script>
+  <script src="js/engine.js?v=5.9.0"></script>
+  <script src="js/aiAdvisor.js?v=5.9.0"></script>
+  <script src="js/svgViewer.js?v=5.9.0"></script>
+  <script src="js/viewer3d.js?v=5.9.0"></script>
+  <script src="js/docExporter.js?v=5.9.0"></script>
+  <script src="js/app.js?v=5.9.0"></script>
 </body>
 </html>

@@ -20,8 +20,7 @@
     aiMeta: null,
     adaptations: [],
     showRationale: false,
-    rightTab: "flight",
-    envSimOpen: false,
+    openRightDrawer: null,
     quickDocsOpen: false,
     showCgOverlay: true,
     hoveredCat: null,
@@ -105,7 +104,7 @@
     state.allowedScope = res.allowedScope || null;
     state.adaptations = Array.isArray(res.adaptations) ? res.adaptations : [];
     state.showRationale = false;
-    state.rightTab = "flight";
+    state.openRightDrawer = null;
     state.aiMeta = {
       source: res.source,
       model: res.model,
@@ -342,7 +341,11 @@
     const f = evalResult && evalResult.selectedParts ? evalResult.selectedParts.frame : null;
     const p = evalResult && evalResult.selectedParts ? evalResult.selectedParts.prop : null;
     if (f) {
-      chipEl.textContent = `적용: ${f.name.split(" ")[0]}${p ? ` · ${p.diameterInch}"` : ""} · ${evalResult.totalWeightG.toLocaleString()}g`;
+      const guardSuffix =
+        evalResult.propGuard && evalResult.propGuard.active
+          ? ` · ${evalResult.propGuard.mode === "integrated" ? "덕트 가드" : "가드 ON"}`
+          : "";
+      chipEl.textContent = `적용: ${f.name.split(" ")[0]}${p ? ` · ${p.diameterInch}"` : ""} · ${evalResult.totalWeightG.toLocaleString()}g${guardSuffix}`;
       chipEl.classList.remove("hidden");
     } else {
       chipEl.classList.add("hidden");
@@ -619,11 +622,11 @@
     const pgBadge = document.getElementById("prop-guard-badge");
     const pgDesc = document.getElementById("prop-guard-desc");
     const pgCamBtn = document.getElementById("btn-toggle-guard");
+    const pgCamLbl = document.getElementById("btn-toggle-guard-label");
     if (evalResult && evalResult.propGuard) {
       const pg = evalResult.propGuard;
-      const showGuardBox = Boolean(pg.active || state.windLevel === "calm");
       if (pgBox && pgToggle && pgBadge && pgDesc) {
-        pgBox.classList.toggle("hidden", !showGuardBox);
+        pgBox.classList.remove("hidden");
         if (pg.mode === "integrated") {
           pgToggle.checked = true;
           pgToggle.disabled = true;
@@ -648,17 +651,27 @@
         }
       }
       if (pgCamBtn) {
-        pgCamBtn.classList.toggle("hidden", !pg.active);
+        pgCamBtn.classList.remove("hidden");
         if (pg.mode === "integrated") {
           pgCamBtn.disabled = true;
           pgCamBtn.classList.add("active");
-          pgCamBtn.textContent = "덕트 가드";
+          pgCamBtn.setAttribute("aria-checked", "true");
+          if (pgCamLbl) pgCamLbl.textContent = "덕트 내장";
           pgCamBtn.title = pg.reason;
-        } else if (pg.mode === "detachable" && pg.active) {
+        } else if (pg.mode === "detachable") {
           pgCamBtn.disabled = false;
-          pgCamBtn.classList.add("active");
-          pgCamBtn.textContent = "가드 ON · 해제";
-          pgCamBtn.title = "클릭하면 프로펠러 가드를 해제(OFF)합니다. " + pg.reason;
+          pgCamBtn.classList.toggle("active", Boolean(pg.active));
+          pgCamBtn.setAttribute("aria-checked", pg.active ? "true" : "false");
+          if (pgCamLbl) pgCamLbl.textContent = "가드";
+          pgCamBtn.title = pg.active
+            ? "클릭해 프로펠러 가드 해제 · " + pg.reason
+            : "클릭해 프로펠러 가드 장착 · " + pg.reason;
+        } else {
+          pgCamBtn.disabled = true;
+          pgCamBtn.classList.remove("active");
+          pgCamBtn.setAttribute("aria-checked", "false");
+          if (pgCamLbl) pgCamLbl.textContent = "가드 불가";
+          pgCamBtn.title = pg.reason;
         }
       }
     }
@@ -837,12 +850,48 @@
       laborWrap.appendChild(item);
     });
 
-    document.querySelectorAll(".rtab-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.rtab === state.rightTab);
-    });
-    document.getElementById("tab-pane-flight").classList.toggle("hidden", state.rightTab !== "flight");
-    document.getElementById("tab-pane-law").classList.toggle("hidden", state.rightTab !== "law");
-    document.getElementById("tab-pane-build").classList.toggle("hidden", state.rightTab !== "build");
+    const lawSummaryEl = document.getElementById("rp-summary-law");
+    if (lawSummaryEl) {
+      const licMatch = String(reg.license || "").match(/(\d종)/);
+      const shortTier = licMatch
+        ? licMatch[1]
+        : /250g/.test(String(reg.tier || ""))
+        ? "250g 이하"
+        : "규제";
+      lawSummaryEl.textContent = `${shortTier} · ${state.purpose === "commercial" ? "영리" : "비영리"}`;
+    }
+
+    const laborSummaryEl = document.getElementById("rp-summary-labor");
+    if (laborSummaryEl && evalResult.laborOption) {
+      const laborNameMap = {
+        turnkey_reg: "완조립+서류",
+        rtf: "완조립 RTF",
+        barebone: "반조립 ARF",
+        diy: "DIY"
+      };
+      const opt = evalResult.laborOption;
+      const shortOpt = laborNameMap[opt.id] || opt.label.split(" ")[0];
+      const costTag = opt.price > 0 ? `+${Math.round(opt.price / 10000)}만` : "0원";
+      laborSummaryEl.textContent = `${shortOpt} · ${costTag}`;
+    }
+
+    const gearSummaryEl = document.getElementById("rp-summary-gear");
+    if (gearSummaryEl) {
+      const pg = evalResult.propGuard || {};
+      const guardShort =
+        pg.mode === "integrated"
+          ? "덕트 내장"
+          : pg.mode === "detachable"
+          ? pg.active
+            ? "가드 ON"
+            : "가드 OFF"
+          : "가드 불가";
+      gearSummaryEl.textContent = `${state.customPayloadG > 0 ? `${state.customPayloadG}g` : "0g"} · ${guardShort}`;
+    }
+
+    if (typeof syncRightDrawers === "function") {
+      syncRightDrawers();
+    }
 
     document.getElementById("price-breakdown-line").textContent =
       `${evalResult.partsPrice.toLocaleString()}원 + ${evalResult.laborOption.price.toLocaleString()}원`;
@@ -2122,14 +2171,6 @@
     state.showRationale = !state.showRationale;
     const evalResult = engine.evaluateBuild(data, state);
     renderAiSummaryBar(evalResult);
-  });
-
-  document.querySelectorAll(".rtab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.rightTab = btn.dataset.rtab;
-      const evalResult = engine.evaluateBuild(data, state);
-      renderRightPanel(evalResult);
-    });
   });
 
   document.getElementById("btn-theme-toggle").addEventListener("click", toggleTheme);
@@ -4329,16 +4370,34 @@
     });
   }
 
-  const toggleEnvSimBtn = document.getElementById("btn-toggle-env-sim");
-  const envSimBody = document.getElementById("env-sim-body");
-  if (toggleEnvSimBtn && envSimBody) {
-    toggleEnvSimBtn.addEventListener("click", () => {
-      state.envSimOpen = !state.envSimOpen;
-      envSimBody.classList.toggle("hidden", !state.envSimOpen);
-      toggleEnvSimBtn.classList.toggle("is-open", state.envSimOpen);
-      toggleEnvSimBtn.setAttribute("aria-expanded", state.envSimOpen ? "true" : "false");
+  const rightDrawerMap = [
+    { key: "env", btnId: "btn-toggle-env-sim", bodyId: "env-sim-body" },
+    { key: "law", btnId: "btn-toggle-law", bodyId: "rp-body-law" },
+    { key: "labor", btnId: "btn-toggle-labor", bodyId: "rp-body-labor" },
+    { key: "gear", btnId: "btn-toggle-gear", bodyId: "rp-body-gear" }
+  ];
+
+  function syncRightDrawers() {
+    rightDrawerMap.forEach(({ key, btnId, bodyId }) => {
+      const btn = document.getElementById(btnId);
+      const body = document.getElementById(bodyId);
+      const isOpen = state.openRightDrawer === key;
+      if (body) body.classList.toggle("hidden", !isOpen);
+      if (btn) {
+        btn.classList.toggle("is-open", isOpen);
+        btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      }
     });
   }
+
+  rightDrawerMap.forEach(({ key, btnId }) => {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      state.openRightDrawer = state.openRightDrawer === key ? null : key;
+      syncRightDrawers();
+    });
+  });
 
   const toggleQuickDocsBtn = document.getElementById("btn-toggle-quick-docs");
   const quickDocsDrawer = document.getElementById("quote-quick-docs-drawer");

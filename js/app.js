@@ -708,6 +708,40 @@
         }
       });
       feed.appendChild(bar);
+    } else if (
+      evalResult.errors.length === 0 &&
+      evalResult.cg &&
+      evalResult.cg.status === "warn" &&
+      typeof engine.autoBalanceBuild === "function"
+    ) {
+      const cgBar = document.createElement("div");
+      cgBar.className = "alert-autofix-bar is-warn";
+      cgBar.innerHTML = `
+        <span><strong>무게중심 편심 ${evalResult.cg.offsetRatioPct}% (허용 8% 초과)</strong> · 배터리 고정 한계(±${Math.round(evalResult.cg.maxSlideMm)}mm) 내 균형이 맞는 배터리·기체 조합으로 자동 대체할 수 있습니다.</span>
+        <button id="btn-autofix-cg" class="btn-autofix" type="button">⚖ 균형 조합으로 자동 대체</button>
+      `;
+      cgBar.querySelector("#btn-autofix-cg").addEventListener("click", () => {
+        const prevSnap = snapshotCurrentBuild();
+        const fix = engine.autoBalanceBuild(data, state);
+        if (fix && fix.ok && fix.changes.length > 0) {
+          state.prevBuildSnapshot = prevSnap;
+          state.selected = { ...fix.selected };
+          if (fix.frameChanged) {
+            state.scopeMode = "all";
+          }
+          const summary = fix.changes.map((c) => `${c.label}→${c.toName.split(" ")[0]}`).join(", ");
+          state.refineLog.push({
+            role: "assistant",
+            text: `무게중심(CG) 균형 조합 자동 대체 완료 (편심 ${fix.evalResult.cg.offsetRatioPct}% · ${summary})`,
+            diffs: fix.changes.map((c) => ({ label: c.label, prevName: c.fromName, nextName: c.toName }))
+          });
+          renderBuilder();
+          showToast(`무게중심 균형 조합 적용 완료 (CG ${fix.evalResult.cg.offsetRatioPct}%)`, "success");
+        } else {
+          showToast("현재 전방 하중이 커 카탈로그 조합만으로 8% 이내 균형이 어렵습니다. 전방 장비를 줄이거나 후방 배터리 레일을 연장해 주세요.");
+        }
+      });
+      feed.appendChild(cgBar);
     }
 
     evalResult.errors.forEach((msg) => {

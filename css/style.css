@@ -1743,6 +1743,12 @@ button, input, select { font-family: inherit; }
 }
 .btn-autofix:hover { filter: brightness(1.06); }
 .btn-autofix:active { transform: translate(1px, 1px); box-shadow: none; }
+.alert-autofix-bar.is-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn);
+}
+.alert-autofix-bar.is-warn strong { color: var(--warn); }
+.alert-autofix-bar.is-warn .btn-autofix { background: var(--warn); }
 
 /* ---------------------------------------------- 2단계 AI 추가 수정 팝업 (하단 중앙 도킹) */
 .ai-refine-popup {

@@ -1153,6 +1153,20 @@
               }
             }
 
+            // 6.5) 무게중심(CG) 물리 균형 반영: 배터리 고정 한계 내 편심 초과(>8%) 시 균형 잡힌 배터리·프레임 조합 우선
+            if (evalRes.cg) {
+              const cgPct = evalRes.cg.offsetRatioPct;
+              if (evalRes.cg.status === "warn") {
+                score -= 620 + (cgPct - 8.0) * 80;
+              } else if (cgPct <= 3.0) {
+                score += 70;
+              } else if (cgPct <= 5.5) {
+                score += 35;
+              } else {
+                score -= (cgPct - 5.5) * 18;
+              }
+            }
+
             // 7) 과스펙·불필요한 비용 억제 (동일 성능이면 적정 체급 우선, 비용절감 요청 시 가중치 강화)
             if (effectivePayloadG > 0 && effectivePayloadG <= 500 && frame.wheelbaseMm > 750 && targetPropInch === 0) {
               score -= 220;
@@ -1291,6 +1305,13 @@
         kind: "guard",
         title: "프로펠러 가드 미장착 안내 (기구 제약)",
         detail: `실내·안전 가드 조건이 요청되었으나 현재 하중·기체 구조(${best.frame.name})는 ${best.evalRes.propGuard.reason} 조건으로 가드를 장착할 수 없습니다.`
+      });
+    }
+    if (best.evalRes && best.evalRes.cg && best.evalRes.cg.status === "warn") {
+      adaptations.push({
+        kind: "cg",
+        title: `무게중심(CG) 편심 주의 (${best.evalRes.cg.offsetRatioPct}%)`,
+        detail: `배터리 고정 허용범위(±${Math.round(best.evalRes.cg.maxSlideMm)}mm) 내에서 편심을 8% 이하로 완전히 상쇄하기 어렵습니다. 전방 장비 경량화 또는 후방 연장 배터리 트레이 사용을 권장합니다.`
       });
     }
     const wG = best.evalRes.totalWeightG;
@@ -1553,7 +1574,8 @@
 
           const twrPenalty = ev.twr !== null ? Math.abs(ev.twr - optMidTwr) * 15 : 50;
           const warnPenalty = ev.warnings.length * 12;
-          const score = 1000 - diffCount * 60 - twrPenalty - warnPenalty + (ev.hoverTimeMin || 0) * 0.5;
+          const cgPenalty = ev.cg && ev.cg.status === "warn" ? 300 + ev.cg.offsetRatioPct * 10 : ev.cg ? ev.cg.offsetRatioPct * 4 : 0;
+          const score = 1000 - diffCount * 60 - twrPenalty - warnPenalty - cgPenalty + (ev.hoverTimeMin || 0) * 0.5;
 
           if (!best || score > best.score) {
             best = { score, selected: candSelected, evalResult: ev };
@@ -1593,6 +1615,162 @@
     });
 
     return { ok: true, selected: winner.selected, excluded: { ...excluded }, changes, evalResult: winner.evalResult };
+  }
+
+  /**
+   * 무게중심(CG) 편심 초과(>8%) 시 배터리 고정 한계(±10~14% WB) 내에서
+   * 균형이 맞는 배터리·동력계·프레임 조합을 우선 탐색해 대체안을 제안합니다.
+   */
+  function autoBalanceBuild(data, state) {
+    const curEval = evaluateBuild(data, state);
+    if (curEval.errors.length > 0 || !curEval.cg || curEval.cg.status !== "warn") {
+      return { ok: true, selected: { ...state.selected }, changes: [], evalResult: curEval, frameChanged: false };
+    }
+
+    const index = buildCatalogIndex(data);
+    const curFrame = getPart(data, "frame", state.selected.frame) || data.parts.frame[0];
+    const excluded = state.excluded || {};
+    const windProfiles = data.windProfiles || {};
+    const windLevel = windProfiles[state.windLevel] ? state.windLevel : "moderate";
+    const baseWind = windProfiles[windLevel] || { minTwr: 2.0, optMaxTwr: 3.2, warnMaxTwr: 4.0 };
+    const optMidTwr = (baseWind.minTwr + baseWind.optMaxTwr) / 2;
+    const navPart = excluded.nav ? null : getPart(data, "nav", state.selected.nav);
+    const payPart = excluded.payload ? null : getPart(data, "payload", state.selected.payload);
+
+    function searchBalancedOnFrame(frame) {
+      const mList = index.motorsByFrame[frame.id] || [];
+      const escs = excluded.esc
+        ? [null]
+        : (data.parts.esc || []).filter(
+            (e) => e.escType === "individual" || (e.channels || 4) >= frame.motorCount
+          );
+      const fcs = excluded.fc
+        ? [null]
+        : (data.parts.fc || []).filter((f) => (f.maxMotorChannels || 4) >= frame.motorCount);
+      let best = null;
+
+      for (const motor of mList) {
+        const key = `${frame.id}|${motor.id}`;
+        const pList = (index.propsByFrameMotor && index.propsByFrameMotor[key]) || [];
+        if (pList.length === 0) continue;
+
+        const sortedProps = [...pList].sort((a, b) => {
+          if (a.id === state.selected.prop) return -1;
+          if (b.id === state.selected.prop) return 1;
+          return b.diameterInch - a.diameterInch;
+        });
+        const prop = sortedProps[0];
+
+        const validBats = (data.parts.battery || []).filter(
+          (b) => b.cells >= motor.minCells && b.cells <= motor.maxCells
+        );
+        const totalPeakA = motor.maxCurrentA * frame.motorCount;
+
+        for (const bat of validBats) {
+          if (bat.maxDischargeC && bat.capacityMah) {
+            const maxA = (bat.capacityMah / 1000) * bat.maxDischargeC;
+            if (totalPeakA > maxA * 1.15) continue;
+          }
+
+          const compatEscs = excluded.esc
+            ? [null]
+            : escs.filter(
+                (e) => bat.cells >= e.minCells && bat.cells <= e.maxCells && motor.maxCurrentA <= e.maxCurrentA
+              );
+          if (compatEscs.length === 0) continue;
+          const esc =
+            compatEscs.find((e) => e && e.id === state.selected.esc) ||
+            compatEscs.sort((a, b) => a.price - b.price)[0];
+
+          const compatPowers = excluded.power
+            ? [null]
+            : (data.parts.power || []).filter(
+                (pw) => bat.cells >= pw.minCells && bat.cells <= pw.maxCells && totalPeakA <= pw.maxTotalCurrentA
+              );
+          if (!excluded.power && compatPowers.length === 0) continue;
+          const power =
+            compatPowers.find((pw) => pw && pw.id === state.selected.power) ||
+            compatPowers.sort((a, b) => a.price - b.price)[0];
+
+          const fc = excluded.fc
+            ? null
+            : fcs.find((f) => f && f.id === state.selected.fc) ||
+              fcs.find((f) => f && (!f.requiresPmu || (power && power.forPixhawk))) ||
+              fcs[0];
+          if (!excluded.fc && !fc) continue;
+
+          const candSelected = {
+            ...state.selected,
+            frame: frame.id,
+            motor: motor.id,
+            prop: prop.id,
+            esc: esc ? esc.id : state.selected.esc,
+            power: power ? power.id : state.selected.power,
+            fc: fc ? fc.id : state.selected.fc,
+            battery: bat.id,
+            nav: navPart ? navPart.id : state.selected.nav,
+            payload: payPart ? payPart.id : state.selected.payload
+          };
+
+          const ev = evaluateBuild(data, { ...state, selected: candSelected, excluded: { ...excluded } });
+          if (ev.errors.length > 0 || !ev.cg || ev.cg.status !== "ok") continue;
+
+          let diffCount = 0;
+          ["frame", "motor", "prop", "esc", "power", "fc", "battery"].forEach((k) => {
+            if (candSelected[k] !== state.selected[k]) diffCount += 1;
+          });
+
+          const twrPenalty = ev.twr !== null ? Math.abs(ev.twr - optMidTwr) * 18 : 50;
+          const cgScore = Math.max(0, 8.0 - ev.cg.offsetRatioPct) * 14;
+          const sameLayoutBonus = frame.layoutType === curFrame.layoutType ? 120 : 0;
+          const wbJumpPenalty = Math.abs((frame.wheelbaseMm || 0) - (curFrame.wheelbaseMm || 0)) * 0.25;
+          const score = 1000 - diffCount * 65 + cgScore + sameLayoutBonus - wbJumpPenalty - twrPenalty;
+
+          if (!best || score > best.score) {
+            best = { score, selected: candSelected, evalResult: ev };
+          }
+        }
+      }
+      return best;
+    }
+
+    let winner = searchBalancedOnFrame(curFrame);
+    if (!winner) {
+      for (const f of data.parts.frame) {
+        if (f.id === curFrame.id) continue;
+        const cand = searchBalancedOnFrame(f);
+        if (cand && (!winner || cand.score > winner.score)) {
+          winner = cand;
+        }
+      }
+    }
+
+    if (!winner) {
+      return { ok: false, selected: { ...state.selected }, changes: [], evalResult: curEval, frameChanged: false };
+    }
+
+    const changes = [];
+    data.categories.forEach((c) => {
+      if (state.selected[c.id] !== winner.selected[c.id]) {
+        const fromP = getPart(data, c.id, state.selected[c.id]);
+        const toP = getPart(data, c.id, winner.selected[c.id]);
+        changes.push({
+          catId: c.id,
+          label: c.label.replace(/^\d+\.\s*/, "").split(" (")[0],
+          fromName: fromP ? fromP.name : "미선택",
+          toName: toP ? toP.name : "미선택"
+        });
+      }
+    });
+
+    return {
+      ok: true,
+      selected: winner.selected,
+      excluded: { ...excluded },
+      changes,
+      evalResult: winner.evalResult,
+      frameChanged: winner.selected.frame !== state.selected.frame
+    };
   }
 
   /**
@@ -1927,6 +2105,11 @@
               score -= 550;
             } else if (wantPropGuard) {
               if (frame.hasIntegratedGuard || autoGuardOn) score += 220;
+            }
+            if (evalRes.cg && evalRes.cg.status === "warn") {
+              score -= 480 + (evalRes.cg.offsetRatioPct - 8.0) * 60;
+            } else if (evalRes.cg && evalRes.cg.offsetRatioPct <= 4.0) {
+              score += 45;
             }
             score -= evalRes.warnings.length * 24;
 
@@ -2471,14 +2654,19 @@
       addMass(customPayloadG, wb * 0.12, 0, -wb * 0.10);
     }
 
+    const isBusQuad =
+      Boolean(frame && frame.motorCount === 4 && !frame.coaxial && !frame.hasIntegratedGuard && wb > 200 && wb <= 420);
+    const maxSlideRatio = isBusQuad ? 0.14 : 0.10;
+    const maxSlideMm = Number((wb * maxSlideRatio).toFixed(1));
     let batOffsetXmm = 0;
+    let slideLimited = false;
     if (bat) {
       const batW = Number(bat.weightG) || 0;
-      const maxSlideMm = wb * 0.24;
       const hasFrontCam = pay && /micro_hd|fpv|gimbal|thermal|mirrorless/i.test(pay.id || "");
       const fallbackX = hasFrontCam ? -wb * 0.08 : -wb * 0.03;
-      // 비배터리 질량 모멘트를 상쇄하도록 배터리 전후 슬라이드 위치를 물리 한계(±0.24*WB) 내에서 자동 최적화
+      // 비배터리 질량 모멘트를 상쇄하도록 프레임 구조별 스트랩·레일 고정 한계(±10~14% WB) 내에서 자동 배치
       const idealBatX = batW > 0 ? -sumWX / batW : fallbackX;
+      slideLimited = Boolean(batW > 0 && Math.abs(idealBatX) > maxSlideMm + 0.5);
       const batX = Math.max(-maxSlideMm, Math.min(maxSlideMm, idealBatX));
       batOffsetXmm = Number(batX.toFixed(1));
       const batZ = wb >= 650 ? -wb * 0.07 : wb * 0.075;
@@ -2500,14 +2688,16 @@
         : "배터리 중앙 배치";
     const note =
       status === "warn"
-        ? `배터리 최대 이동(${batSlideTxt})에도 ${dirLabel} 편심 ${offsetRatioPct}% (${offsetMm}mm) — 배터리 증량 또는 전면 장비 경량화 권장.`
-        : `무게중심 균형 양호 (${batSlideTxt} · ${dirLabel} 편심 ${offsetRatioPct}%)`;
+        ? `배터리 고정 한계(${batDirLabel} ${Math.round(maxSlideMm)}mm) 도달에도 ${dirLabel} 편심 ${offsetRatioPct}% (${offsetMm}mm) — 배터리 용량 상향, 프레임 체급 확대, 또는 전방 장비 경량화를 권장합니다.`
+        : `무게중심 균형 양호 (${batSlideTxt} · 허용 ±${Math.round(maxSlideMm)}mm · ${dirLabel} 편심 ${offsetRatioPct}%)`;
 
     return {
       cgXmm,
       cgYmm,
       cgZmm,
       batOffsetXmm,
+      maxSlideMm,
+      slideLimited,
       offsetMm,
       offsetRatioPct,
       wheelbaseMm: wb,
@@ -2790,6 +2980,7 @@
     buildCatalogIndex,
     solveOptimalBuild,
     autoFixBuild,
+    autoBalanceBuild,
     solveRetrofitBuild,
     simulateFieldMission,
     buildSpecSheetData

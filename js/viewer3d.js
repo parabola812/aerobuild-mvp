@@ -1241,7 +1241,7 @@
     // 바닥 격자 1칸 = 실제 100mm(10cm) 고정 + 동적 바닥 높이 적용
     const unitPerMm = (2 * avgArmRadius) / wbMm;
     if (batMeshRef && evalResult && evalResult.cg && Number.isFinite(evalResult.cg.batOffsetXmm)) {
-      const maxVisualShift = 0.45;
+      const maxVisualShift = isMicro ? 0.24 : 0.34;
       batMeshRef.position.z = Math.max(
         -maxVisualShift,
         Math.min(maxVisualShift, -evalResult.cg.batOffsetXmm * unitPerMm)

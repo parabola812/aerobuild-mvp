@@ -17,6 +17,7 @@
   let webglFailed = false;
   let highlightedCat = null;
   let onPartClickCallback = null;
+  let overlayOptions = { showCg: true, showBounds: true };
 
   const camState = {
     theta: 0.68,
@@ -949,12 +950,66 @@
     });
 
     // 바닥 격자 1칸 = 실제 100mm(10cm) 고정: 큰 기체는 촘촘하게, 작은 기체는 넓게 보여 체급을 직관적으로 체감
-    const wbMm = Math.max(120, Number(frame.wheelbaseMm) || 500);
-    const cellUnits = (100 * 2 * avgArmRadius) / wbMm;
+    const wbMm = Math.max(80, Number(frame.wheelbaseMm) || 500);
+    const unitPerMm = (2 * avgArmRadius) / wbMm;
+    const cellUnits = 100 * unitPerMm;
     let divisions = Math.max(6, Math.min(60, Math.round(12 / cellUnits)));
     if (divisions % 2 !== 0) divisions += 1;
     gridSpec = { size: divisions * cellUnits, divisions };
     rebuildFloorGrid(THREE, palette);
+
+    // v5.8 무게중심(CG) 3축 십자 마커 + 바닥 투영선
+    if (overlayOptions.showCg && evalResult && evalResult.cg) {
+      const cg = evalResult.cg;
+      const cgColor = cg.status === "warn" ? 0xef4444 : 0xf97316;
+      const cgMat = new THREE.MeshBasicMaterial({ color: cgColor });
+      const cgX = (Number(cg.cgYmm) || 0) * unitPerMm;
+      const cgY = Math.max(-0.5, Math.min(1.4, 0.08 + (Number(cg.cgZmm) || 0) * unitPerMm));
+      const cgZ = -(Number(cg.cgXmm) || 0) * unitPerMm;
+
+      const cgGroup = new THREE.Group();
+      const sphere = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), cgMat);
+      sphere.position.set(cgX, cgY, cgZ);
+      cgGroup.add(sphere);
+
+      const armLen = 0.28;
+      const crossPts = [
+        new THREE.Vector3(cgX - armLen, cgY, cgZ), new THREE.Vector3(cgX + armLen, cgY, cgZ),
+        new THREE.Vector3(cgX, cgY - armLen, cgZ), new THREE.Vector3(cgX, cgY + armLen, cgZ),
+        new THREE.Vector3(cgX, cgY, cgZ - armLen), new THREE.Vector3(cgX, cgY, cgZ + armLen),
+        new THREE.Vector3(cgX, cgY, cgZ), new THREE.Vector3(cgX, -0.82, cgZ)
+      ];
+      const crossGeo = new THREE.BufferGeometry().setFromPoints(crossPts);
+      const crossMat = new THREE.LineBasicMaterial({ color: cgColor, transparent: true, opacity: 0.85 });
+      cgGroup.add(new THREE.LineSegments(crossGeo, crossMat));
+
+      const ringGeo = new THREE.RingGeometry(0.11, 0.16, 16);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: cgColor, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
+      ringMesh.position.set(cgX, -0.815, cgZ);
+      cgGroup.add(ringMesh);
+      droneGroup.add(cgGroup);
+    }
+
+    // v5.8 외곽 치수 박스 (프로펠러 + 가드 +24mm 포함 실측 가로×세로 투영)
+    if (overlayOptions.showBounds && frame) {
+      const propMm = prop ? Number(prop.diameterInch) * 25.4 : 254;
+      const isQuad = (Number(frame.motorCount) || 4) === 4;
+      const guardExtraMm = evalResult && evalResult.propGuard && evalResult.propGuard.active ? 24 : 0;
+      const spanMm = (isQuad ? wbMm * 0.707 : wbMm) + propMm + guardExtraMm;
+      const halfSpan = Math.min(5.6, (spanMm * unitPerMm) / 2);
+      const yFloor = -0.825;
+      const boundColor = evalResult && evalResult.propGuard && evalResult.propGuard.active ? 0xf59e0b : 0x38bdf8;
+      const bPts = [
+        new THREE.Vector3(-halfSpan, yFloor, -halfSpan), new THREE.Vector3(halfSpan, yFloor, -halfSpan),
+        new THREE.Vector3(halfSpan, yFloor, -halfSpan), new THREE.Vector3(halfSpan, yFloor, halfSpan),
+        new THREE.Vector3(halfSpan, yFloor, halfSpan), new THREE.Vector3(-halfSpan, yFloor, halfSpan),
+        new THREE.Vector3(-halfSpan, yFloor, halfSpan), new THREE.Vector3(-halfSpan, yFloor, -halfSpan)
+      ];
+      const bGeo = new THREE.BufferGeometry().setFromPoints(bPts);
+      const bMat = new THREE.LineBasicMaterial({ color: boundColor, transparent: true, opacity: 0.55 });
+      droneGroup.add(new THREE.LineSegments(bGeo, bMat));
+    }
 
     applyHighlightToScene();
     syncRendererSize();
@@ -986,5 +1041,20 @@
     onPartClickCallback = typeof cb === "function" ? cb : null;
   }
 
-  root.AEROBUILD_3D = { render3D, setCameraPreset, applyTheme, setHighlightCategory, setOnPartClick };
+  function setOverlayOptions(opts) {
+    if (opts && typeof opts === "object") {
+      if (typeof opts.showCg === "boolean") overlayOptions.showCg = opts.showCg;
+      if (typeof opts.showBounds === "boolean") overlayOptions.showBounds = opts.showBounds;
+    }
+    return { ...overlayOptions };
+  }
+
+  root.AEROBUILD_3D = {
+    render3D,
+    setCameraPreset,
+    applyTheme,
+    setHighlightCategory,
+    setOnPartClick,
+    setOverlayOptions
+  };
 })(typeof window !== "undefined" ? window : globalThis);

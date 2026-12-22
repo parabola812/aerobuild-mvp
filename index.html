@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AeroBuild v5.7 — AI 대화형 맞춤 드론 설계 · 로우폴리 3D 검증 플랫폼</title>
+  <title>AeroBuild v5.8 — AI 대화형 맞춤 드론 설계 · 로우폴리 3D 검증 플랫폼</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-emblem.svg" />
   <link rel="shortcut icon" href="assets/logo-emblem.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=5.7.2" />
+  <link rel="stylesheet" href="css/style.css?v=5.8" />
   <script>
     (function () {
       try {
@@ -46,7 +46,7 @@
         <span class="brand-logotype">
           <span class="brand-word-aero">AERO</span><span class="brand-word-build">BUILD</span>
         </span>
-        <span class="badge-v4">v5.7 AI · 3D</span>
+        <span class="badge-v4">v5.8 AI · 3D</span>
       </div>
 
       <div class="header-actions">
@@ -175,6 +175,7 @@
             <button class="cam-btn" data-cam="top" type="button">상면</button>
             <button class="cam-btn" data-cam="side" type="button">측면</button>
             <button id="btn-toggle-spin" class="spin-toggle active" type="button">회전 ON</button>
+            <button id="btn-toggle-cg" class="spin-toggle active" type="button" title="무게중심(CG) 마커 및 실측 외곽 치수선 표시">CG·치수</button>
             <button id="btn-toggle-guard" class="guard-toggle-btn hidden" type="button" title="프로펠러 가드 해제">가드 ON · 해제</button>
             <button id="btn-spare-mode" class="spare-mode-btn" type="button" title="3D에서 파손·교체 부품을 클릭해 스페어 장바구니에 담기">🔧 스페어 모드</button>
           </div>
@@ -184,6 +185,7 @@
           <div id="viewer-stage" class="viewer-stage"></div>
           <div id="viewer-hud-scale" class="viewer-hud-scale" aria-label="기체 실측 치수 및 그리드 스케일"></div>
           <div class="viewer-hud-legend" aria-label="3D 상태 범례">
+            <span><i class="dot dot-cg"></i>무게중심(CG)</span>
             <span><i class="dot dot-coax"></i>동축하부</span>
             <span><i class="dot dot-custom"></i>자체슬롯</span>
             <span><i class="dot dot-err"></i>오류·간섭</span>
@@ -387,6 +389,10 @@
             </div>
           </div>
           <button id="btn-open-quote" class="btn-primary-lg" type="button">거래명세표 · 견적서 발행</button>
+          <div class="quote-sub-actions">
+            <button id="btn-open-fleet-tco" class="btn-outline-sm" type="button" title="2~10대 기관 일괄 도입 수량할인 및 1·3년 총소유비용(TCO) 리포트">🏢 다기체 TCO</button>
+            <button id="btn-open-fc-setup" class="btn-outline-sm" type="button" title="ArduPilot(.param) / Betaflight CLI(.txt) 초기 파라미터 및 배선 체크리스트">⚙ FC 세팅(.param)</button>
+          </div>
         </div>
       </aside>
     </div>
@@ -691,6 +697,7 @@
         <h3 id="spec-sheet-title">드론원스톱 초경량비행장치 신고 민원서류</h3>
         <div class="modal-head-actions">
           <button id="btn-download-purchase-csv" class="btn-outline-sm hidden" type="button">구매목록 CSV (엑셀)</button>
+          <button id="btn-pdf-specsheet" class="btn-outline-sm" type="button" title="A4 규격 PDF 파일로 바로 저장">PDF 직접 저장</button>
           <button id="btn-print-specsheet" class="btn-primary-sm" type="button">인쇄 / PDF 저장</button>
           <button id="btn-close-specsheet" class="icon-btn" type="button" aria-label="닫기">✕</button>
         </div>
@@ -704,13 +711,64 @@
     </div>
   </div>
 
+  <!-- v5.8 [3단계·4번] 다기체 플릿 도입 견적 & 연간 TCO 리포트 모달 -->
+  <div id="fleet-tco-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fleet-tco-title">
+    <div class="modal-card modal-statement">
+      <div class="modal-head no-print">
+        <h3 id="fleet-tco-title">🏢 다기체 플릿(Fleet) 도입 견적 & 연간 TCO 리포트</h3>
+        <div class="modal-head-actions">
+          <button id="btn-print-fleet-tco" class="btn-primary-sm" type="button">A4 인쇄 / PDF</button>
+          <button id="btn-close-fleet-tco" class="icon-btn" type="button" aria-label="닫기">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="tco-controls no-print">
+          <div class="tco-ctrl-item">
+            <label for="tco-qty">도입 대수: <strong id="tco-qty-val">3대</strong> <span id="tco-disc-badge" class="tco-disc-badge">-5%</span></label>
+            <input id="tco-qty" type="range" min="2" max="10" step="1" value="3" />
+          </div>
+          <div class="tco-ctrl-item">
+            <label for="tco-spare-bats">대당 예비 배터리: <strong id="tco-spare-bats-val">2팩</strong></label>
+            <input id="tco-spare-bats" type="range" min="0" max="4" step="1" value="2" />
+          </div>
+          <div class="tco-ctrl-item">
+            <label for="tco-spare-props">대당 예비 프롭: <strong id="tco-spare-props-val">2세트</strong></label>
+            <input id="tco-spare-props" type="range" min="0" max="4" step="1" value="2" />
+          </div>
+          <div class="tco-ctrl-item">
+            <label for="tco-hours">대당 연간 비행: <strong id="tco-hours-val">100시간</strong></label>
+            <input id="tco-hours" type="range" min="20" max="300" step="20" value="100" />
+          </div>
+        </div>
+        <div id="fleet-tco-body" class="tco-report-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- v5.8 [3단계·5번] FC 초기 세팅 파라미터 & 배선 체크리스트 모달 -->
+  <div id="fc-setup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fc-setup-title">
+    <div class="modal-card modal-statement">
+      <div class="modal-head no-print">
+        <h3 id="fc-setup-title">⚙ FC 초기 세팅 파라미터 & 조립 배선 체크리스트</h3>
+        <div class="modal-head-actions">
+          <button id="btn-download-fc-param" class="btn-primary-sm" type="button">파라미터 다운로드</button>
+          <button id="btn-copy-fc-checklist" class="btn-outline-sm" type="button">체크리스트 복사</button>
+          <button id="btn-print-fc-setup" class="btn-outline-sm" type="button">인쇄</button>
+          <button id="btn-close-fc-setup" class="icon-btn" type="button" aria-label="닫기">✕</button>
+        </div>
+      </div>
+      <div id="fc-setup-body" class="modal-body"></div>
+    </div>
+  </div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="data/parts.js?v=5.7.2"></script>
-  <script src="js/partThumbs.js?v=5.7.2"></script>
-  <script src="js/engine.js?v=5.7.2"></script>
-  <script src="js/aiAdvisor.js?v=5.7.2"></script>
-  <script src="js/svgViewer.js?v=5.7.2"></script>
-  <script src="js/viewer3d.js?v=5.7.2"></script>
-  <script src="js/app.js?v=5.7.2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+  <script src="data/parts.js?v=5.8"></script>
+  <script src="js/partThumbs.js?v=5.8"></script>
+  <script src="js/engine.js?v=5.8"></script>
+  <script src="js/aiAdvisor.js?v=5.8"></script>
+  <script src="js/svgViewer.js?v=5.8"></script>
+  <script src="js/viewer3d.js?v=5.8"></script>
+  <script src="js/app.js?v=5.8"></script>
 </body>
 </html>

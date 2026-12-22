@@ -1572,7 +1572,11 @@
     }
     const wb = frame.wheelbaseMm || 250;
     const propText = prop ? `${prop.diameterInch}"` : `${frame.maxPropInch}"`;
-    el.innerHTML = `<span>축간 <strong>${wb.toLocaleString()}mm</strong></span><span>·</span><span>프롭 <strong>${propText}</strong></span><span>·</span><span>격자 1칸 = <strong>100mm</strong></span>`;
+    const cg = evalResult && evalResult.cg ? evalResult.cg : null;
+    const cgSpan = cg
+      ? `<span>·</span><span class="${cg.status === "warn" ? "hud-cg-warn" : "hud-cg-ok"}" title="${escapeHtml(cg.note)}">CG <strong>${cg.status === "warn" ? "⚠ " : ""}${cg.offsetRatioPct}%</strong></span>`
+      : "";
+    el.innerHTML = `<span>축간 <strong>${wb.toLocaleString()}mm</strong></span><span>·</span><span>프롭 <strong>${propText}</strong></span><span>·</span><span>격자 1칸 = <strong>100mm</strong></span>${cgSpan}`;
   }
 
   function applyDeltaBadge(badgeId, cardId, diff, formatter, polarity) {
@@ -3089,7 +3093,7 @@
       const metaEl = document.getElementById("compare-print-meta");
       if (metaEl) {
         const today = new Date().toISOString().slice(0, 10);
-        metaEl.textContent = `작성일 ${today} · AeroBuild v5.7 공학·항공안전법 자동 검증 기준`;
+        metaEl.textContent = `작성일 ${today} · AeroBuild v5.8 공학·항공안전법 자동 검증 기준`;
       }
       document.body.classList.add("printing-compare");
       window.print();
@@ -3123,6 +3127,8 @@
     if (e.key !== "Escape") return;
     const modalIds = [
       "exclude-confirm-modal",
+      "fleet-tco-modal",
+      "fc-setup-modal",
       "spec-sheet-modal",
       "auth-modal",
       "detail-modal",
@@ -4191,6 +4197,295 @@
         }
       }
     });
+  }
+
+  // ---------------- v5.8: 3D CG·외곽선 토글, 민원서류 PDF 직접 저장, 다기체 TCO, FC 초기 세팅 ----------------
+  let showCgOverlay = true;
+  const cgToggleBtn = document.getElementById("btn-toggle-cg");
+  if (cgToggleBtn) {
+    cgToggleBtn.addEventListener("click", () => {
+      showCgOverlay = !showCgOverlay;
+      cgToggleBtn.classList.toggle("active", showCgOverlay);
+      if (viewer3d.setOverlayOptions) {
+        viewer3d.setOverlayOptions({ showCg: showCgOverlay, showBounds: showCgOverlay });
+      }
+      renderBuilder();
+    });
+  }
+
+  const pdfSpecBtn = document.getElementById("btn-pdf-specsheet");
+  if (pdfSpecBtn) {
+    pdfSpecBtn.addEventListener("click", () => {
+      const target = document.getElementById("spec-sheet-body");
+      if (!target) return;
+      if (typeof window.html2pdf === "function") {
+        const docName = `AeroBuild_민원서류_${new Date().toISOString().slice(0, 10)}.pdf`;
+        showToast("PDF 파일을 생성하고 있습니다...", "success");
+        window
+          .html2pdf()
+          .set({
+            margin: 10,
+            filename: docName,
+            image: { type: "jpeg", quality: 0.96 },
+            html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
+            jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
+          })
+          .from(target)
+          .save();
+      } else {
+        document.body.classList.add("printing-specsheet");
+        window.print();
+        setTimeout(() => document.body.classList.remove("printing-specsheet"), 400);
+      }
+    });
+  }
+
+  // [3단계·4번] 다기체 플릿 도입 견적 & 연간 TCO 리포트 모달
+  const tcoOpts = { qty: 3, spareBatsPerUnit: 2, sparePropSetsPerUnit: 2, annualHoursPerUnit: 100 };
+  function renderFleetTcoModal() {
+    const bodyEl = document.getElementById("fleet-tco-body");
+    if (!bodyEl || !engine.calculateFleetTCO) return;
+    const ev = engine.evaluateBuild(data, state);
+    const tco = engine.calculateFleetTCO(
+      data,
+      { ...state, commercial: state.purpose === "commercial" },
+      ev,
+      tcoOpts
+    );
+    const frame = ev.selectedParts && ev.selectedParts.frame ? ev.selectedParts.frame : null;
+    const today = new Date().toISOString().slice(0, 10);
+
+    const qtyVal = document.getElementById("tco-qty-val");
+    const discBadge = document.getElementById("tco-disc-badge");
+    const batVal = document.getElementById("tco-spare-bats-val");
+    const propVal = document.getElementById("tco-spare-props-val");
+    const hrVal = document.getElementById("tco-hours-val");
+    if (qtyVal) qtyVal.textContent = `${tco.qty}대`;
+    if (discBadge) discBadge.textContent = `수량할인 -${tco.discountPct}%`;
+    if (batVal) batVal.textContent = `${tco.spareBatsPerUnit}팩`;
+    if (propVal) propVal.textContent = `${tco.sparePropSetsPerUnit}세트`;
+    if (hrVal) hrVal.textContent = `${tco.annualHoursPerUnit}시간`;
+
+    bodyEl.innerHTML = `
+      <div class="tco-print-head">
+        <div class="tco-print-title">AeroBuild 다기체 플릿(Fleet) 도입 견적 및 3년 TCO 리포트</div>
+        <div class="tco-print-meta">기준 기체: ${escapeHtml(frame ? frame.name : "맞춤 기체")} (${ev.totalWeightG.toLocaleString()}g · ${escapeHtml(tco.regTierLabel)} · ${state.purpose === "commercial" ? "영리" : "비영리"}) · 작성일 ${today}</div>
+      </div>
+      <div class="tco-kpi-grid">
+        <div class="tco-kpi-card">
+          <span>초기 도입비 (할인 적용)</span>
+          <strong>${tco.capexNet.toLocaleString()}원</strong>
+          <small>대당 ${tco.unitNetCapex.toLocaleString()}원 (할인 -${tco.discountAmount.toLocaleString()}원)</small>
+        </div>
+        <div class="tco-kpi-card">
+          <span>1년 총소유비용 (1Yr TCO)</span>
+          <strong>${tco.tco1Yr.toLocaleString()}원</strong>
+          <small>초기 도입 + 1년 유지비 ${tco.annualOpex.toLocaleString()}원</small>
+        </div>
+        <div class="tco-kpi-card is-accent">
+          <span>3년 총소유비용 (3Yr TCO)</span>
+          <strong>${tco.tco3Yr.toLocaleString()}원</strong>
+          <small>대당 월 환산 약 ${tco.monthlyPerUnit.toLocaleString()}원</small>
+        </div>
+      </div>
+      <div class="tco-table-wrap">
+        <table class="tco-table">
+          <thead>
+            <tr>
+              <th>구분</th>
+              <th>산출 근거 (${tco.qty}대 기준)</th>
+              <th class="num">금액 (원)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>기체 부품 · 조립 공임</strong></td>
+              <td>(부품 ${tco.unitPartsPrice.toLocaleString()}원 + 공임 ${tco.unitLaborPrice.toLocaleString()}원) × ${tco.qty}대</td>
+              <td class="num">${((tco.unitPartsPrice + tco.unitLaborPrice) * tco.qty).toLocaleString()}</td>
+            </tr>
+            <tr>
+              <td><strong>초기 예비 번들</strong></td>
+              <td>대당 예비 배터리 ${tco.spareBatsPerUnit}팩 + 프롭 ${tco.sparePropSetsPerUnit}세트 (${tco.unitSpareBundle.toLocaleString()}원 × ${tco.qty}대)</td>
+              <td class="num">${(tco.unitSpareBundle * tco.qty).toLocaleString()}</td>
+            </tr>
+            <tr class="tco-row-discount">
+              <td><strong>다기체 수량 할인 (-${tco.discountPct}%)</strong></td>
+              <td>2~4대 5% · 5~7대 8% · 8~10대 12% 기관 일괄 도입 할인</td>
+              <td class="num">-${tco.discountAmount.toLocaleString()}</td>
+            </tr>
+            <tr class="tco-row-sub">
+              <td><strong>초기 도입비 합계 (CAPEX)</strong></td>
+              <td>일괄 발주 순도입비 (부가세 포함 기준)</td>
+              <td class="num"><strong>${tco.capexNet.toLocaleString()}</strong></td>
+            </tr>
+            <tr>
+              <td>연간 소모품 교체비</td>
+              <td>대당 연 ${tco.annualHoursPerUnit}h 기준 — 프롭(${tco.propSetsPerYr}세트/년) · 베어링(100h 주기) · 배터리(${tco.cyclesPerYr}회 ≈ ${tco.batPacksPerYr}팩/년)</td>
+              <td class="num">${tco.annualConsumables.toLocaleString()}</td>
+            </tr>
+            <tr>
+              <td>연간 의무보험 · 안전성인증</td>
+              <td>${escapeHtml(tco.regTierLabel)} 기준 배상책임보험 ${tco.annualInsurance.toLocaleString()}원${tco.annualKiast > 0 ? ` + 1종 KIAST 정기검사 ${tco.annualKiast.toLocaleString()}원` : ""}</td>
+              <td class="num">${tco.annualInsuranceReg.toLocaleString()}</td>
+            </tr>
+            <tr class="tco-row-sub">
+              <td><strong>연간 운영비 소계 (OPEX/년)</strong></td>
+              <td>연간 소모품 + 보험·정기검사 합계</td>
+              <td class="num"><strong>${tco.annualOpex.toLocaleString()}</strong></td>
+            </tr>
+            <tr class="tco-row-total">
+              <td><strong>3년 총소유비용 (3Yr TCO)</strong></td>
+              <td>초기 도입비 + 3년 운영비 (대당 월 ${tco.monthlyPerUnit.toLocaleString()}원)</td>
+              <td class="num"><strong>${tco.tco3Yr.toLocaleString()}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  const openTcoBtn = document.getElementById("btn-open-fleet-tco");
+  if (openTcoBtn) {
+    openTcoBtn.addEventListener("click", () => {
+      renderFleetTcoModal();
+      document.getElementById("fleet-tco-modal").classList.remove("hidden");
+    });
+  }
+  const closeTcoBtn = document.getElementById("btn-close-fleet-tco");
+  if (closeTcoBtn) {
+    closeTcoBtn.addEventListener("click", () => {
+      document.getElementById("fleet-tco-modal").classList.add("hidden");
+    });
+  }
+  const tcoModalEl = document.getElementById("fleet-tco-modal");
+  if (tcoModalEl) {
+    tcoModalEl.addEventListener("click", (e) => {
+      if (e.target === tcoModalEl) tcoModalEl.classList.add("hidden");
+    });
+  }
+  [
+    ["tco-qty", "qty"],
+    ["tco-spare-bats", "spareBatsPerUnit"],
+    ["tco-spare-props", "sparePropSetsPerUnit"],
+    ["tco-hours", "annualHoursPerUnit"]
+  ].forEach(([elId, key]) => {
+    const inp = document.getElementById(elId);
+    if (inp) {
+      inp.addEventListener("input", () => {
+        tcoOpts[key] = Number(inp.value) || 0;
+        renderFleetTcoModal();
+      });
+    }
+  });
+  const printTcoBtn = document.getElementById("btn-print-fleet-tco");
+  if (printTcoBtn) {
+    printTcoBtn.addEventListener("click", () => {
+      document.body.classList.add("printing-tco");
+      window.print();
+      setTimeout(() => document.body.classList.remove("printing-tco"), 400);
+    });
+    window.addEventListener("afterprint", () => document.body.classList.remove("printing-tco"));
+  }
+
+  // [3단계·5번] FC 초기 세팅 파라미터 & 조립 배선 체크리스트 모달
+  let lastFcPkg = null;
+  function renderFcSetupModal() {
+    const bodyEl = document.getElementById("fc-setup-body");
+    if (!bodyEl || !engine.generateFcSetupPackage) return;
+    const ev = engine.evaluateBuild(data, state);
+    const pkg = engine.generateFcSetupPackage(data, state, ev);
+    lastFcPkg = pkg;
+    const dlBtn = document.getElementById("btn-download-fc-param");
+    if (dlBtn) dlBtn.textContent = `⬇ ${pkg.fileName}`;
+
+    bodyEl.innerHTML = `
+      <div class="fc-meta-bar">
+        <span>펌웨어: <strong>${escapeHtml(pkg.firmware)}</strong></span>
+        <span>기체 구조: <strong>${escapeHtml(pkg.frameDesc)}</strong></span>
+        <span>배터리 페일세이프: <strong>${pkg.cells}S · 저전압 ${pkg.lowVolt}V / 위험 ${pkg.critVolt}V</strong></span>
+        <span>초기 호버값: <strong>${Math.round(pkg.hoverFrac * 100)}%</strong></span>
+      </div>
+      <div class="fc-section">
+        <h4>1. 초기 세팅 파라미터 (${escapeHtml(pkg.fileName)})</h4>
+        <pre class="fc-param-pre">${escapeHtml(pkg.paramContent)}</pre>
+      </div>
+      <div class="fc-section">
+        <h4>2. 9모듈 맞춤형 조립 · 배선 체크리스트</h4>
+        <ol class="fc-check-list">
+          ${pkg.checklist
+            .map(
+              (c) => `
+            <li>
+              <label class="fc-check-row">
+                <input type="checkbox" />
+                <div>
+                  <strong>${escapeHtml(c.step)}</strong>
+                  <p>${escapeHtml(c.detail)}</p>
+                </div>
+              </label>
+            </li>`
+            )
+            .join("")}
+        </ol>
+      </div>
+    `;
+  }
+
+  const openFcBtn = document.getElementById("btn-open-fc-setup");
+  if (openFcBtn) {
+    openFcBtn.addEventListener("click", () => {
+      renderFcSetupModal();
+      document.getElementById("fc-setup-modal").classList.remove("hidden");
+    });
+  }
+  const closeFcBtn = document.getElementById("btn-close-fc-setup");
+  if (closeFcBtn) {
+    closeFcBtn.addEventListener("click", () => {
+      document.getElementById("fc-setup-modal").classList.add("hidden");
+    });
+  }
+  const fcModalEl = document.getElementById("fc-setup-modal");
+  if (fcModalEl) {
+    fcModalEl.addEventListener("click", (e) => {
+      if (e.target === fcModalEl) fcModalEl.classList.add("hidden");
+    });
+  }
+  const dlFcBtn = document.getElementById("btn-download-fc-param");
+  if (dlFcBtn) {
+    dlFcBtn.addEventListener("click", () => {
+      if (!lastFcPkg) renderFcSetupModal();
+      if (!lastFcPkg) return;
+      const blob = new Blob([lastFcPkg.paramContent], { type: "text/plain;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = lastFcPkg.fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`${lastFcPkg.fileName} 다운로드 완료`, "success");
+    });
+  }
+  const copyFcBtn = document.getElementById("btn-copy-fc-checklist");
+  if (copyFcBtn) {
+    copyFcBtn.addEventListener("click", () => {
+      if (!lastFcPkg) renderFcSetupModal();
+      if (!lastFcPkg) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(lastFcPkg.checklistText).catch(() => {});
+      }
+      showToast("맞춤형 배선 체크리스트가 복사되었습니다.", "success");
+    });
+  }
+  const printFcBtn = document.getElementById("btn-print-fc-setup");
+  if (printFcBtn) {
+    printFcBtn.addEventListener("click", () => {
+      document.body.classList.add("printing-fcsetup");
+      window.print();
+      setTimeout(() => document.body.classList.remove("printing-fcsetup"), 400);
+    });
+    window.addEventListener("afterprint", () => document.body.classList.remove("printing-fcsetup"));
   }
 
   const loadedShared = applySharedBuildFromUrl();

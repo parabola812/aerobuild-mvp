@@ -104,6 +104,34 @@ const AEROBUILD_DATA = {
   parts: {
     frame: [
       {
+        id: "frame_cw95_duct",
+        name: "Aero-CW95 2인치 초소형 덕트 시네우프 프레임 (250g 미만)",
+        price: 39000,
+        weightG: 28,
+        miscWeightG: 8,
+        layoutType: "quad_x",
+        armCount: 4,
+        motorCount: 4,
+        coaxial: false,
+        coaxialEffFactor: 1.0,
+        redundancy: false,
+        wheelbaseMm: 95,
+        maxPropInch: 2.0,
+        fixedPropInch: 2.0,
+        hasIntegratedGuard: true,
+        motorMounts: [9],
+        stackMounts: [20],
+        svgScale: 0.56,
+        summary: "배터리 포함 130~160g(250g 미만 비신고)으로 실내 교육·코딩·입문 비행에 최적화된 2인치 일체형 덕트 프레임",
+        detail: {
+          useCase: "초·중·고 실내 드론 교육, 250g 미만 무자격 실내 연습, 협소 공간 근접 촬영",
+          pros: "일체형 2인치 덕트 가드 기본 내장, 250g 이하(4종 비신고)로 실내 안전·법규 부담 최소화",
+          caution: "2.0인치 전용 덕트 내경 고정, 9×9mm 초소형 모터(1103) 및 20×20mm 스택 전용",
+          dims: "대각 95mm · 일체형 2인치 덕트 가드 · 기타 전선/나사 추정 +8g"
+        },
+        badges: ["일체형 덕트", "250g 미만", "2.0\" 고정", "전선+8g"]
+      },
+      {
         id: "frame_cw150_duct",
         name: "Aero-CW150 3인치 덕트 시네우프 프레임 (일체형 가드)",
         price: 54000,
@@ -602,6 +630,29 @@ const AEROBUILD_DATA = {
     ],
     motor: [
       {
+        id: "motor_1103",
+        name: "Micro 1103 8000KV 2인치 초소형 모터",
+        unitPrice: 12000,
+        unitWeightG: 4.5,
+        minCells: 2,
+        maxCells: 3,
+        maxThrustG: 85,
+        maxCurrentA: 6,
+        minPropInch: 1.8,
+        maxPropInch: 2.5,
+        allowedBlades: [2, 3, 4],
+        mountPattern: 9,
+        shaftType: "tmount",
+        summary: "2인치 초소형 덕트 시네우프(250g 미만)에 맞춘 4.5g 초경량·저소음 실내 전용 모터",
+        detail: {
+          useCase: "2인치 250g 미만 실내 교육·덕트 시네우프 전용",
+          pros: "개당 4.5g 초경량, 2~3S 배터리로 부드러운 실내 호버링 구현",
+          caution: "2.5인치 초과 프롭이나 야외 강풍 비행에는 추력 부족",
+          dims: "9×9mm 마운트 · 1.5mm T-Mount 샤프트 · 개당 최대추력 85g"
+        },
+        badges: ["9mm홀", "T-Mount", "1.8~2.5\"프롭", "2~3S", "85g/개"]
+      },
+      {
         id: "motor_1404",
         name: "Micro 1404 3800KV 초경량 모터",
         unitPrice: 17000,
@@ -971,6 +1022,18 @@ const AEROBUILD_DATA = {
       }
     ],
     prop: [
+      {
+        id: "prop_2_4b",
+        name: "2인치 덕트 전용 4엽 프로펠러",
+        unitPrice: 1800,
+        unitWeightG: 1.0,
+        diameterInch: 2.0,
+        blades: 4,
+        hubType: "tmount",
+        summary: "2인치 일체형 덕트 시네우프에서 저소음·안정적인 실내 호버링 양력을 내는 초소형 4엽 프롭",
+        detail: { useCase: "2인치 250g 미만 실내 덕트 기체", pros: "개당 1g 초경량, 덕트 내경 최적화 4엽", caution: "1103 등 9mm T-Mount 소형 모터 전용", dims: "직경 2.0\" · 4엽 · T-Mount" },
+        badges: ["2인치", "4엽", "T-Mount"]
+      },
       {
         id: "prop_3_3b",
         name: "3인치 초경량 3엽 프로펠러",
@@ -1519,6 +1582,18 @@ const AEROBUILD_DATA = {
       }
     ],
     battery: [
+      {
+        id: "bat_2s_650",
+        name: "LiPo 2S 7.4V 650mAh 초소형 실내 배터리",
+        price: 15000,
+        weightG: 34,
+        cells: 2,
+        capacityMah: 650,
+        maxDischargeC: 75,
+        summary: "2인치 250g 미만 실내 덕트 기체의 총중량을 150g 전후로 유지하는 초경량 2셀 팩",
+        detail: { useCase: "2인치 실내 교육·시네우프(250g 미만)", pros: "34g 초경량, 실내 저소음·안전 운용에 최적", caution: "3인치 이상 야외 기체에는 전압·용량 부족", dims: "2S 7.4V · 650mAh (75C) · 34g" },
+        badges: ["2S (7.4V)", "650mAh", "75C", "초소형 실내"]
+      },
       {
         id: "bat_3s_850",
         name: "LiPo 3S 11.1V 850mAh 초경량 배터리",

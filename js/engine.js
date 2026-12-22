@@ -646,6 +646,7 @@
       notices,
       flags,
       propGuard,
+      cg: estimateCenterOfGravity(selectedParts, state, totalWeightG, propGuard),
       overallStatus,
       overallLabel,
       regulation
@@ -2368,10 +2369,370 @@
     };
   }
 
+  /**
+   * v5.8 무게중심(CG) 추정: 9모듈 질량·배치 오프셋 가중 평균
+   * 좌표계(mm): +X 전방(기수), +Y 우측, +Z 상방
+   */
+  function estimateCenterOfGravity(selectedParts, state, totalWeightG, propGuard) {
+    const sp = selectedParts || {};
+    const excluded = (state && state.excluded) || {};
+    const frame = sp.frame;
+    const wb = frame ? Number(frame.wheelbaseMm) || 250 : 250;
+    const motorCount = frame ? Number(frame.motorCount) || 4 : 4;
+    const bat = sp.battery;
+    const pay = !excluded.payload ? sp.payload : null;
+    const customPayloadG = Math.max(0, Number(state && state.customPayloadG) || 0);
+    const nav = !excluded.nav ? sp.nav : null;
+
+    let sumW = 0;
+    let sumWX = 0;
+    let sumWY = 0;
+    let sumWZ = 0;
+    const addMass = (w, x, y, z) => {
+      if (!w || w <= 0) return;
+      sumW += w;
+      sumWX += w * x;
+      sumWY += w * y;
+      sumWZ += w * z;
+    };
+
+    const frameW = frame ? (Number(frame.weightG) || 0) + (Number(frame.miscWeightG) || 0) : 100;
+    addMass(frameW, 0, 0, 0);
+    if (sp.motor) addMass((Number(sp.motor.unitWeightG) || 0) * motorCount, 0, 0, Math.round(wb * 0.02));
+    if (sp.prop) addMass((Number(sp.prop.unitWeightG) || 0) * motorCount, 0, 0, Math.round(wb * 0.04));
+    if (!excluded.esc && sp.esc) {
+      const escW = sp.esc.escType === "individual" ? (Number(sp.esc.unitWeightG) || 0) * motorCount : Number(sp.esc.weightG) || 0;
+      addMass(escW, 0, 0, Math.round(wb * 0.015));
+    }
+    if (!excluded.power && sp.power) addMass(Number(sp.power.weightG) || 0, 0, 0, Math.round(wb * 0.01));
+    if (!excluded.fc && sp.fc) addMass(Number(sp.fc.weightG) || 0, 0, 0, Math.round(wb * 0.03));
+    if (propGuard && propGuard.active && propGuard.weightG > 0) {
+      addMass(propGuard.weightG, 0, 0, Math.round(wb * 0.035));
+    }
+    if (nav) {
+      const navX = nav.id === "nav_elrs_only" ? -wb * 0.06 : -wb * 0.04;
+      addMass(Number(nav.weightG) || 0, navX, 0, Math.round(wb * 0.11));
+    }
+
+    if (bat) {
+      const batW = Number(bat.weightG) || 0;
+      const hasFrontCam = pay && /micro_hd|fpv|gimbal|thermal|mirrorless/i.test(pay.id || "");
+      const batX = hasFrontCam ? -wb * 0.08 : -wb * 0.03;
+      const batZ = wb >= 650 ? -wb * 0.07 : wb * 0.075;
+      addMass(batW, batX, 0, batZ);
+    }
+
+    if (pay && Number(pay.weightG) > 0) {
+      const pid = pay.id || "";
+      let px = wb * 0.04;
+      let pz = -wb * 0.14;
+      if (/micro_hd|fpv|gimbal|thermal|mirrorless/i.test(pid)) {
+        px = wb * 0.24;
+        pz = -wb * 0.08;
+      } else if (/lidar|survey|cargo|agri|spray/i.test(pid)) {
+        px = wb * 0.02;
+        pz = -wb * 0.18;
+      }
+      addMass(Number(pay.weightG), px, 0, pz);
+    }
+    if (customPayloadG > 0) {
+      addMass(customPayloadG, wb * 0.12, 0, -wb * 0.10);
+    }
+
+    const denom = sumW || totalWeightG || 1;
+    const cgXmm = Number((sumWX / denom).toFixed(1));
+    const cgYmm = Number((sumWY / denom).toFixed(1));
+    const cgZmm = Number((sumWZ / denom).toFixed(1));
+    const offsetMm = Number(Math.hypot(cgXmm, cgYmm).toFixed(1));
+    const offsetRatioPct = Number(((offsetMm / wb) * 100).toFixed(1));
+    const status = offsetRatioPct > 8.0 ? "warn" : "ok";
+    const dirLabel = cgXmm > 2 ? "전방" : cgXmm < -2 ? "후방" : "중앙";
+    const shiftMm = Math.max(5, Math.round(Math.abs(cgXmm) * 1.4));
+    const note =
+      status === "warn"
+        ? `${dirLabel} 편심 ${offsetRatioPct}% (${offsetMm}mm) — 배터리를 ${cgXmm > 0 ? "후방" : "전방"}으로 약 ${shiftMm}mm 이동해 균형을 맞추세요.`
+        : `무게중심 균형 양호 (${dirLabel} 편심 ${offsetRatioPct}%, ${offsetMm}mm)`;
+
+    return {
+      cgXmm,
+      cgYmm,
+      cgZmm,
+      offsetMm,
+      offsetRatioPct,
+      wheelbaseMm: wb,
+      status,
+      note
+    };
+  }
+
+  /**
+   * v5.8 [3단계·4번] 다기체 플릿(Fleet) 도입 견적 & 1년/3년 TCO(총소유비용) 계산
+   */
+  function calculateFleetTCO(data, state, evalResult, opts) {
+    const ev = evalResult || evaluateBuild(data, state);
+    const sp = ev.selectedParts || {};
+    const frame = sp.frame;
+    const motor = sp.motor;
+    const prop = sp.prop;
+    const bat = sp.battery;
+    const motorCount = frame ? Number(frame.motorCount) || 4 : 4;
+    const reg = ev.regulation || {};
+    const o = opts || {};
+
+    const qty = Math.min(10, Math.max(2, Math.round(Number(o.qty) || 3)));
+    const spareBatsPerUnit = Math.min(4, Math.max(0, Math.round(Number(o.spareBatsPerUnit ?? 2))));
+    const sparePropSetsPerUnit = Math.min(4, Math.max(0, Math.round(Number(o.sparePropSetsPerUnit ?? 2))));
+    const annualHoursPerUnit = Math.min(500, Math.max(20, Math.round(Number(o.annualHoursPerUnit) || 100)));
+
+    const discountPct = qty >= 8 ? 12 : qty >= 5 ? 8 : 5;
+    const unitPartsPrice = Number(ev.partsPrice) || 0;
+    const unitLaborPrice = ev.laborOption ? Number(ev.laborOption.price) || 0 : 0;
+    const batUnitPrice = bat ? Number(bat.price) || 0 : 0;
+    const propSetPrice = prop ? (Number(prop.unitPrice) || 0) * motorCount : 0;
+    const motorSetPrice = motor ? (Number(motor.unitPrice) || 0) * motorCount : 0;
+
+    const unitSpareBundle = batUnitPrice * spareBatsPerUnit + propSetPrice * sparePropSetsPerUnit;
+    const unitBaseSubtotal = unitPartsPrice + unitLaborPrice + unitSpareBundle;
+    const capexBeforeDiscount = unitBaseSubtotal * qty;
+    const discountAmount = Math.round((capexBeforeDiscount * discountPct) / 100);
+    const capexNet = capexBeforeDiscount - discountAmount;
+
+    const propSetsPerYr = Math.max(1, Math.ceil(annualHoursPerUnit / 50));
+    const bearingCyclesPerYr = Math.floor(annualHoursPerUnit / 100);
+    const hoverMin = Math.max(8, Number(ev.hoverTimeMin) || 15);
+    const cyclesPerYr = Math.round((annualHoursPerUnit * 60) / hoverMin);
+    const batPacksPerYr = Number((cyclesPerYr / 150).toFixed(2));
+
+    const annualPropCost = propSetsPerYr * propSetPrice * qty;
+    const annualBearingCost = Math.round(bearingCyclesPerYr * motorSetPrice * 0.18) * qty;
+    const annualBatCost = Math.round(batPacksPerYr * batUnitPrice) * qty;
+    const annualConsumables = annualPropCost + annualBearingCost + annualBatCost;
+
+    const wtKg = (Number(ev.totalWeightG) || 0) / 1000;
+    const isCommercial = Boolean(state && state.commercial);
+    let insurancePerUnit = 0;
+    if (wtKg > 25) insurancePerUnit = 480000;
+    else if (wtKg > 7) insurancePerUnit = 260000;
+    else if (wtKg > 2) insurancePerUnit = 150000;
+    else if (isCommercial) insurancePerUnit = 90000;
+
+    const kiastPerUnit = wtKg > 25 ? 350000 : 0;
+    const annualInsurance = insurancePerUnit * qty;
+    const annualKiast = kiastPerUnit * qty;
+    const annualInsuranceReg = annualInsurance + annualKiast;
+
+    const annualOpex = annualConsumables + annualInsuranceReg;
+    const tco1Yr = capexNet + annualOpex;
+    const tco3Yr = capexNet + annualOpex * 3;
+    const monthlyPerUnit = Math.round(tco3Yr / (36 * qty));
+
+    return {
+      qty,
+      spareBatsPerUnit,
+      sparePropSetsPerUnit,
+      annualHoursPerUnit,
+      discountPct,
+      unitPartsPrice,
+      unitLaborPrice,
+      unitSpareBundle,
+      unitNetCapex: Math.round(capexNet / qty),
+      capexBeforeDiscount,
+      discountAmount,
+      capexNet,
+      annualPropCost,
+      annualBearingCost,
+      annualBatCost,
+      annualConsumables,
+      annualInsurance,
+      annualKiast,
+      annualInsuranceReg,
+      annualOpex,
+      tco1Yr,
+      tco3Yr,
+      monthlyPerUnit,
+      regTierLabel: reg.tierLabel || (wtKg > 25 ? "1종 (25kg 초과)" : wtKg > 7 ? "2종" : wtKg > 2 ? "3종" : "4종"),
+      propSetsPerYr,
+      cyclesPerYr,
+      batPacksPerYr
+    };
+  }
+
+  /**
+   * v5.8 [3단계·5번] FC 초기 세팅 파라미터(.param / Betaflight CLI .txt) & 배선 체크리스트 생성
+   */
+  function generateFcSetupPackage(data, state, evalResult) {
+    const ev = evalResult || evaluateBuild(data, state);
+    const sp = ev.selectedParts || {};
+    const excluded = (state && state.excluded) || {};
+    const frame = sp.frame;
+    const motor = sp.motor;
+    const esc = !excluded.esc ? sp.esc : null;
+    const power = !excluded.power ? sp.power : null;
+    const fc = !excluded.fc ? sp.fc : null;
+    const bat = sp.battery;
+    const nav = !excluded.nav ? sp.nav : null;
+    const pay = !excluded.payload ? sp.payload : null;
+    const guard = ev.propGuard || {};
+
+    const layout = frame ? frame.layoutType : "quad_x";
+    const motorCount = frame ? Number(frame.motorCount) || 4 : 4;
+    const cells = bat ? Number(bat.cells) || 4 : 4;
+    const mah = bat ? Number(bat.capacityMah) || 4500 : 4500;
+    const hoverFrac = Number(Math.min(0.75, Math.max(0.18, (Number(ev.hoverThrottlePct) || 42) / 100)).toFixed(2));
+    const lowVolt = Number((cells * 3.55).toFixed(2));
+    const critVolt = Number((cells * 3.40).toFixed(2));
+    const hasGps = Boolean(nav && nav.id !== "nav_elrs_only");
+    const isIndoor = !hasGps || Boolean(guard.active) || (state && state.windProfile === "calm");
+    const frameSlug = frame ? frame.id.replace(/^frame_/, "").toUpperCase() : "CUSTOM";
+    const today = new Date().toISOString().slice(0, 10);
+
+    const fcId = fc ? fc.id : "fc_pixhawk_6c";
+    const isBetaflight = fcId === "fc_f4_mini" || fcId === "fc_f405_std";
+    const firmware = fcId === "fc_f4_mini" ? "Betaflight" : fcId === "fc_f405_std" ? "INAV / Betaflight" : "ArduPilot";
+    const fileExt = isBetaflight ? "txt" : "param";
+    const fileName = `AeroBuild_${frameSlug}_${isBetaflight ? "cli" : "ardupilot"}.${fileExt}`;
+
+    const frameMap = {
+      quad_x: { cls: 1, type: 1, bfMixer: "QUADX", desc: "Quad X (4모터)" },
+      quad_deadcat: { cls: 1, type: 1, bfMixer: "QUADX", desc: "Quad Deadcat (전방 암 오프셋 · X 믹서 기반)" },
+      hexa_6: { cls: 2, type: 1, bfMixer: "HEX6X", desc: "Hexa X (6모터)" },
+      coax_y6: { cls: 7, type: 10, bfMixer: "Y6", desc: "Coaxial Y6 (3암 6모터 동축)" },
+      coax_x8: { cls: 3, type: 12, bfMixer: "OCTOQUAD", desc: "Coaxial X8 (4암 8모터 동축)" },
+      octa_8: { cls: 3, type: 1, bfMixer: "OCTOX8", desc: "Octa X (8모터)" }
+    };
+    const fm = frameMap[layout] || frameMap.quad_x;
+
+    let paramContent = "";
+    if (!isBetaflight) {
+      const lines = [
+        `# AeroBuild v5.8 ArduPilot 초기 세팅 파라미터 (${today})`,
+        `# 기체: ${frame ? frame.name : "Custom"} | ${fm.desc} | 총중량 ${ev.totalWeightG}g`,
+        `# FC: ${fc ? fc.name : "자체 보유 ArduPilot/PX4 FC"} | 배터리: ${cells}S ${mah}mAh`,
+        `# 주의: 실비행 전 프로펠러를 분리한 상태에서 모터 방향·전압 캘리브레이션을 반드시 확인하세요.`,
+        ``,
+        `# 1. 프레임 클래스 및 모터 배치`,
+        `FRAME_CLASS,${fm.cls}`,
+        `FRAME_TYPE,${fm.type}`,
+        ``,
+        `# 2. 배터리 페일세이프 (${cells}S 기준: 저전압 3.55V/cell, 위험 3.40V/cell)`,
+        `BATT_MONITOR,4`,
+        `BATT_CAPACITY,${mah}`,
+        `BATT_LOW_VOLT,${lowVolt}`,
+        `BATT_CRT_VOLT,${critVolt}`,
+        `BATT_FS_LOW_ACT,${hasGps ? 2 : 1}`,
+        `BATT_FS_CRT_ACT,1`,
+        ``,
+        `# 3. 추력·호버링 초기 학습값`,
+        `MOT_THST_HOVER,${hoverFrac}`,
+        `MOT_HOVER_LEARN,2`,
+        `MOT_SPIN_ARM,0.08`,
+        `MOT_SPIN_MIN,0.12`,
+        ``,
+        `# 4. 항법 · 실내/실외 안전 설정`,
+        `RTL_ALT,${ev.totalWeightG > 2000 ? 3000 : 1500}`,
+        `FENCE_ENABLE,${hasGps ? 1 : 0}`,
+        `ARMING_CHECK,1`
+      ];
+      if (isIndoor) {
+        lines.push(`# [실내·무GPS 안내] 실내 비행 시 Mission Planner/QGC에서 ARMING_CHECK의 GPS 비트만 선택 해제하세요.`);
+      }
+      if (guard.active) {
+        lines.push(`# [프로펠러 가드 활성] 덕트·가드 추가 항력 보정 — 실내 저속 튜닝 권장`);
+        lines.push(`ATC_ACCEL_R_MAX,72000`);
+        lines.push(`ATC_ACCEL_P_MAX,72000`);
+      }
+      paramContent = lines.join("\n");
+    } else {
+      const lines = [
+        `# AeroBuild v5.8 ${firmware} CLI 초기 세팅 (${today})`,
+        `# 기체: ${frame ? frame.name : "Custom"} | ${fm.desc} | 총중량 ${ev.totalWeightG}g`,
+        `# FC: ${fc ? fc.name : "Mini FC"} | 배터리: ${cells}S ${mah}mAh`,
+        `# 적용 방법: Configurator CLI 탭에 붙여넣고 마지막 save 실행 (프롭 분리 필수)`,
+        ``,
+        `mixer ${fm.bfMixer}`,
+        `set motor_pwm_protocol = DSHOT300`,
+        `set dshot_bidir = ON`,
+        `set vbat_max_cell_voltage = 435`,
+        `set vbat_warning_cell_voltage = 360`,
+        `set vbat_min_cell_voltage = 350`,
+        `set battery_capacity = ${mah}`,
+        `set failsafe_procedure = ${hasGps ? "GPS-RESCUE" : "AUTO-LAND"}`,
+        `set airmode_start_throttle_percent = ${guard.active ? 20 : 25}`,
+        hasGps ? `feature GPS` : `# 실내·무GPS 구성: GPS 기능 비활성`,
+        guard.active ? `# [프로펠러 가드 활성] 실내 저속 제어용 스로틀 리밋(75~80%) 권장` : `# 일반 야외 비행 구성`,
+        `save`
+      ];
+      paramContent = lines.join("\n");
+    }
+
+    const escDesc = esc
+      ? esc.escType === "4in1"
+        ? `${esc.name} (4-in-1 통합 · FC 8핀 하네스 연결)`
+        : `${esc.name} × ${motorCount}개 (개별 암 마운트 · PDB 전원 분배)`
+      : `자체 보유 ESC (${cells}S · ${motorCount}채널 · 개당 ${motor ? Math.ceil(motor.maxCurrentA * 1.2) : 30}A 이상 확인)`;
+
+    const checklist = [
+      {
+        step: "1. 전원 분배 및 쇼트 점검",
+        detail: `배터리(${cells}S ${mah}mAh) → ${power ? power.name : "자체 보유 PDB/PMU"} → ESC 전원선 납땜 후 멀티미터 연속성(쇼트) 검사 및 스모크스토퍼 1차 통전 확인`
+      },
+      {
+        step: "2. FC 전원(5V BEC/PMU) 연결",
+        detail: `${fc ? fc.name : "자체 보유 FC"}에 ${fc && fc.requiresPmu ? "전용 PMU 전원·전류센서 포트(POWER1)" : "5V 정전압 BEC 출력"} 연결 및 전압·전류 캘리브레이션`
+      },
+      {
+        step: "3. ESC 및 모터 신호선 배선",
+        detail: `${escDesc} → FC 모터 출력 M1~M${motorCount} 매핑 (${fm.desc} 순서 준수)`
+      },
+      {
+        step: "4. 수신기 · GPS/항법 UART 매핑",
+        detail: nav
+          ? `${nav.name} 연결 — 수신기(CRSF/ELRS → UART RX/TX 교차), ${hasGps ? "GPS/나침반(UART + I2C, 기체 전방 화살표 정렬)" : "실내 전용(GPS 미장착)"}`
+          : "자체 보유 수신기·모션캡처 마커/오프보드 링크 연결 및 페일세이프 동작 확인"
+      },
+      {
+        step: "5. 임무장비 및 가드 체결",
+        detail: `${pay ? `${pay.name} (${pay.weightG}g) 진동방지 마운트 체결 및 CG 확인` : "무장비 / 사용자 장비 고정"}${guard.active ? ` · ${guard.mode === "integrated" ? "일체형 덕트 변형 점검" : `탈부착 가드(${guard.propInch}") 볼트 토크 및 프롭 간극 점검`}` : ""}`
+      },
+      {
+        step: "6. 무프롭 모터 방향·페일세이프 최종 검증",
+        detail: `프로펠러를 반드시 분리한 상태에서 M1~M${motorCount} 회전 방향 확인, 저전압 페일세이프(${lowVolt}V ${hasGps ? "RTL" : "Land"} / ${critVolt}V Land) 검증 후 프롭 체결`
+      }
+    ];
+
+    const checklistText = [
+      `=== AeroBuild v5.8 맞춤형 조립·배선 체크리스트 (${today}) ===`,
+      `기체: ${frame ? frame.name : "Custom"} | ${fm.desc} | 총중량 ${ev.totalWeightG}g`,
+      `FC: ${fc ? fc.name : "자체 보유 FC"} (${firmware}) | 배터리: ${cells}S ${mah}mAh`,
+      ``,
+      ...checklist.map((c) => `[ ] ${c.step}\n    - ${c.detail}`)
+    ].join("\n");
+
+    return {
+      firmware,
+      fileExt,
+      fileName,
+      frameDesc: fm.desc,
+      cells,
+      mah,
+      lowVolt,
+      critVolt,
+      hoverFrac,
+      hasGps,
+      isIndoor,
+      paramContent,
+      checklist,
+      checklistText
+    };
+  }
+
   const exported = {
     evaluateBuild,
     evaluatePropGuard,
     evaluateRegulation,
+    estimateCenterOfGravity,
+    calculateFleetTCO,
+    generateFcSetupPackage,
     checkPartCompatibility,
     getQtyAndUnit,
     computeDynamicLaborOptions,

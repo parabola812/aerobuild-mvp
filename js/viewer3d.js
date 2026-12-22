@@ -18,6 +18,10 @@
   let highlightedCat = null;
   let onPartClickCallback = null;
   let overlayOptions = { showCg: true, showBounds: true };
+  let lastRenderContainer = null;
+  let lastEvalResult = null;
+  let lastRenderOptions = null;
+  let lastDimColor = null;
 
   const camState = {
     theta: 0.68,
@@ -36,18 +40,22 @@
     gridMinor: "#dcdfe4",
     hemiSky: "#ffffff",
     hemiGround: "#b9b3a6",
-    frame: "#64748b",
-    motor: "#ea580c",
-    prop: "#0ea5e9",
-    esc: "#4f46e5",
-    power: "#db2777",
-    fc: "#16a34a",
-    battery: "#eab308",
-    nav: "#65a30d",
-    payload: "#9333ea",
-    coax: "#7dd3fc",
+    frame: "#526071",
+    motor: "#c85a24",
+    prop: "#1d84b5",
+    esc: "#4e52a6",
+    power: "#b83b6d",
+    fc: "#23864b",
+    battery: "#9e7410",
+    nav: "#1b7f8c",
+    payload: "#7c49a8",
+    coax: "#6cb8dc",
     custom: "#2563eb",
-    err: "#dc2626"
+    err: "#c81e1e",
+    warn: "#b45309",
+    cg: "#c026d3",
+    bounds: "#475569",
+    edge: "#1e293b"
   };
 
   function readCssVar(styles, name, fallback) {
@@ -69,8 +77,13 @@
       typeof window !== "undefined" && window.getComputedStyle
         ? window.getComputedStyle(document.documentElement)
         : null;
+    const isDark =
+      typeof document !== "undefined" &&
+      document.documentElement &&
+      document.documentElement.getAttribute("data-theme") === "dark";
 
     return {
+      isDark,
       viewerBg: toThreeColor(THREE, readCssVar(styles, "--viewer-bg", DEFAULT_COLORS.viewerBg), DEFAULT_COLORS.viewerBg),
       gridMajor: toThreeColor(THREE, readCssVar(styles, "--viewer-grid-major", DEFAULT_COLORS.gridMajor), DEFAULT_COLORS.gridMajor),
       gridMinor: toThreeColor(THREE, readCssVar(styles, "--viewer-grid-minor", DEFAULT_COLORS.gridMinor), DEFAULT_COLORS.gridMinor),
@@ -87,18 +100,39 @@
       payload: toThreeColor(THREE, readCssVar(styles, "--c-payload", DEFAULT_COLORS.payload), DEFAULT_COLORS.payload),
       coax: toThreeColor(THREE, readCssVar(styles, "--c-coax", DEFAULT_COLORS.coax), DEFAULT_COLORS.coax),
       custom: toThreeColor(THREE, readCssVar(styles, "--c-custom", DEFAULT_COLORS.custom), DEFAULT_COLORS.custom),
-      err: toThreeColor(THREE, readCssVar(styles, "--c-err", DEFAULT_COLORS.err), DEFAULT_COLORS.err)
+      err: toThreeColor(THREE, readCssVar(styles, "--c-err", DEFAULT_COLORS.err), DEFAULT_COLORS.err),
+      warn: toThreeColor(THREE, readCssVar(styles, "--warn", DEFAULT_COLORS.warn), DEFAULT_COLORS.warn),
+      cg: toThreeColor(THREE, readCssVar(styles, "--c-cg", DEFAULT_COLORS.cg), DEFAULT_COLORS.cg),
+      bounds: toThreeColor(THREE, readCssVar(styles, "--c-bounds", DEFAULT_COLORS.bounds), DEFAULT_COLORS.bounds),
+      edge: toThreeColor(THREE, readCssVar(styles, "--c-edge", DEFAULT_COLORS.edge), DEFAULT_COLORS.edge)
     };
   }
 
   function makeFlatMat(THREE, color, extra) {
-    return new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       color,
       flatShading: true,
-      roughness: 0.86,
-      metalness: 0.04,
+      roughness: 0.84,
+      metalness: 0.06,
       ...(extra || {})
     });
+    mat.userData.origColor = mat.color.clone();
+    return mat;
+  }
+
+  function addTechEdges(THREE, mesh, edgeColor, opacity) {
+    if (!mesh || !mesh.geometry) return mesh;
+    const eGeo = new THREE.EdgesGeometry(mesh.geometry, 28);
+    const eMat = new THREE.LineBasicMaterial({
+      color: edgeColor,
+      transparent: true,
+      opacity: typeof opacity === "number" ? opacity : 0.26
+    });
+    const line = new THREE.LineSegments(eGeo, eMat);
+    line.userData.isEdge = true;
+    line.userData.baseOpacity = eMat.opacity;
+    mesh.add(line);
+    return mesh;
   }
 
   function tagCat(obj, catId) {
@@ -170,18 +204,24 @@
     if (!camera) return;
     const { theta, phi, radius } = camState;
     const sinPhi = Math.sin(phi);
+    const ty = typeof camState.targetY === "number" ? camState.targetY : 0.1;
     camera.position.set(
       radius * sinPhi * Math.sin(theta),
-      radius * Math.cos(phi),
+      ty + radius * Math.cos(phi),
       radius * sinPhi * Math.cos(theta)
     );
-    camera.lookAt(0, 0.1, 0);
+    camera.lookAt(0, ty, 0);
   }
 
   function applyTheme() {
     if (!renderer || !scene || typeof root.THREE === "undefined") return;
+    if (lastRenderContainer && lastEvalResult) {
+      render3D(lastRenderContainer, lastEvalResult, lastRenderOptions || {});
+      return;
+    }
     const THREE = root.THREE;
     const palette = getThemeColors(THREE);
+    lastDimColor = palette.frame;
 
     renderer.setClearColor(palette.viewerBg, 1);
 
@@ -204,20 +244,41 @@
   function applyHighlightToScene() {
     if (!droneGroup) return;
     droneGroup.traverse((child) => {
+      if (child.userData && child.userData.isEdge && child.material) {
+        const baseOp = typeof child.userData.baseOpacity === "number" ? child.userData.baseOpacity : 0.24;
+        const isMatch = highlightedCat && child.userData.catId === highlightedCat;
+        child.material.opacity = highlightedCat ? (isMatch ? Math.min(0.65, baseOp + 0.25) : baseOp * 0.45) : baseOp;
+        return;
+      }
       if (!child.isMesh || !child.material) return;
       const mat = child.material;
-      const isMatch = highlightedCat && child.userData && child.userData.catId === highlightedCat;
+      const catId = child.userData ? child.userData.catId : null;
+      const isMatch = highlightedCat && catId === highlightedCat;
+
+      if (mat.userData && mat.userData.origColor && mat.color) {
+        if (!highlightedCat) {
+          mat.color.copy(mat.userData.origColor);
+        } else if (isMatch) {
+          mat.color.copy(mat.userData.origColor);
+        } else if (catId && lastDimColor) {
+          mat.color.copy(mat.userData.origColor).lerp(lastDimColor, 0.42);
+        }
+      }
 
       if (mat.emissive && typeof mat.emissive.copy === "function") {
         if (isMatch) {
           mat.emissive.copy(mat.color);
-          mat.emissiveIntensity = 0.42;
+          mat.emissiveIntensity = 0.36;
         } else {
           mat.emissive.setHex(0x000000);
           mat.emissiveIntensity = 0;
         }
       } else if (mat.transparent && typeof child.userData.baseOpacity === "number") {
-        mat.opacity = isMatch ? Math.min(0.95, child.userData.baseOpacity + 0.32) : child.userData.baseOpacity;
+        mat.opacity = !highlightedCat
+          ? child.userData.baseOpacity
+          : isMatch
+            ? Math.min(0.95, child.userData.baseOpacity + 0.32)
+            : child.userData.baseOpacity * 0.45;
       }
     });
   }
@@ -331,7 +392,8 @@
         raycaster.setFromCamera(pointerNdc, camera);
         const hits = raycaster.intersectObjects(droneGroup.children, true);
         for (const h of hits) {
-          const catId = h.object && h.object.userData ? h.object.userData.catId : null;
+          if (!h.object || !h.object.isMesh || (h.object.userData && h.object.userData.isEdge)) continue;
+          const catId = h.object.userData ? h.object.userData.catId : null;
           if (catId) return catId;
         }
         return null;
@@ -402,59 +464,82 @@
     }
   }
 
-  function createRotorMesh(THREE, prop, propRadius, isErr, isCoaxLower, palette) {
+  function createRotorMesh(THREE, prop, propRadius, isErr, isCoaxLower, palette, spinning, cw) {
     const group = new THREE.Group();
     const rotorColor = isErr ? palette.err : isCoaxLower ? palette.coax : palette.prop;
+    const spinActive = spinning !== false;
 
-    // Low-poly 16-sided swept rotor ring & disc
+    // Low-poly 16-sided swept rotor ring & disc (clearer blades when stopped)
+    const ringOpacity = isErr ? 0.65 : spinActive ? 0.5 : 0.24;
     const ringGeo = new THREE.RingGeometry(propRadius * 0.87, propRadius, 16);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
       color: rotorColor,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.62
+      opacity: ringOpacity
     });
     const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-    ringMesh.userData.baseOpacity = 0.62;
+    ringMesh.userData.baseOpacity = ringOpacity;
     group.add(ringMesh);
 
+    const discOpacity = isErr ? 0.22 : spinActive ? 0.08 : 0.03;
     const discGeo = new THREE.CircleGeometry(propRadius * 0.95, 16);
     discGeo.rotateX(-Math.PI / 2);
     const discMat = new THREE.MeshBasicMaterial({
       color: rotorColor,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: isErr ? 0.24 : 0.1
+      opacity: discOpacity
     });
     const discMesh = new THREE.Mesh(discGeo, discMat);
-    discMesh.userData.baseOpacity = isErr ? 0.24 : 0.1;
+    discMesh.userData.baseOpacity = discOpacity;
     group.add(discMesh);
 
-    // Low-poly flat blades
+    // Tapered pitched low-poly blades + hex spinner hub nut
     const blades = prop ? prop.blades : 2;
     const spinGroup = new THREE.Group();
     const bladeMat = makeFlatMat(THREE, rotorColor);
+    const chordRoot = Math.max(0.036, Math.min(0.075, propRadius * 0.11));
+    const chordTip = chordRoot * 0.52;
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(0.02, -chordRoot * 0.45);
+    bladeShape.lineTo(propRadius * 0.58, -chordRoot * 0.88);
+    bladeShape.lineTo(propRadius * 0.96, -chordTip);
+    bladeShape.lineTo(propRadius * 0.98, chordTip * 0.72);
+    bladeShape.lineTo(propRadius * 0.58, chordRoot * 0.75);
+    bladeShape.lineTo(0.02, chordRoot * 0.45);
+    bladeShape.closePath();
+
+    const baseBladeGeo = new THREE.ExtrudeGeometry(bladeShape, { depth: 0.022, bevelEnabled: false });
+    baseBladeGeo.rotateX(Math.PI / 2);
+    baseBladeGeo.translate(0, 0.011, 0);
+    baseBladeGeo.rotateX(cw ? 0.14 : -0.14);
+
     for (let i = 0; i < blades; i++) {
-      const bGeo = new THREE.BoxGeometry(propRadius * 0.96, 0.025, 0.095);
-      bGeo.translate(propRadius * 0.48, 0, 0);
-      const bMesh = new THREE.Mesh(bGeo, bladeMat);
+      const bMesh = new THREE.Mesh(baseBladeGeo, bladeMat);
       bMesh.rotation.y = (i * Math.PI * 2) / blades;
       spinGroup.add(bMesh);
     }
+
+    const hubMat = makeFlatMat(THREE, palette.frame);
+    const spinnerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.052, 0.064, 6), hubMat);
+    spinnerCap.position.y = 0.022;
+    spinGroup.add(spinnerCap);
+
     group.add(spinGroup);
     tagCat(group, "prop");
     return { outer: group, spinner: spinGroup };
   }
 
-  function rebuildFloorGrid(THREE, palette) {
+  function rebuildFloorGrid(THREE, palette, floorY) {
     if (!scene) return;
     if (gridHelper) {
       scene.remove(gridHelper);
       if (gridHelper.geometry) gridHelper.geometry.dispose();
     }
     gridHelper = new THREE.GridHelper(gridSpec.size, gridSpec.divisions, palette.gridMajor, palette.gridMinor);
-    gridHelper.position.y = -0.85;
+    gridHelper.position.y = typeof floorY === "number" ? floorY : -0.85;
     scene.add(gridHelper);
   }
 
@@ -466,6 +551,9 @@
 
   function render3D(container, evalResult, options) {
     const opts = options || {};
+    lastRenderContainer = container;
+    lastEvalResult = evalResult;
+    lastRenderOptions = opts;
     isSpinning = opts.spin !== false && evalResult.errors.length === 0;
 
     if (!ensureScene(container)) {
@@ -477,6 +565,17 @@
 
     const THREE = root.THREE;
     const palette = getThemeColors(THREE);
+    lastDimColor = palette.frame;
+    const edgeOpacity = palette.isDark ? 0.22 : 0.28;
+    renderer.setClearColor(palette.viewerBg, 1);
+    if (hemiLight) {
+      hemiLight.color.copy(palette.hemiSky);
+      hemiLight.groundColor.copy(palette.hemiGround);
+    }
+    if (frontArrow && frontArrow.material) {
+      frontArrow.material.color.copy(palette.prop);
+    }
+
     clearGroup(droneGroup);
     rotorGroups = [];
 
@@ -489,34 +588,77 @@
     const isPropErr =
       flags.propCollision || flags.propMotorMismatch || flags.motorMountMismatch || flags.overpoweredTwr || flags.lowTwr;
 
-    // 1. Frame: Center carbon plates (boxy low-poly) & 6-sided standoff pillars
+    const wbMm = Math.max(80, Number(frame.wheelbaseMm) || 500);
+    const isMicro =
+      wbMm <= 200 || Boolean(evalResult.propGuard && evalResult.propGuard.mode === "integrated");
+    const isRadialHub = frame.layoutType === "hexa_6" || frame.layoutType === "octa_8";
+    const isIndustrial = wbMm >= 450 || isRadialHub || Boolean(frame.coaxial);
+    const stackScale = isMicro ? 0.72 : 1;
+
+    // 1. Frame: Scale-adaptive center plates / radial polygonal hubs & standoffs
     const plateMat = makeFlatMat(THREE, palette.frame);
-    const botPlate = tagCat(new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.06, 1.45), plateMat), "frame");
-    botPlate.position.y = -0.06;
-    droneGroup.add(botPlate);
-
-    const topPlate = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.05, 1.35), plateMat), "frame");
-    topPlate.position.y = 0.42;
-    droneGroup.add(topPlate);
-
     const pillarMat = makeFlatMat(THREE, palette.frame);
-    [
-      [-0.4, -0.58],
-      [0.4, -0.58],
-      [-0.4, 0.58],
-      [0.4, 0.58]
-    ].forEach(([px, pz]) => {
-      const pMesh = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.46, 6), pillarMat), "frame");
-      pMesh.position.set(px, 0.18, pz);
-      droneGroup.add(pMesh);
-    });
+
+    if (isRadialHub) {
+      const sides = frame.layoutType === "octa_8" ? 8 : 6;
+      const hubR = wbMm >= 900 ? 0.88 : 0.74;
+      const botPlate = tagCat(
+        addTechEdges(THREE, new THREE.Mesh(new THREE.CylinderGeometry(hubR, hubR, 0.06, sides), plateMat), palette.edge, edgeOpacity),
+        "frame"
+      );
+      botPlate.position.y = -0.06;
+      droneGroup.add(botPlate);
+
+      const topPlate = tagCat(
+        addTechEdges(THREE, new THREE.Mesh(new THREE.CylinderGeometry(hubR * 0.9, hubR * 0.9, 0.05, sides), plateMat), palette.edge, edgeOpacity),
+        "frame"
+      );
+      topPlate.position.y = 0.42;
+      droneGroup.add(topPlate);
+
+      for (let i = 0; i < sides; i++) {
+        const ang = (i * Math.PI * 2) / sides;
+        const pMesh = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.46, 6), pillarMat), "frame");
+        pMesh.position.set(Math.cos(ang) * (hubR * 0.72), 0.18, Math.sin(ang) * (hubR * 0.72));
+        droneGroup.add(pMesh);
+      }
+    } else {
+      const plateW = isMicro ? 0.66 : isIndustrial ? 1.12 : 1.02;
+      const plateD = isMicro ? 0.84 : isIndustrial ? 1.50 : 1.40;
+      const botPlate = tagCat(
+        addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(plateW, 0.06, plateD), plateMat), palette.edge, edgeOpacity),
+        "frame"
+      );
+      botPlate.position.y = -0.06;
+      droneGroup.add(botPlate);
+
+      const topPlate = tagCat(
+        addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(plateW * 0.91, 0.05, plateD * 0.93), plateMat), palette.edge, edgeOpacity),
+        "frame"
+      );
+      topPlate.position.y = 0.42;
+      droneGroup.add(topPlate);
+
+      const sx = plateW * 0.37;
+      const sz = plateD * 0.39;
+      [
+        [-sx, -sz],
+        [sx, -sz],
+        [-sx, sz],
+        [sx, sz]
+      ].forEach(([px, pz]) => {
+        const pMesh = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.46, 6), pillarMat), "frame");
+        pMesh.position.set(px, 0.18, pz);
+        droneGroup.add(pMesh);
+      });
+    }
 
     // 2. Vertical Central Avionics Stack
     // PDB/Powerboard (--c-power)
     if (flags.powerExcluded) {
       const wMesh = tagCat(
         new THREE.LineSegments(
-          new THREE.EdgesGeometry(new THREE.BoxGeometry(0.56, 0.06, 0.56)),
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(0.56 * stackScale, 0.06, 0.56 * stackScale)),
           new THREE.LineBasicMaterial({ color: flags.powerMissing ? palette.err : palette.custom })
         ),
         "power"
@@ -529,18 +671,18 @@
       const isMicroPwr = power.id === "pwr_micro_bec";
       const isHeavyBus =
         power.id === "pwr_heavy_pdb" || power.id === "pwr_bus_500a" || power.id === "pwr_titan_800a";
-      const pSize = isMicroPwr ? 0.36 : isHeavyBus ? 0.72 : 0.56;
+      const pSize = (isMicroPwr ? 0.36 : isHeavyBus ? 0.72 : 0.56) * stackScale;
       const pThick = isHeavyBus ? 0.1 : 0.07;
-      const pdb = tagCat(new THREE.Mesh(new THREE.BoxGeometry(pSize, pThick, pSize), pMat), "power");
+      const pdb = tagCat(addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(pSize, pThick, pSize), pMat), palette.edge, edgeOpacity), "power");
       pdb.position.y = 0.02;
       droneGroup.add(pdb);
       if (isHeavyBus || power.forPixhawk) {
         const pmuMat = makeFlatMat(THREE, palette.frame);
-        const pmu1 = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.24), pmuMat), "power");
+        const pmu1 = tagCat(addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.24), pmuMat), palette.edge, edgeOpacity), "power");
         pmu1.position.set(pSize * 0.55, 0.03, 0);
         droneGroup.add(pmu1);
         if (isHeavyBus) {
-          const pmu2 = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.24), pmuMat), "power");
+          const pmu2 = tagCat(addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.24), pmuMat), palette.edge, edgeOpacity), "power");
           pmu2.position.set(-pSize * 0.55, 0.03, 0);
           droneGroup.add(pmu2);
         }
@@ -551,7 +693,7 @@
     if (flags.escExcluded) {
       const wEsc = tagCat(
         new THREE.LineSegments(
-          new THREE.EdgesGeometry(new THREE.BoxGeometry(0.52, 0.07, 0.52)),
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(0.52 * stackScale, 0.07, 0.52 * stackScale)),
           new THREE.LineBasicMaterial({ color: palette.custom })
         ),
         "esc"
@@ -559,11 +701,16 @@
       wEsc.position.y = 0.15;
       droneGroup.add(wEsc);
     } else if (esc && esc.escType === "4in1") {
-      const escSize = esc.id === "esc_4in1_20a" ? 0.35 : 0.52;
+      const escSize = (esc.id === "esc_4in1_20a" ? 0.35 : 0.52) * stackScale;
       const escMesh = tagCat(
-        new THREE.Mesh(
-          new THREE.BoxGeometry(escSize, 0.08, escSize),
-          makeFlatMat(THREE, isElecErr ? palette.err : palette.esc)
+        addTechEdges(
+          THREE,
+          new THREE.Mesh(
+            new THREE.BoxGeometry(escSize, 0.08, escSize),
+            makeFlatMat(THREE, isElecErr ? palette.err : palette.esc)
+          ),
+          palette.edge,
+          edgeOpacity
         ),
         "esc"
       );
@@ -575,7 +722,7 @@
     if (flags.fcExcluded) {
       const wFc = tagCat(
         new THREE.LineSegments(
-          new THREE.EdgesGeometry(new THREE.BoxGeometry(0.5, 0.1, 0.5)),
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(0.5 * stackScale, 0.1, 0.5 * stackScale)),
           new THREE.LineBasicMaterial({ color: palette.custom })
         ),
         "fc"
@@ -587,36 +734,43 @@
       const fcMat = makeFlatMat(THREE, fcColor);
       if (fc.id === "fc_cube_orange") {
         // Carrier board + raised iconic Cube block
-        const carrier = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.72), makeFlatMat(THREE, palette.frame)), "fc");
+        const carrier = tagCat(addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.72), makeFlatMat(THREE, palette.frame)), palette.edge, edgeOpacity), "fc");
         carrier.position.y = 0.26;
         droneGroup.add(carrier);
-        const cube = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.38), fcMat), "fc");
+        const cube = tagCat(addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.38), fcMat), palette.edge, edgeOpacity), "fc");
         cube.position.y = 0.36;
         droneGroup.add(cube);
       } else if (fc.id === "fc_pixhawk_6c") {
-        const pxMesh = tagCat(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.66), fcMat), "fc");
+        const pxMesh = tagCat(addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.66), fcMat), palette.edge, edgeOpacity), "fc");
         pxMesh.position.y = 0.3;
         droneGroup.add(pxMesh);
       } else {
-        const fcSize = fc.id === "fc_f4_mini" ? 0.34 : 0.5;
-        const fcMesh = tagCat(new THREE.Mesh(new THREE.BoxGeometry(fcSize, 0.08, fcSize), fcMat), "fc");
+        const fcSize = (fc.id === "fc_f4_mini" ? 0.34 : 0.5) * stackScale;
+        const fcMesh = tagCat(addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(fcSize, 0.08, fcSize), fcMat), palette.edge, edgeOpacity), "fc");
         fcMesh.position.y = 0.28;
         droneGroup.add(fcMesh);
       }
     }
 
     // 3. Battery underneath (--c-battery)
+    let lowestY = isMicro ? -0.10 : -0.12;
     if (battery) {
-      const batH = battery.cells >= 12 ? 0.36 : battery.cells >= 6 ? 0.28 : 0.2;
+      const batH = (battery.cells >= 12 ? 0.36 : battery.cells >= 6 ? 0.28 : 0.2) * (isMicro ? 0.85 : 1);
       const batMesh = tagCat(
-        new THREE.Mesh(
-          new THREE.BoxGeometry(0.56, batH, 1.05),
-          makeFlatMat(THREE, isElecErr ? palette.err : palette.battery)
+        addTechEdges(
+          THREE,
+          new THREE.Mesh(
+            new THREE.BoxGeometry(0.56 * stackScale, batH, 1.05 * (isMicro ? 0.62 : 1)),
+            makeFlatMat(THREE, isElecErr ? palette.err : palette.battery)
+          ),
+          palette.edge,
+          edgeOpacity
         ),
         "battery"
       );
       batMesh.position.y = -0.11 - batH / 2;
       droneGroup.add(batMesh);
+      lowestY = Math.min(lowestY, -0.11 - batH);
     }
 
     // 4. Navigation / GPS / Dual GPS / RTK / ELRS (--c-nav)
@@ -666,22 +820,22 @@
 
       if (nav.id === "nav_elrs_only") {
         // ELRS 2.4GHz T-antenna only (no GPS dome)
-        addElrsT(0.68);
+        addElrsT(isMicro ? 0.36 : 0.68);
       } else if (nav.id === "nav_m10_dual_telem") {
         // Dual GPS pucks (left/right) + 915MHz telemetry whip
-        addGpsMast(-0.26, 0.16, 0.36, 0.16, false);
-        addGpsMast(0.26, 0.16, 0.36, 0.16, false);
-        addTelemWhip(0, 0.52);
+        addGpsMast(-0.26 * stackScale, 0.16 * stackScale, 0.36, 0.16 * stackScale, false);
+        addGpsMast(0.26 * stackScale, 0.16 * stackScale, 0.36, 0.16 * stackScale, false);
+        addTelemWhip(0, 0.52 * stackScale);
       } else if (nav.id === "nav_rtk_telem") {
         // Precision RTK helical dome + secondary backup GPS + 915MHz telemetry whip + dual Rx
-        addGpsMast(0.24, 0.14, 0.46, 0.22, true);
-        addGpsMast(-0.26, 0.26, 0.28, 0.14, false);
-        addTelemWhip(-0.26, -0.34);
-        addElrsT(0.68);
+        addGpsMast(0.24 * stackScale, 0.14 * stackScale, 0.46, 0.22 * stackScale, true);
+        addGpsMast(-0.26 * stackScale, 0.26 * stackScale, 0.28, 0.14 * stackScale, false);
+        addTelemWhip(-0.26 * stackScale, -0.34 * stackScale);
+        addElrsT(isMicro ? 0.36 : 0.68);
       } else if (nav.hasGps) {
         // Standard single M10 GPS mast + compact ELRS T-antenna
-        addGpsMast(0.18, 0.18, 0.36, 0.18, false);
-        addElrsT(0.66);
+        addGpsMast(0.18 * stackScale, 0.18 * stackScale, 0.32 * (isMicro ? 0.85 : 1), 0.16 * (isMicro ? 0.85 : 1), false);
+        addElrsT(isMicro ? 0.35 : 0.66);
       }
     }
 
@@ -690,12 +844,12 @@
       if (evalResult && Number(evalResult.customPayloadG) > 0) {
         const wPay = tagCat(
           new THREE.LineSegments(
-            new THREE.EdgesGeometry(new THREE.BoxGeometry(0.46, 0.28, 0.38)),
+            new THREE.EdgesGeometry(new THREE.BoxGeometry(0.46 * stackScale, 0.28 * stackScale, 0.38 * stackScale)),
             new THREE.LineBasicMaterial({ color: palette.custom })
           ),
           "payload"
         );
-        wPay.position.set(0, 0.08, -0.92);
+        wPay.position.set(0, 0.08, isMicro ? -0.45 : -0.92);
         droneGroup.add(wPay);
       }
     } else if (payload) {
@@ -705,17 +859,17 @@
       const pid = payload.id;
 
       if (pid === "pay_micro_hd") {
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.18), payMat);
+        const body = addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.18), payMat), palette.edge, edgeOpacity);
         const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.09, 8), darkMat);
         lens.rotation.x = Math.PI / 2;
         lens.position.set(0, 0, -0.11);
         payGroup.add(body, lens);
-        payGroup.position.set(0, 0.12, -0.82);
+        payGroup.position.set(0, 0.12, isMicro ? -0.44 : -0.82);
       } else if (pid === "pay_thermal_dual") {
         // Underslung dual EO/IR gimbal pod
         const mount = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.14, 8), darkMat);
         mount.position.set(0, 0.14, 0);
-        const pod = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.26, 0.3), payMat);
+        const pod = addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.26, 0.3), payMat), palette.edge, edgeOpacity);
         const l1 = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 8), darkMat);
         l1.rotation.x = Math.PI / 2;
         l1.position.set(-0.1, 0, -0.18);
@@ -724,47 +878,52 @@
         l2.position.set(0.11, 0, -0.17);
         payGroup.add(mount, pod, l1, l2);
         payGroup.position.set(0, -0.34, -0.68);
+        lowestY = Math.min(lowestY, -0.48);
       } else if (pid === "pay_mirrorless_cine") {
         // 3-axis cinema gimbal + mirrorless body + long cine lens
-        const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.14), darkMat);
+        const yoke = addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.14), darkMat), palette.edge, edgeOpacity);
         yoke.position.set(0, 0.2, 0.04);
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.3, 0.3), payMat);
+        const body = addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.3, 0.3), payMat), palette.edge, edgeOpacity);
         const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.32, 10), darkMat);
         barrel.rotation.x = Math.PI / 2;
         barrel.position.set(0, -0.01, -0.28);
         payGroup.add(yoke, body, barrel);
         payGroup.position.set(0, -0.28, -0.78);
+        lowestY = Math.min(lowestY, -0.44);
       } else if (pid === "pay_lidar_map" || pid === "pay_survey_multi") {
         // Underslung 3D LiDAR rotating puck + mapping sensor array
-        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.42), darkMat);
+        const housing = addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.42), darkMat), palette.edge, edgeOpacity);
         housing.position.set(0, 0.06, 0);
         const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 12), payMat);
         puck.position.set(0, -0.11, 0);
         payGroup.add(housing, puck);
         if (pid === "pay_survey_multi") {
-          const msBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.22), payMat);
+          const msBox = addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.22), payMat), palette.edge, edgeOpacity);
           msBox.position.set(0, -0.12, -0.3);
           payGroup.add(msBox);
         }
         payGroup.position.set(0, -0.44, -0.18);
+        lowestY = Math.min(lowestY, -0.65);
       } else if (pid === "pay_cargo_5kg" || pid === "pay_cargo_15kg") {
         // Underslung cargo winch drop box
         const isLarge = pid === "pay_cargo_15kg";
         const bw = isLarge ? 0.92 : 0.68;
         const bh = isLarge ? 0.56 : 0.42;
         const bd = isLarge ? 0.92 : 0.68;
-        const box = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), payMat);
+        const box = addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), payMat), palette.edge, edgeOpacity);
         const band = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.04, 0.07, bd + 0.04), darkMat);
         band.position.y = bh * 0.25;
         payGroup.add(box, band);
-        payGroup.position.set(0, -0.62 - bh * 0.35, 0);
+        const cy = -0.62 - bh * 0.35;
+        payGroup.position.set(0, cy, 0);
+        lowestY = Math.min(lowestY, cy - bh * 0.5);
       } else if (pid === "pay_agri_10l" || pid === "pay_agri_20l") {
         // Agricultural spray tank + side spray booms + 4 downward nozzles
         const isLarge = pid === "pay_agri_20l";
         const tw = isLarge ? 0.96 : 0.74;
         const th = isLarge ? 0.54 : 0.42;
         const td = isLarge ? 0.84 : 0.68;
-        const tank = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), payMat);
+        const tank = addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), payMat), palette.edge, edgeOpacity);
         const boomW = isLarge ? 2.6 : 2.0;
         const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, boomW, 6), darkMat);
         boom.rotation.z = Math.PI / 2;
@@ -775,16 +934,18 @@
           noz.position.set(boomW * frac, -th * 0.35 - 0.08, 0.15);
           payGroup.add(noz);
         });
-        payGroup.position.set(0, -0.6 - th * 0.3, 0);
+        const ty = -0.6 - th * 0.3;
+        payGroup.position.set(0, ty, 0);
+        lowestY = Math.min(lowestY, ty - th * 0.5);
       } else {
         // Default 4K Action Cam + 2-axis gimbal
-        const payBody = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.24, 0.3), payMat);
-        const lensGeo = new THREE.CylinderGeometry(0.095, 0.12, 0.14, 8);
+        const payBody = addTechEdges(THREE, new THREE.Mesh(new THREE.BoxGeometry(0.4 * stackScale, 0.24 * stackScale, 0.3 * stackScale), payMat), palette.edge, edgeOpacity);
+        const lensGeo = new THREE.CylinderGeometry(0.095 * stackScale, 0.12 * stackScale, 0.14 * stackScale, 8);
         lensGeo.rotateX(Math.PI / 2);
         const lensMesh = new THREE.Mesh(lensGeo, darkMat);
-        lensMesh.position.set(0, -0.01, -0.19);
+        lensMesh.position.set(0, -0.01, -0.19 * stackScale);
         payGroup.add(payBody, lensMesh);
-        payGroup.position.set(0, 0.08, -0.9);
+        payGroup.position.set(0, 0.08, isMicro ? -0.46 : -0.88);
       }
 
       tagCat(payGroup, "payload");
@@ -800,9 +961,9 @@
       const coneGeo = new THREE.ConeGeometry(1.15, 2.5, 12, 1, true);
       coneGeo.rotateX(Math.PI / 2);
       const coneMat = new THREE.MeshBasicMaterial({
-        color: palette.fc,
+        color: palette.payload,
         transparent: true,
-        opacity: 0.14,
+        opacity: 0.1,
         side: THREE.DoubleSide
       });
       const cone = new THREE.Mesh(coneGeo, coneMat);
@@ -821,11 +982,15 @@
           ? Math.max(0.35, Math.min(2.2, prop.diameterInch * 0.088))
           : 0.55;
     const armMat = makeFlatMat(THREE, palette.frame);
+    const armW = isMicro ? 0.075 : isIndustrial ? 0.14 : 0.115;
+    const armH = isMicro ? 0.055 : isIndustrial ? 0.095 : 0.085;
+    const motorR = isMicro ? 0.12 : wbMm >= 900 ? 0.21 : isIndustrial ? 0.185 : 0.165;
+    const motorH = isMicro ? 0.11 : isIndustrial ? 0.18 : 0.15;
 
     arms.forEach((a) => {
       const len = Math.hypot(a.x, a.z);
-      const armGeo = new THREE.BoxGeometry(0.12, 0.09, len);
-      const armMesh = tagCat(new THREE.Mesh(armGeo, armMat), "frame");
+      const armGeo = new THREE.BoxGeometry(armW, armH, len);
+      const armMesh = tagCat(addTechEdges(THREE, new THREE.Mesh(armGeo, armMat), palette.edge, edgeOpacity * 0.8), "frame");
       armMesh.position.set(a.x / 2, 0.12, a.z / 2);
       armMesh.lookAt(a.x, 0.12, a.z);
       droneGroup.add(armMesh);
@@ -833,9 +998,14 @@
       // Individual ESC box on arm (--c-esc)
       if (esc && esc.escType === "individual") {
         const indEsc = tagCat(
-          new THREE.Mesh(
-            new THREE.BoxGeometry(0.19, 0.1, 0.28),
-            makeFlatMat(THREE, isElecErr ? palette.err : palette.esc)
+          addTechEdges(
+            THREE,
+            new THREE.Mesh(
+              new THREE.BoxGeometry(0.19, 0.1, 0.28),
+              makeFlatMat(THREE, isElecErr ? palette.err : palette.esc)
+            ),
+            palette.edge,
+            edgeOpacity
           ),
           "esc"
         );
@@ -850,23 +1020,26 @@
 
       // Upper 8-sided low-poly motor + prop
       if (motor) {
-        const mBell = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.16, 8), motorMat), "motor");
-        mBell.position.set(a.x, 0.25, a.z);
+        const mBell = tagCat(
+          addTechEdges(THREE, new THREE.Mesh(new THREE.CylinderGeometry(motorR, motorR, motorH, 8), motorMat), palette.edge, edgeOpacity * 0.7),
+          "motor"
+        );
+        mBell.position.set(a.x, 0.18 + motorH * 0.45, a.z);
         droneGroup.add(mBell);
 
-        const mBase = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 8), statorMat), "motor");
-        mBase.position.set(a.x, 0.16, a.z);
+        const mBase = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(motorR * 0.88, motorR * 0.88, 0.05, 8), statorMat), "motor");
+        mBase.position.set(a.x, 0.15, a.z);
         droneGroup.add(mBase);
       }
 
       if (prop) {
-        const rotor = createRotorMesh(THREE, prop, propRadius, isPropErr, false, palette);
+        const rotor = createRotorMesh(THREE, prop, propRadius, isPropErr, false, palette, isSpinning, a.cw);
         rotor.outer.position.set(a.x, 0.36, a.z);
         droneGroup.add(rotor.outer);
         rotorGroups.push({ mesh: rotor.spinner, cw: a.cw });
       }
 
-      // Low-poly Prop Guard (Integrated Duct vs Detachable Guard Ring)
+      // Low-poly Prop Guard (Integrated Thick Shroud Duct vs Detachable L-Strut Bumper Ring)
       if (evalResult.propGuard && evalResult.propGuard.active && !frame.coaxial) {
         const guardR = propRadius * 1.12;
         const isGuardErr = Boolean(
@@ -877,54 +1050,107 @@
         const guardGroup = new THREE.Group();
 
         if (evalResult.propGuard.mode === "integrated") {
-          // 16-sided open cylinder duct shroud + top bevel rim + 3 radial struts
-          const ductMat = new THREE.MeshLambertMaterial({
-            color: guardColor,
-            flatShading: true,
-            side: THREE.DoubleSide
-          });
-          const wallGeo = new THREE.CylinderGeometry(guardR, guardR * 0.96, 0.24, 16, 1, true);
-          const wallMesh = new THREE.Mesh(wallGeo, ductMat);
-          wallMesh.position.y = 0.31;
-          guardGroup.add(wallMesh);
+          // Thick double-walled 16-sided shroud duct anchored flush at arm height (y = 0.11..0.43)
+          const ductInnerR = guardR;
+          const ductOuterR = guardR + 0.055;
+          const ductBotScale = 0.96;
+          const outerWallMat = makeFlatMat(THREE, guardColor, { side: THREE.FrontSide });
+          const innerWallMat = makeFlatMat(THREE, guardColor, { side: THREE.BackSide });
 
-          const rimGeo = new THREE.RingGeometry(guardR * 0.92, guardR * 1.03, 16);
-          rimGeo.rotateX(-Math.PI / 2);
-          const rimMesh = new THREE.Mesh(rimGeo, ductMat);
-          rimMesh.position.y = 0.43;
-          guardGroup.add(rimMesh);
+          const outerWall = addTechEdges(
+            THREE,
+            new THREE.Mesh(new THREE.CylinderGeometry(ductOuterR, ductOuterR * ductBotScale, 0.32, 16, 1, true), outerWallMat),
+            palette.edge,
+            edgeOpacity * 0.85
+          );
+          outerWall.position.y = 0.27;
+          guardGroup.add(outerWall);
+
+          const innerWall = new THREE.Mesh(
+            new THREE.CylinderGeometry(ductInnerR, ductInnerR * ductBotScale, 0.32, 16, 1, true),
+            innerWallMat
+          );
+          innerWall.position.y = 0.27;
+          guardGroup.add(innerWall);
+
+          const topRimGeo = new THREE.RingGeometry(ductInnerR, ductOuterR, 16);
+          topRimGeo.rotateX(-Math.PI / 2);
+          const topRim = new THREE.Mesh(topRimGeo, guardMat);
+          topRim.position.y = 0.43;
+          guardGroup.add(topRim);
+
+          const botRimGeo = new THREE.RingGeometry(ductInnerR * ductBotScale, ductOuterR * ductBotScale, 16);
+          botRimGeo.rotateX(Math.PI / 2);
+          const botRim = new THREE.Mesh(botRimGeo, guardMat);
+          botRim.position.y = 0.11;
+          guardGroup.add(botRim);
 
           for (let si = 0; si < 3; si++) {
             const ang = (si * Math.PI * 2) / 3 + Math.PI / 6;
-            const sGeo = new THREE.BoxGeometry(guardR * 0.95, 0.032, 0.045);
-            sGeo.translate(guardR * 0.475, 0, 0);
+            const sLen = ductInnerR * ductBotScale * 0.97;
+            const sGeo = new THREE.BoxGeometry(sLen, 0.032, 0.042);
+            sGeo.translate(sLen * 0.5, 0, 0);
             const sMesh = new THREE.Mesh(sGeo, guardMat);
-            sMesh.position.y = 0.19;
+            sMesh.position.y = 0.14;
             sMesh.rotation.y = ang;
             guardGroup.add(sMesh);
           }
         } else {
-          // Detachable guard: 4-sided faceted Torus ring (16 radial segments) + 3 angled struts
-          const torusGeo = new THREE.TorusGeometry(guardR, 0.036, 4, 16);
-          torusGeo.rotateX(Math.PI / 2);
-          const torusMesh = new THREE.Mesh(torusGeo, guardMat);
-          torusMesh.position.y = 0.36;
-          guardGroup.add(torusMesh);
+          // Detachable guard: L-shaped under-prop horizontal struts + outer vertical posts + vertical bumper band
+          const bandInR = guardR - 0.012;
+          const bandOutR = guardR + 0.032;
+          const bandH = 0.13;
+          const bandY = 0.355;
 
+          const outerBand = addTechEdges(
+            THREE,
+            new THREE.Mesh(new THREE.CylinderGeometry(bandOutR, bandOutR, bandH, 16, 1, true), makeFlatMat(THREE, guardColor, { side: THREE.FrontSide })),
+            palette.edge,
+            edgeOpacity * 0.85
+          );
+          outerBand.position.y = bandY;
+          guardGroup.add(outerBand);
+
+          const innerBand = new THREE.Mesh(
+            new THREE.CylinderGeometry(bandInR, bandInR, bandH, 16, 1, true),
+            makeFlatMat(THREE, guardColor, { side: THREE.BackSide })
+          );
+          innerBand.position.y = bandY;
+          guardGroup.add(innerBand);
+
+          const capTopGeo = new THREE.RingGeometry(bandInR, bandOutR, 16);
+          capTopGeo.rotateX(-Math.PI / 2);
+          const capTop = new THREE.Mesh(capTopGeo, guardMat);
+          capTop.position.y = bandY + bandH / 2;
+          guardGroup.add(capTop);
+
+          const capBotGeo = new THREE.RingGeometry(bandInR, bandOutR, 16);
+          capBotGeo.rotateX(Math.PI / 2);
+          const capBot = new THREE.Mesh(capBotGeo, guardMat);
+          capBot.position.y = bandY - bandH / 2;
+          guardGroup.add(capBot);
+
+          // 3 L-shaped struts running horizontally beneath blades (y=0.14) then straight up along outer perimeter
           for (let si = 0; si < 3; si++) {
             const ang = (si * Math.PI * 2) / 3;
-            const sLen = Math.hypot(guardR * 0.95, 0.18);
-            const sGeo = new THREE.BoxGeometry(sLen, 0.024, 0.036);
-            const sMesh = new THREE.Mesh(sGeo, guardMat);
-            sMesh.position.set(
-              Math.cos(ang) * guardR * 0.47,
-              0.27,
-              -Math.sin(ang) * guardR * 0.47
+            const hLen = bandOutR * 0.98;
+            const hGeo = new THREE.BoxGeometry(hLen, 0.026, 0.034);
+            hGeo.translate(hLen * 0.5, 0, 0);
+            const hMesh = new THREE.Mesh(hGeo, guardMat);
+            hMesh.position.y = 0.14;
+            hMesh.rotation.y = ang;
+            guardGroup.add(hMesh);
+
+            const postH = bandY - 0.14;
+            const vGeo = new THREE.BoxGeometry(0.032, postH, 0.034);
+            const vMesh = new THREE.Mesh(vGeo, guardMat);
+            vMesh.position.set(
+              Math.cos(ang) * (bandOutR - 0.014),
+              0.14 + postH * 0.5,
+              -Math.sin(ang) * (bandOutR - 0.014)
             );
-            sMesh.rotation.order = "YXZ";
-            sMesh.rotation.y = ang;
-            sMesh.rotation.z = Math.atan2(0.18, guardR * 0.95);
-            guardGroup.add(sMesh);
+            vMesh.rotation.y = ang;
+            guardGroup.add(vMesh);
           }
         }
 
@@ -936,35 +1162,120 @@
       // Lower Coaxial motor + prop
       if (frame.coaxial) {
         if (motor) {
-          const mLow = tagCat(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.16, 8), motorMat), "motor");
+          const mLow = tagCat(
+            addTechEdges(THREE, new THREE.Mesh(new THREE.CylinderGeometry(motorR, motorR, motorH, 8), motorMat), palette.edge, edgeOpacity * 0.7),
+            "motor"
+          );
           mLow.position.set(a.x, -0.04, a.z);
           droneGroup.add(mLow);
         }
         if (prop) {
-          const rotorLow = createRotorMesh(THREE, prop, propRadius * 0.94, isPropErr, true, palette);
+          const rotorLow = createRotorMesh(THREE, prop, propRadius * 0.94, isPropErr, true, palette, isSpinning, !a.cw);
           rotorLow.outer.position.set(a.x, -0.16, a.z);
           droneGroup.add(rotorLow.outer);
           rotorGroups.push({ mesh: rotorLow.spinner, cw: !a.cw });
         }
+        lowestY = Math.min(lowestY, -0.22);
       }
     });
 
-    // 바닥 격자 1칸 = 실제 100mm(10cm) 고정: 큰 기체는 촘촘하게, 작은 기체는 넓게 보여 체급을 직관적으로 체감
-    const wbMm = Math.max(80, Number(frame.wheelbaseMm) || 500);
+    // 7. Landing Gear (Industrial T-Skids or Compact Quad Feet) + Dynamic Ground Height (yFloor)
+    const gearMat = makeFlatMat(THREE, palette.frame);
+    let skidY = isMicro ? Math.min(-0.34, lowestY - 0.07) : Math.min(-0.46, lowestY - 0.09);
+
+    if (isIndustrial || lowestY < -0.42) {
+      skidY = Math.min(-0.74, lowestY - 0.14);
+      const skidX = isRadialHub ? 0.58 : 0.46;
+      const skidLen = isRadialHub ? 1.56 : 1.26;
+      const attachX = isRadialHub ? 0.34 : 0.28;
+      const attachZ = isRadialHub ? 0.38 : 0.34;
+      const legYTop = -0.06;
+
+      [-1, 1].forEach((side) => {
+        const rail = tagCat(
+          addTechEdges(THREE, new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, skidLen, 6), gearMat), palette.edge, edgeOpacity * 0.8),
+          "frame"
+        );
+        rail.rotation.x = Math.PI / 2;
+        rail.position.set(side * skidX, skidY, 0);
+        droneGroup.add(rail);
+
+        [-1, 1].forEach((fb) => {
+          const pTop = new THREE.Vector3(side * attachX, legYTop, fb * attachZ);
+          const pBot = new THREE.Vector3(side * skidX, skidY, fb * attachZ);
+          const legLen = pTop.distanceTo(pBot);
+          const leg = tagCat(
+            addTechEdges(THREE, new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, legLen, 6), gearMat), palette.edge, edgeOpacity * 0.7),
+            "frame"
+          );
+          leg.position.copy(pTop).add(pBot).multiplyScalar(0.5);
+          leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pBot.clone().sub(pTop).normalize());
+          droneGroup.add(leg);
+        });
+      });
+    } else {
+      const fx = isMicro ? 0.24 : 0.38;
+      const fz = isMicro ? 0.30 : 0.48;
+      const footH = Math.max(0.14, -0.06 - skidY);
+      [
+        [-fx, -fz],
+        [fx, -fz],
+        [-fx, fz],
+        [fx, fz]
+      ].forEach(([px, pz]) => {
+        const foot = tagCat(
+          addTechEdges(THREE, new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, footH, 6), gearMat), palette.edge, edgeOpacity * 0.7),
+          "frame"
+        );
+        foot.position.set(px, skidY + footH * 0.5, pz);
+        droneGroup.add(foot);
+      });
+    }
+
+    const yFloor = skidY - 0.03;
+    camState.targetY = Math.max(-0.4, Math.min(0.12, (0.42 + skidY) * 0.35 + 0.1));
+    updateCameraTransform();
+
+    // 바닥 격자 1칸 = 실제 100mm(10cm) 고정 + 동적 바닥 높이 적용
     const unitPerMm = (2 * avgArmRadius) / wbMm;
     const cellUnits = 100 * unitPerMm;
     let divisions = Math.max(6, Math.min(60, Math.round(12 / cellUnits)));
     if (divisions % 2 !== 0) divisions += 1;
     gridSpec = { size: divisions * cellUnits, divisions };
-    rebuildFloorGrid(THREE, palette);
+    rebuildFloorGrid(THREE, palette, yFloor - 0.015);
 
-    // v5.8 무게중심(CG) 3축 십자 마커 + 바닥 투영선
+    // Subtle ground contact shadow disc
+    const propMm = prop ? Number(prop.diameterInch) * 25.4 : 254;
+    const isQuad = (Number(frame.motorCount) || 4) === 4;
+    const guardExtraMm = evalResult && evalResult.propGuard && evalResult.propGuard.active ? 24 : 0;
+    const spanMm = (isQuad ? wbMm * 0.707 : wbMm) + propMm + guardExtraMm;
+    const halfSpan = Math.min(5.6, (spanMm * unitPerMm) / 2);
+
+    const shadowGeo = new THREE.CircleGeometry(Math.max(0.7, halfSpan * 0.72), 20);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMesh = new THREE.Mesh(
+      shadowGeo,
+      new THREE.MeshBasicMaterial({
+        color: palette.isDark ? 0x000000 : 0x1e293b,
+        transparent: true,
+        opacity: palette.isDark ? 0.22 : 0.065
+      })
+    );
+    shadowMesh.position.y = yFloor - 0.008;
+    droneGroup.add(shadowMesh);
+
+    // Dynamic front direction arrow outside drone bounding span
+    if (frontArrow) {
+      frontArrow.position.set(0, yFloor + 0.008, -(halfSpan + 0.42));
+    }
+
+    // v5.8 / v6.0 무게중심(CG) 3축 십자 마커 + 항공공학 표준 흑백 4분원 바닥 심볼
     if (overlayOptions.showCg && evalResult && evalResult.cg) {
       const cg = evalResult.cg;
-      const cgColor = cg.status === "warn" ? 0xef4444 : 0xf97316;
+      const cgColor = cg.status === "warn" ? palette.err : palette.cg;
       const cgMat = new THREE.MeshBasicMaterial({ color: cgColor });
       const cgX = (Number(cg.cgYmm) || 0) * unitPerMm;
-      const cgY = Math.max(-0.5, Math.min(1.4, 0.08 + (Number(cg.cgZmm) || 0) * unitPerMm));
+      const cgY = Math.max(skidY + 0.12, Math.min(1.4, 0.08 + (Number(cg.cgZmm) || 0) * unitPerMm));
       const cgZ = -(Number(cg.cgXmm) || 0) * unitPerMm;
 
       const cgGroup = new THREE.Group();
@@ -977,29 +1288,37 @@
         new THREE.Vector3(cgX - armLen, cgY, cgZ), new THREE.Vector3(cgX + armLen, cgY, cgZ),
         new THREE.Vector3(cgX, cgY - armLen, cgZ), new THREE.Vector3(cgX, cgY + armLen, cgZ),
         new THREE.Vector3(cgX, cgY, cgZ - armLen), new THREE.Vector3(cgX, cgY, cgZ + armLen),
-        new THREE.Vector3(cgX, cgY, cgZ), new THREE.Vector3(cgX, -0.82, cgZ)
+        new THREE.Vector3(cgX, cgY, cgZ), new THREE.Vector3(cgX, yFloor + 0.006, cgZ)
       ];
       const crossGeo = new THREE.BufferGeometry().setFromPoints(crossPts);
       const crossMat = new THREE.LineBasicMaterial({ color: cgColor, transparent: true, opacity: 0.85 });
       cgGroup.add(new THREE.LineSegments(crossGeo, crossMat));
 
-      const ringGeo = new THREE.RingGeometry(0.11, 0.16, 16);
+      // Aerospace standard alternating black/white quadrant CG target on floor
+      const cgR = 0.15;
+      for (let q = 0; q < 4; q++) {
+        const qGeo = new THREE.CircleGeometry(cgR, 6, q * (Math.PI / 2), Math.PI / 2);
+        qGeo.rotateX(-Math.PI / 2);
+        const qMat = new THREE.MeshBasicMaterial({
+          color: q % 2 === 0 ? 0x121821 : 0xffffff,
+          side: THREE.DoubleSide
+        });
+        const qMesh = new THREE.Mesh(qGeo, qMat);
+        qMesh.position.set(cgX, yFloor + 0.004, cgZ);
+        cgGroup.add(qMesh);
+      }
+
+      const ringGeo = new THREE.RingGeometry(cgR, cgR + 0.035, 16);
       ringGeo.rotateX(-Math.PI / 2);
-      const ringMesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: cgColor, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
-      ringMesh.position.set(cgX, -0.815, cgZ);
+      const ringMesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: cgColor, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+      ringMesh.position.set(cgX, yFloor + 0.006, cgZ);
       cgGroup.add(ringMesh);
       droneGroup.add(cgGroup);
     }
 
-    // v5.8 외곽 치수 박스 (프로펠러 + 가드 +24mm 포함 실측 가로×세로 투영)
+    // v5.8 외곽 치수 박스 (프로펠러 + 가드 +24mm 포함 실측 가로×세로 투영, 프롭 하늘색과 분리된 --c-bounds)
     if (overlayOptions.showBounds && frame) {
-      const propMm = prop ? Number(prop.diameterInch) * 25.4 : 254;
-      const isQuad = (Number(frame.motorCount) || 4) === 4;
-      const guardExtraMm = evalResult && evalResult.propGuard && evalResult.propGuard.active ? 24 : 0;
-      const spanMm = (isQuad ? wbMm * 0.707 : wbMm) + propMm + guardExtraMm;
-      const halfSpan = Math.min(5.6, (spanMm * unitPerMm) / 2);
-      const yFloor = -0.825;
-      const boundColor = evalResult && evalResult.propGuard && evalResult.propGuard.active ? 0xf59e0b : 0x38bdf8;
+      const boundColor = evalResult && evalResult.propGuard && evalResult.propGuard.active ? palette.warn : palette.bounds;
       const bPts = [
         new THREE.Vector3(-halfSpan, yFloor, -halfSpan), new THREE.Vector3(halfSpan, yFloor, -halfSpan),
         new THREE.Vector3(halfSpan, yFloor, -halfSpan), new THREE.Vector3(halfSpan, yFloor, halfSpan),
@@ -1007,7 +1326,7 @@
         new THREE.Vector3(-halfSpan, yFloor, halfSpan), new THREE.Vector3(-halfSpan, yFloor, -halfSpan)
       ];
       const bGeo = new THREE.BufferGeometry().setFromPoints(bPts);
-      const bMat = new THREE.LineBasicMaterial({ color: boundColor, transparent: true, opacity: 0.55 });
+      const bMat = new THREE.LineBasicMaterial({ color: boundColor, transparent: true, opacity: 0.58 });
       droneGroup.add(new THREE.LineSegments(bGeo, bMat));
     }
 

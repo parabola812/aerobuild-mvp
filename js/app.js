@@ -20,7 +20,11 @@
     aiMeta: null,
     adaptations: [],
     showRationale: false,
-    rightTab: "build",
+    rightTab: "flight",
+    envSimOpen: false,
+    quickDocsOpen: false,
+    showCgOverlay: true,
+    hoveredCat: null,
     windLevel: "moderate",
     envSim: { tempC: 20, windMs: 5, flightMode: "cruise", batteryPacks: 1 },
     purpose: "nonprofit",
@@ -101,7 +105,7 @@
     state.allowedScope = res.allowedScope || null;
     state.adaptations = Array.isArray(res.adaptations) ? res.adaptations : [];
     state.showRationale = false;
-    state.rightTab = "build";
+    state.rightTab = "flight";
     state.aiMeta = {
       source: res.source,
       model: res.model,
@@ -208,7 +212,7 @@
     const engPill = document.getElementById("engine-status-pill");
     if (!state.lastEngineSource) {
       engPill.className = "engine-pill";
-      engPill.textContent = "✦ Gemini API / 동적 문맥 엔진 대기 중";
+      engPill.textContent = "✦ AI 맞춤 설계 준비 완료";
     } else if (state.lastEngineSource === "gemini") {
       engPill.className = "engine-pill gemini";
       engPill.textContent = "✦ " + state.lastEngineInfo;
@@ -410,10 +414,14 @@
       card.className = "cat-card" + (isCollapsed ? " collapsed" : "");
       card.style.setProperty("--cat-color", `var(--c-${cat.id})`);
       card.addEventListener("mouseenter", () => {
+        state.hoveredCat = cat.id;
         if (viewer3d.setHighlightCategory) viewer3d.setHighlightCategory(cat.id);
+        updateViewerHudLegend(evalResult);
       });
       card.addEventListener("mouseleave", () => {
+        state.hoveredCat = null;
         if (viewer3d.setHighlightCategory) viewer3d.setHighlightCategory(null);
+        updateViewerHudLegend(evalResult);
       });
 
       const header = document.createElement("div");
@@ -1441,13 +1449,21 @@
 
     const spinBtn = document.getElementById("btn-toggle-spin");
     spinBtn.classList.toggle("active", state.spin);
-    spinBtn.textContent = state.spin ? "회전 ON" : "회전 OFF";
+    spinBtn.setAttribute("aria-checked", state.spin ? "true" : "false");
+    const spinLbl = spinBtn.querySelector(".ts-label");
+    if (spinLbl) spinLbl.textContent = "회전";
+    const cgBtn = document.getElementById("btn-toggle-cg");
+    if (cgBtn) {
+      cgBtn.classList.toggle("active", state.showCgOverlay);
+      cgBtn.setAttribute("aria-checked", state.showCgOverlay ? "true" : "false");
+    }
     document.querySelectorAll(".cam-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.cam === state.camPreset);
     });
 
     viewer3d.render3D(document.getElementById("viewer-stage"), evalResult, { spin: state.spin });
     renderViewerScaleHud(evalResult);
+    updateViewerHudLegend(evalResult);
     renderAlerts(evalResult);
     renderRightPanel(evalResult);
     renderRefinePopup(evalResult);
@@ -1572,6 +1588,38 @@
       ? `<span>·</span><span class="${cg.status === "warn" ? "hud-cg-warn" : "hud-cg-ok"}" title="${escapeHtml(cg.note)}">CG 편심 <strong>${cg.status === "warn" ? `⚠ ${cg.offsetRatioPct}%` : `${cg.offsetRatioPct}% (양호)`}</strong></span>`
       : "";
     el.innerHTML = `<span>축간 <strong>${wb.toLocaleString()}mm</strong></span><span>·</span><span>프롭 <strong>${propText}</strong></span><span>·</span><span>격자 1칸 = <strong>100mm</strong></span>${cgSpan}`;
+  }
+
+  function updateViewerHudLegend(evalResult) {
+    const legEl = document.getElementById("viewer-hud-legend");
+    if (!legEl) return;
+    const ev = evalResult || engine.evaluateBuild(data, state);
+    const items = [];
+    if (state.hoveredCat) {
+      const hCat = (data.categories || []).find((c) => c.id === state.hoveredCat);
+      if (hCat) {
+        const cleanName = String(hCat.label || "").replace(/^\d+\.\s*/, "").split(" (")[0];
+        items.push(
+          `<span class="hud-leg-focus"><i class="dot" style="background: var(--c-${hCat.id})"></i>${escapeHtml(cleanName)} 강조</span>`
+        );
+      }
+    }
+    if (state.showCgOverlay && ev && ev.cg) {
+      items.push(`<span><i class="dot dot-cg"></i>무게중심(CG)</span>`);
+    }
+    const frame = ev && ev.selectedParts ? ev.selectedParts.frame : null;
+    if (frame && frame.coaxial) {
+      items.push(`<span><i class="dot dot-coax"></i>동축하부</span>`);
+    }
+    const hasExcluded = Object.keys(state.excluded || {}).some((k) => state.excluded[k]);
+    if (hasExcluded) {
+      items.push(`<span><i class="dot dot-custom"></i>자체슬롯</span>`);
+    }
+    if (ev && ev.errors && ev.errors.length > 0) {
+      items.push(`<span><i class="dot dot-err"></i>오류·간섭</span>`);
+    }
+    legEl.classList.toggle("hidden", items.length === 0);
+    legEl.innerHTML = items.join("");
   }
 
   function applyDeltaBadge(badgeId, cardId, diff, formatter, polarity) {
@@ -2216,6 +2264,7 @@
     const outTotal = document.getElementById("env-out-total");
     const outBatCost = document.getElementById("env-out-batcost");
     const noteEl = document.getElementById("env-sim-note");
+    const summaryEl = document.getElementById("env-sim-summary");
     if (!outFlight || !outRth || !outTotal || !noteEl) return;
 
     if (tempRange) tempRange.value = String(state.envSim.tempC);
@@ -2236,6 +2285,7 @@
       outBatCost.textContent = "-";
       noteEl.className = "env-sim-note";
       noteEl.textContent = sim.note;
+      if (summaryEl) summaryEl.textContent = "계산 대기";
       return;
     }
 
@@ -2243,15 +2293,23 @@
     outFlight.className = "env-kpi-val mono" + (sim.status === "err" ? " is-err" : sim.status === "warn" ? " is-warn" : "");
     outDelta.textContent = sim.hoverDeltaPct === 0 ? "표준 대비 동일" : `표준 대비 ${sim.hoverDeltaPct > 0 ? "+" : ""}${sim.hoverDeltaPct}%`;
 
+    let rthText = "-";
     if (sim.rthRadiusM <= 0) {
-      outRth.textContent = "귀환 불가";
+      rthText = "귀환 불가";
+      outRth.textContent = rthText;
       outRth.className = "env-kpi-val mono is-err";
     } else if (sim.rthRadiusM >= 1000) {
-      outRth.textContent = `${(sim.rthRadiusM / 1000).toFixed(2)} km`;
+      rthText = `${(sim.rthRadiusM / 1000).toFixed(2)} km`;
+      outRth.textContent = rthText;
       outRth.className = "env-kpi-val mono";
     } else {
-      outRth.textContent = `${sim.rthRadiusM.toLocaleString()} m`;
+      rthText = `${sim.rthRadiusM.toLocaleString()} m`;
+      outRth.textContent = rthText;
       outRth.className = "env-kpi-val mono";
+    }
+
+    if (summaryEl) {
+      summaryEl.textContent = `실전 ${sim.realFlightMin.toFixed(1)}분 · RTH ${rthText}`;
     }
 
     outTotal.textContent = `${sim.totalFieldMin.toFixed(1)} 분`;
@@ -2734,6 +2792,8 @@
 
   const openSpecBtn = document.getElementById("btn-open-specsheet");
   if (openSpecBtn) openSpecBtn.addEventListener("click", openSpecSheetModal);
+  const quickSpecBtn = document.getElementById("btn-quick-specsheet");
+  if (quickSpecBtn) quickSpecBtn.addEventListener("click", openSpecSheetModal);
   const closeSpecBtn = document.getElementById("btn-close-specsheet");
   if (closeSpecBtn) {
     closeSpecBtn.addEventListener("click", () => {
@@ -3234,17 +3294,15 @@
     const totalQty = state.spareCart.reduce((acc, it) => acc + (Number(it.qty) || 0), 0);
     if (modeBtn) {
       modeBtn.classList.toggle("active", state.spareMode);
-      modeBtn.textContent = state.spareMode
-        ? totalQty > 0
-          ? `🔧 스페어 모드 ON (${totalQty})`
-          : "🔧 스페어 모드 ON"
-        : totalQty > 0
-        ? `🔧 스페어 모드 (${totalQty})`
-        : "🔧 스페어 모드";
+      modeBtn.setAttribute("aria-checked", state.spareMode ? "true" : "false");
+      const modeLbl = modeBtn.querySelector(".ts-label");
+      const labelText = totalQty > 0 ? `◈ 스페어 모드 (${totalQty})` : "◈ 스페어 모드";
+      if (modeLbl) modeLbl.textContent = labelText;
+      else modeBtn.textContent = labelText;
     }
     if (tipEl) {
       tipEl.textContent = state.spareMode
-        ? "🔧 스페어 모드 활성 — 3D에서 파손·교체 부품을 클릭해 담으세요"
+        ? "◈ 스페어 모드 활성 — 3D에서 파손·교체 부품을 클릭해 담으세요"
         : "좌측 카드 호버 ↔ 3D 부품 클릭 연동";
     }
     if (!bar || !itemsEl || !totalEl || !quoteBtn) return;
@@ -3617,8 +3675,8 @@
           }
           <div class="hangar-card-actions">
             <button class="btn-outline-sm" data-hload="${escapeHtml(item.id)}" type="button">3D 불러오기</button>
-            <button class="btn-outline-sm" data-hspare="${escapeHtml(item.id)}" type="button">🔧 3D 스페어</button>
-            <button class="btn-primary-sm" data-hretro="${escapeHtml(item.id)}" type="button">🔄 AI 용도 전환</button>
+            <button class="btn-outline-sm" data-hspare="${escapeHtml(item.id)}" type="button">◈ 3D 스페어</button>
+            <button class="btn-primary-sm" data-hretro="${escapeHtml(item.id)}" type="button">↻ AI 용도 전환</button>
             <button class="btn-outline-sm${isLogOpen ? " active" : ""}" data-hlogtoggle="${escapeHtml(item.id)}" type="button">+ 비행 기록</button>
             <button class="btn-outline-sm" data-hdel="${escapeHtml(item.id)}" type="button">삭제</button>
           </div>
@@ -3763,7 +3821,7 @@
         const cid = c.id;
         const shortLabel = c.label.replace(/^\d+\.\s*/, "").split(" (")[0];
         const isLocked = Boolean(retrofitLocks[cid]);
-        return `<label class="retrofit-lock-chip${isLocked ? " locked" : ""}"><input type="checkbox" data-rlock="${cid}" ${isLocked ? "checked" : ""} /><span>${escapeHtml(shortLabel)} 유지</span></label>`;
+        return `<label class="retrofit-lock-chip${isLocked ? " locked" : ""}"><input type="checkbox" data-rlock="${cid}" ${isLocked ? "checked" : ""} /><i class="dot dot-${cid}"></i><span>${escapeHtml(shortLabel)} 유지</span></label>`;
       })
       .join("");
     gridEl.querySelectorAll("[data-rlock]").forEach((cb) => {
@@ -3856,9 +3914,9 @@
       : "";
     resWrap.innerHTML = `
       ${aiNoteHtml}
-      ${r.guardNote ? `<div class="retrofit-portability-note">⚠️ ${escapeHtml(r.guardNote)}</div>` : ""}
-      ${r.portabilityNote ? `<div class="retrofit-portability-note">ℹ️ ${escapeHtml(r.portabilityNote)}</div>` : ""}
-      ${r.roiNote ? `<div class="retrofit-portability-note">💡 ${escapeHtml(r.roiNote)}</div>` : ""}
+      ${r.guardNote ? `<div class="retrofit-portability-note">⚠ ${escapeHtml(r.guardNote)}</div>` : ""}
+      ${r.portabilityNote ? `<div class="retrofit-portability-note">ℹ ${escapeHtml(r.portabilityNote)}</div>` : ""}
+      ${r.roiNote ? `<div class="retrofit-portability-note">◈ ${escapeHtml(r.roiNote)}</div>` : ""}
       <div class="retrofit-savings-banner">
         <div>
           <div class="retrofit-cost-main">개조 추가 비용 ${r.retrofitCost.toLocaleString()}원</div>
@@ -3875,13 +3933,13 @@
         <div class="retrofit-col">
           <h4><span>기존 유지 부품 (재사용)</span><span>₩0 (${r.keptItems.length}종)</span></h4>
           <ul class="retrofit-item-list">
-            ${r.keptItems.length ? r.keptItems.map((it) => `<li class="retrofit-item-row"><span><span class="retrofit-item-cat">${escapeHtml(it.catLabel)}</span>${escapeHtml(it.part.name)}</span><span class="retrofit-item-price">0원</span></li>`).join("") : `<li class="retrofit-item-row"><span>유지된 부품 없음</span></li>`}
+            ${r.keptItems.length ? r.keptItems.map((it) => `<li class="retrofit-item-row"><span class="retrofit-item-name">${it.catId ? `<i class="dot dot-${escapeHtml(it.catId)}"></i>` : ""}<span><span class="retrofit-item-cat">${escapeHtml(it.catLabel)}</span>${escapeHtml(it.part.name)}</span></span><span class="retrofit-item-price">0원</span></li>`).join("") : `<li class="retrofit-item-row"><span>유지된 부품 없음</span></li>`}
           </ul>
         </div>
         <div class="retrofit-col">
           <h4><span>신규 구매 필요 부품</span><span>${r.retrofitCost.toLocaleString()}원 (${r.newItems.length}종)</span></h4>
           <ul class="retrofit-item-list">
-            ${r.newItems.length ? r.newItems.map((it) => `<li class="retrofit-item-row"><span><span class="retrofit-item-cat">${escapeHtml(it.catLabel)}</span>${escapeHtml(it.part.name)} ×${it.qty}</span><span class="retrofit-item-price">${it.subtotal.toLocaleString()}원</span></li>`).join("") : `<li class="retrofit-item-row"><span>추가 구매 없이 바로 운용 가능</span><span class="retrofit-item-price">0원</span></li>`}
+            ${r.newItems.length ? r.newItems.map((it) => `<li class="retrofit-item-row"><span class="retrofit-item-name">${it.catId ? `<i class="dot dot-${escapeHtml(it.catId)}"></i>` : ""}<span><span class="retrofit-item-cat">${escapeHtml(it.catLabel)}</span>${escapeHtml(it.part.name)} ×${it.qty}</span></span><span class="retrofit-item-price">${it.subtotal.toLocaleString()}원</span></li>`).join("") : `<li class="retrofit-item-row"><span>추가 구매 없이 바로 운용 가능</span><span class="retrofit-item-price">0원</span></li>`}
           </ul>
         </div>
       </div>
@@ -4258,16 +4316,38 @@
   }
 
   // ---------------- v5.8: 3D CG·외곽선 토글, 민원서류 PDF 직접 저장, 다기체 TCO, FC 초기 세팅 ----------------
-  let showCgOverlay = true;
   const cgToggleBtn = document.getElementById("btn-toggle-cg");
   if (cgToggleBtn) {
     cgToggleBtn.addEventListener("click", () => {
-      showCgOverlay = !showCgOverlay;
-      cgToggleBtn.classList.toggle("active", showCgOverlay);
+      state.showCgOverlay = !state.showCgOverlay;
+      cgToggleBtn.classList.toggle("active", state.showCgOverlay);
+      cgToggleBtn.setAttribute("aria-checked", state.showCgOverlay ? "true" : "false");
       if (viewer3d.setOverlayOptions) {
-        viewer3d.setOverlayOptions({ showCg: showCgOverlay, showBounds: showCgOverlay });
+        viewer3d.setOverlayOptions({ showCg: state.showCgOverlay, showBounds: state.showCgOverlay });
       }
       renderBuilder();
+    });
+  }
+
+  const toggleEnvSimBtn = document.getElementById("btn-toggle-env-sim");
+  const envSimBody = document.getElementById("env-sim-body");
+  if (toggleEnvSimBtn && envSimBody) {
+    toggleEnvSimBtn.addEventListener("click", () => {
+      state.envSimOpen = !state.envSimOpen;
+      envSimBody.classList.toggle("hidden", !state.envSimOpen);
+      toggleEnvSimBtn.classList.toggle("is-open", state.envSimOpen);
+      toggleEnvSimBtn.setAttribute("aria-expanded", state.envSimOpen ? "true" : "false");
+    });
+  }
+
+  const toggleQuickDocsBtn = document.getElementById("btn-toggle-quick-docs");
+  const quickDocsDrawer = document.getElementById("quote-quick-docs-drawer");
+  if (toggleQuickDocsBtn && quickDocsDrawer) {
+    toggleQuickDocsBtn.addEventListener("click", () => {
+      state.quickDocsOpen = !state.quickDocsOpen;
+      quickDocsDrawer.classList.toggle("hidden", !state.quickDocsOpen);
+      toggleQuickDocsBtn.classList.toggle("is-open", state.quickDocsOpen);
+      toggleQuickDocsBtn.setAttribute("aria-expanded", state.quickDocsOpen ? "true" : "false");
     });
   }
 
@@ -4492,6 +4572,13 @@
   const openFcBtn = document.getElementById("btn-open-fc-setup");
   if (openFcBtn) {
     openFcBtn.addEventListener("click", () => {
+      renderFcSetupModal();
+      document.getElementById("fc-setup-modal").classList.remove("hidden");
+    });
+  }
+  const quickFcBtn = document.getElementById("btn-quick-fc-setup");
+  if (quickFcBtn) {
+    quickFcBtn.addEventListener("click", () => {
       renderFcSetupModal();
       document.getElementById("fc-setup-modal").classList.remove("hidden");
     });

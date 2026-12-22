@@ -12,9 +12,9 @@
     const ink = "var(--thumb-ink, #121821)";
 
     if (catId === "frame") {
-      const c = "var(--c-frame, #64748b)";
-      const fc = "var(--c-fc, #16a34a)";
-      const coax = "var(--c-coax, #7dd3fc)";
+      const c = "var(--c-frame, #526071)";
+      const fc = "var(--c-fc, #23864b)";
+      const coax = "var(--c-coax, #6cb8dc)";
       const layout = p.layoutType || "quad_x";
 
       if (layout === "quad_deadcat") {
@@ -69,7 +69,7 @@
       }
       inner += `<rect x="81" y="51" width="38" height="42" rx="2" fill="${fill1}" stroke="${stroke}" stroke-width="2"/>`;
     } else if (catId === "motor") {
-      const c = "var(--c-motor, #ea580c)";
+      const c = "var(--c-motor, #c85a24)";
       inner = `
         <rect x="94" y="20" width="12" height="22" rx="1" fill="${fill2}" stroke="${stroke}" stroke-width="1.5"/>
         <polygon points="72,42 128,42 138,54 138,84 62,84 62,54" fill="${fill1}" stroke="${c}" stroke-width="2.4"/>
@@ -82,7 +82,7 @@
         <text x="100" y="68" text-anchor="middle" fill="${ink}" font-size="11.5" font-weight="700">${p.mountPattern || 16}mm</text>
       `;
     } else if (catId === "prop") {
-      const c = "var(--c-prop, #0ea5e9)";
+      const c = "var(--c-prop, #1d84b5)";
       const blades = p.blades || 2;
       const angles = blades === 3 ? [-90, 30, 150] : [0, 180];
       const bladeSvg = angles
@@ -98,10 +98,10 @@
         <text x="100" y="133" text-anchor="middle" fill="${ink}" font-size="11.5" font-weight="700">${p.diameterInch || 5}" · ${blades}엽</text>
       `;
     } else if (catId === "esc") {
-      const c = "var(--c-esc, #4f46e5)";
+      const c = "var(--c-esc, #4e52a6)";
       if (p.escType === "individual") {
         inner = `
-          <line x1="34" y1="62" x2="60" y2="62" stroke="var(--c-err, #dc2626)" stroke-width="4"/>
+          <line x1="34" y1="62" x2="60" y2="62" stroke="var(--c-err, #c81e1e)" stroke-width="4"/>
           <line x1="34" y1="80" x2="60" y2="80" stroke="${stroke}" stroke-width="4"/>
           <rect x="60" y="46" width="80" height="50" rx="2" fill="${fill1}" stroke="${c}" stroke-width="2.4"/>
           <rect x="60" y="46" width="80" height="12" fill="${c}" fill-opacity="0.18"/>
@@ -120,7 +120,7 @@
         `;
       }
     } else if (catId === "power") {
-      const c = "var(--c-power, #db2777)";
+      const c = "var(--c-power, #b83b6d)";
       inner = `
         <rect x="52" y="38" width="96" height="68" rx="2" fill="${fill1}" stroke="${c}" stroke-width="2.4"/>
         <rect x="34" y="58" width="18" height="28" rx="2" fill="${c}"/>
@@ -129,7 +129,7 @@
         <text x="100" y="92" text-anchor="middle" fill="${ink}" font-size="11" font-weight="700">PDB ${(p.becOutputs || ["5V"]).join("/")}</text>
       `;
     } else if (catId === "fc") {
-      const c = "var(--c-fc, #16a34a)";
+      const c = "var(--c-fc, #23864b)";
       inner = `
         <rect x="56" y="32" width="88" height="72" rx="2" fill="${fill1}" stroke="${c}" stroke-width="2.4"/>
         <rect x="80" y="50" width="40" height="36" rx="2" fill="${c}" fill-opacity="0.18" stroke="${c}" stroke-width="1.6"/>
@@ -139,7 +139,7 @@
         <text x="100" y="126" text-anchor="middle" fill="${ink}" font-size="11" font-weight="700">${p.maxMotorChannels || 4}CH FC</text>
       `;
     } else if (catId === "battery") {
-      const c = "var(--c-battery, #eab308)";
+      const c = "var(--c-battery, #9e7410)";
       inner = `
         <rect x="44" y="42" width="108" height="60" rx="2" fill="${fill1}" stroke="${c}" stroke-width="2.6"/>
         <rect x="44" y="42" width="108" height="14" fill="${c}" fill-opacity="0.24"/>
@@ -148,7 +148,7 @@
         <text x="98" y="92" text-anchor="middle" fill="${stroke}" font-size="10.5" font-weight="600">${(p.capacityMah || 4500).toLocaleString()}mAh</text>
       `;
     } else if (catId === "nav") {
-      const c = "var(--c-nav, #0d9488)";
+      const c = "var(--c-nav, #1b7f8c)";
       inner = p.hasGps
         ? `
           <polygon points="100,28 128,42 128,74 100,88 72,74 72,42" fill="${fill1}" stroke="${c}" stroke-width="2.4"/>
@@ -164,7 +164,7 @@
           <text x="100" y="78" text-anchor="middle" fill="${ink}" font-size="11" font-weight="700">ELRS RX</text>
         `;
     } else {
-      const c = "var(--c-payload, #9333ea)";
+      const c = "var(--c-payload, #7c49a8)";
       inner = `
         <rect x="58" y="42" width="84" height="58" rx="3" fill="${fill1}" stroke="${c}" stroke-width="2.4"/>
         <rect x="58" y="42" width="84" height="12" fill="${c}" fill-opacity="0.18"/>

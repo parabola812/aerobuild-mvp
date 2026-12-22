@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=5.8" />
+  <link rel="stylesheet" href="css/style.css?v=5.8.1" />
   <script>
     (function () {
       try {
@@ -80,7 +80,7 @@
           <div class="step-line"></div>
           <div id="step-dot-3" class="step-pill">3. 기체 · 동력 확정</div>
         </div>
-        <div id="engine-status-pill" class="engine-pill">✦ Gemini API / 문맥 엔진 대기 중</div>
+        <div id="engine-status-pill" class="engine-pill">✦ AI 맞춤 설계 준비 완료</div>
       </div>
 
       <!-- 대화 로그 -->
@@ -121,6 +121,10 @@
           </div>
         </div>
         <div class="ai-sum-actions">
+          <button id="ai-fab-btn" class="btn-ai-refine-top" type="button" aria-expanded="false" aria-controls="ai-refine-popup">
+            <span class="ai-fab-icon">✦</span>
+            <span>AI 설계 수정</span>
+          </button>
           <button id="btn-toggle-rationale" class="btn-outline-sm btn-ghost-sm" type="button">상세 근거 ▾</button>
           <button id="btn-open-compare" class="btn-outline-sm btn-ghost-sm" type="button" title="설계안 A/B 슬롯 저장 및 비교">A/B 비교</button>
           <button id="btn-share-build" class="btn-outline-sm btn-ghost-sm" type="button" title="현재 설계 조합을 URL 링크로 복사">공유 링크</button>
@@ -155,7 +159,7 @@
         <div id="catalog-search-bar" class="catalog-search-bar hidden">
           <input id="part-search-input" type="search" placeholder="부품 검색 (예: 22인치, 6015, 12S, FOC)" />
           <label class="compat-filter-label" title="현재 기체와 호환되는 부품만 필터링">
-            <input id="part-compat-only" type="checkbox" />
+            <input id="part-compat-only" class="tech-switch-input" type="checkbox" />
             <span>호환만</span>
           </label>
         </div>
@@ -171,32 +175,44 @@
             <span id="layout-subtitle" class="panel-sub">드래그 회전 · 휠 확대/축소</span>
           </div>
           <div class="cam-controls">
-            <button class="cam-btn active" data-cam="iso" type="button">3D 뷰</button>
-            <button class="cam-btn" data-cam="top" type="button">상면</button>
-            <button class="cam-btn" data-cam="side" type="button">측면</button>
-            <button id="btn-toggle-spin" class="spin-toggle active" type="button">회전 ON</button>
-            <button id="btn-toggle-cg" class="spin-toggle active" type="button" title="무게중심(CG) 마커 및 실측 외곽 치수선 표시">CG·치수</button>
-            <button id="btn-toggle-guard" class="guard-toggle-btn hidden" type="button" title="프로펠러 가드 해제">가드 ON · 해제</button>
-            <button id="btn-spare-mode" class="spare-mode-btn" type="button" title="3D에서 파손·교체 부품을 클릭해 스페어 장바구니에 담기">🔧 스페어 모드</button>
+            <div class="cam-seg-group" role="group" aria-label="카메라 시점">
+              <button class="cam-btn active" data-cam="iso" type="button">3D 뷰</button>
+              <button class="cam-btn" data-cam="top" type="button">상면</button>
+              <button class="cam-btn" data-cam="side" type="button">측면</button>
+            </div>
+            <div class="cam-toggle-group" role="group" aria-label="뷰어 표시 옵션">
+              <button id="btn-toggle-spin" class="tech-btn-switch active" type="button" role="switch" aria-checked="true">
+                <span class="ts-track" aria-hidden="true"><span class="ts-knob"></span></span>
+                <span class="ts-label">회전</span>
+              </button>
+              <button id="btn-toggle-cg" class="tech-btn-switch active" type="button" role="switch" aria-checked="true" title="무게중심(CG) 마커 및 실측 외곽 치수선 표시">
+                <span class="ts-track" aria-hidden="true"><span class="ts-knob"></span></span>
+                <span class="ts-label">CG·치수</span>
+              </button>
+            </div>
           </div>
         </div>
 
         <div class="viewer-stage-wrap">
           <div id="viewer-stage" class="viewer-stage"></div>
           <div id="viewer-hud-scale" class="viewer-hud-scale" aria-label="기체 실측 치수 및 그리드 스케일"></div>
-          <div class="viewer-hud-legend" aria-label="3D 상태 범례">
-            <span><i class="dot dot-cg"></i>무게중심(CG)</span>
-            <span><i class="dot dot-coax"></i>동축하부</span>
-            <span><i class="dot dot-custom"></i>자체슬롯</span>
-            <span><i class="dot dot-err"></i>오류·간섭</span>
-          </div>
+          <button id="btn-toggle-guard" class="viewer-hud-guard hidden" type="button" title="프로펠러 가드 상태 및 해제">가드 ON · 해제</button>
+          <div id="viewer-hud-legend" class="viewer-hud-legend" aria-label="3D 상태 범례"></div>
           <div id="viewer-hud-tip" class="viewer-hud-tip">좌측 카드 호버 ↔ 3D 부품 클릭 연동</div>
+        </div>
+
+        <div class="viewer-subbar">
+          <span class="viewer-subbar-hint">운용 중 파손·소모된 부품이 있다면 스페어 모드에서 3D 클릭으로 바로 담을 수 있습니다.</span>
+          <button id="btn-spare-mode" class="tech-btn-switch" type="button" role="switch" aria-checked="false" title="3D에서 파손·교체 부품을 클릭해 스페어 장바구니에 담기">
+            <span class="ts-track" aria-hidden="true"><span class="ts-knob"></span></span>
+            <span class="ts-label">◈ 스페어 모드</span>
+          </button>
         </div>
 
         <div id="spare-cart-bar" class="spare-cart-bar hidden">
           <div class="spare-cart-head">
             <div class="spare-cart-title">
-              <strong>🔧 3D 스페어 교체 장바구니</strong>
+              <strong>◈ 3D 스페어 교체 장바구니</strong>
               <span id="spare-cart-hint" class="spare-cart-hint">3D 모델에서 파손·교체할 부품을 클릭하면 자동 추가됩니다.</span>
             </div>
             <div class="spare-cart-actions">
@@ -251,12 +267,13 @@
         </div>
 
         <div class="right-tabs" role="tablist" aria-label="세부 설정 탭">
-          <button class="rtab-btn active" data-rtab="build" type="button" role="tab">조립·장비</button>
-          <button class="rtab-btn" data-rtab="flight" type="button" role="tab">성능·풍량</button>
+          <button class="rtab-btn active" data-rtab="flight" type="button" role="tab">성능·풍량</button>
           <button class="rtab-btn" data-rtab="law" type="button" role="tab">항공법규</button>
+          <button class="rtab-btn" data-rtab="build" type="button" role="tab">조립·장비</button>
         </div>
 
-        <div id="tab-pane-flight" class="rtab-pane hidden">
+        <div class="rtab-scroll-body">
+          <div id="tab-pane-flight" class="rtab-pane">
           <div class="wind-box">
             <div class="wind-head">
               <strong>비행 풍량 조건 (적정 TWR 연동)</strong>
@@ -271,50 +288,59 @@
           </div>
 
           <div class="env-sim-box" aria-label="실전 운용 환경 시뮬레이터">
-            <div class="env-sim-head">
-              <strong>실전 운용 시뮬레이터</strong>
-              <div class="env-mode-tabs" role="group" aria-label="비행 패턴">
-                <button class="env-mode-btn" data-env-mode="hover" type="button">호버</button>
-                <button class="env-mode-btn active" data-env-mode="cruise" type="button">순항</button>
-                <button class="env-mode-btn" data-env-mode="fast" type="button">고속</button>
+            <button id="btn-toggle-env-sim" class="env-sim-toggle-head" type="button" aria-expanded="false" aria-controls="env-sim-body">
+              <span class="env-sim-title-wrap">
+                <strong>실전 운용 시뮬레이터</strong>
+                <span id="env-sim-summary" class="env-sim-summary mono">-</span>
+              </span>
+              <span class="disc-chev" aria-hidden="true">▾</span>
+            </button>
+            <div id="env-sim-body" class="env-sim-body hidden">
+              <div class="env-sim-head">
+                <strong>비행 패턴 (기온·풍속 보정)</strong>
+                <div class="env-mode-tabs" role="group" aria-label="비행 패턴">
+                  <button class="env-mode-btn" data-env-mode="hover" type="button">호버</button>
+                  <button class="env-mode-btn active" data-env-mode="cruise" type="button">순항</button>
+                  <button class="env-mode-btn" data-env-mode="fast" type="button">고속</button>
+                </div>
               </div>
+              <div class="env-sliders">
+                <label class="env-slider-row">
+                  <span class="env-slider-lbl">기온 <strong id="env-temp-val" class="mono">20℃</strong></span>
+                  <input id="env-temp-range" type="range" min="-10" max="35" step="5" value="20" />
+                </label>
+                <label class="env-slider-row">
+                  <span class="env-slider-lbl">풍속 <strong id="env-wind-val" class="mono">5 m/s</strong></span>
+                  <input id="env-wind-range" type="range" min="0" max="15" step="1" value="5" />
+                </label>
+              </div>
+              <div class="env-packs-row">
+                <span class="env-packs-lbl">운용 배터리 팩</span>
+                <div class="env-packs-ctrl">
+                  <button id="env-packs-dec" class="env-step-btn" type="button" aria-label="배터리 팩 감소">−</button>
+                  <span id="env-packs-val" class="mono">1팩</span>
+                  <button id="env-packs-inc" class="env-step-btn" type="button" aria-label="배터리 팩 증가">+</button>
+                </div>
+              </div>
+              <div class="env-kpi-grid">
+                <div class="env-kpi">
+                  <span class="env-kpi-lbl">실전 비행</span>
+                  <strong id="env-out-flight" class="env-kpi-val mono">-</strong>
+                  <span id="env-out-delta" class="env-kpi-sub">-</span>
+                </div>
+                <div class="env-kpi">
+                  <span class="env-kpi-lbl">RTH 반경</span>
+                  <strong id="env-out-rth" class="env-kpi-val mono">-</strong>
+                  <span id="env-out-rth-sub" class="env-kpi-sub">여유 30%</span>
+                </div>
+                <div class="env-kpi">
+                  <span class="env-kpi-lbl">총 현장 운용</span>
+                  <strong id="env-out-total" class="env-kpi-val mono">-</strong>
+                  <span id="env-out-batcost" class="env-kpi-sub">1팩 기준</span>
+                </div>
+              </div>
+              <div id="env-sim-note" class="env-sim-note"></div>
             </div>
-            <div class="env-sliders">
-              <label class="env-slider-row">
-                <span class="env-slider-lbl">기온 <strong id="env-temp-val" class="mono">20℃</strong></span>
-                <input id="env-temp-range" type="range" min="-10" max="35" step="5" value="20" />
-              </label>
-              <label class="env-slider-row">
-                <span class="env-slider-lbl">풍속 <strong id="env-wind-val" class="mono">5 m/s</strong></span>
-                <input id="env-wind-range" type="range" min="0" max="15" step="1" value="5" />
-              </label>
-            </div>
-            <div class="env-packs-row">
-              <span class="env-packs-lbl">운용 배터리 팩</span>
-              <div class="env-packs-ctrl">
-                <button id="env-packs-dec" class="env-step-btn" type="button" aria-label="배터리 팩 감소">−</button>
-                <span id="env-packs-val" class="mono">1팩</span>
-                <button id="env-packs-inc" class="env-step-btn" type="button" aria-label="배터리 팩 증가">+</button>
-              </div>
-            </div>
-            <div class="env-kpi-grid">
-              <div class="env-kpi">
-                <span class="env-kpi-lbl">실전 비행</span>
-                <strong id="env-out-flight" class="env-kpi-val mono">-</strong>
-                <span id="env-out-delta" class="env-kpi-sub">-</span>
-              </div>
-              <div class="env-kpi">
-                <span class="env-kpi-lbl">RTH 반경</span>
-                <strong id="env-out-rth" class="env-kpi-val mono">-</strong>
-                <span class="env-kpi-sub">여유 30%</span>
-              </div>
-              <div class="env-kpi">
-                <span class="env-kpi-lbl">총 현장 운용</span>
-                <strong id="env-out-total" class="env-kpi-val mono">-</strong>
-                <span id="env-out-batcost" class="env-kpi-sub">1팩 기준</span>
-              </div>
-            </div>
-            <div id="env-sim-note" class="env-sim-note"></div>
           </div>
         </div>
 
@@ -338,10 +364,10 @@
           </div>
         </div>
 
-        <div id="tab-pane-build" class="rtab-pane">
+        <div id="tab-pane-build" class="rtab-pane hidden">
           <div id="prop-guard-box" class="prop-guard-box hidden">
             <label class="pg-toggle-row">
-              <input id="prop-guard-toggle" type="checkbox" />
+              <input id="prop-guard-toggle" class="tech-switch-input" type="checkbox" />
               <span class="pg-title"><strong>프로펠러 가드 링 장착</strong></span>
               <span id="prop-guard-badge" class="pg-badge">미장착</span>
             </label>
@@ -372,6 +398,7 @@
             <button id="btn-open-fc-setup" class="btn-outline-sm btn-full" type="button" title="ArduPilot(.param) / Betaflight CLI(.txt) 초기 파라미터 및 배선 체크리스트">⚙ FC 초기 세팅(.param) · 배선 체크리스트</button>
           </div>
         </div>
+        </div>
 
         <div class="quote-footer">
           <div class="price-summary">
@@ -388,17 +415,22 @@
             </div>
           </div>
           <button id="btn-open-quote" class="btn-primary-lg" type="button">거래명세표 · 견적서 발행</button>
+          <div class="quote-quick-wrap">
+            <button id="btn-toggle-quick-docs" class="quick-docs-toggle" type="button" aria-expanded="false" aria-controls="quote-quick-docs-drawer">
+              <span>민원서류 · FC 세팅 추가 출력</span>
+              <span class="disc-chev" aria-hidden="true">▾</span>
+            </button>
+            <div id="quote-quick-docs-drawer" class="quote-quick-docs hidden" aria-label="신고 서류 및 FC 설정 빠른 열기">
+              <button id="btn-quick-specsheet" class="btn-quick-doc" type="button" title="드론원스톱 초경량비행장치 신고용 제원표 및 소유확인서 (.hwpx / .xlsx)">드론원스톱 민원서류</button>
+              <button id="btn-quick-fc-setup" class="btn-quick-doc" type="button" title="ArduPilot(.param) / Betaflight CLI 초기 파라미터 및 배선 체크리스트">FC 초기 세팅</button>
+            </div>
+          </div>
         </div>
       </aside>
     </div>
   </main>
 
-  <!-- 2단계 전용: AI 추가 수정 플로팅 버튼 & 팝업 -->
-  <button id="ai-fab-btn" class="ai-fab hidden" type="button" aria-expanded="false" aria-controls="ai-refine-popup">
-    <span class="ai-fab-icon">✦</span>
-    <span>AI 설계 수정</span>
-  </button>
-
+  <!-- 2단계 전용: AI 추가 수정 팝업 (상단 AI 바 버튼에서 토글) -->
   <section id="ai-refine-popup" class="ai-refine-popup hidden" role="dialog" aria-label="AI 설계 추가 수정">
     <div class="refine-head">
       <div class="refine-title-wrap">
@@ -518,7 +550,7 @@
           </label>
         </div>
         <label id="stmt-consumables-wrap" class="stmt-consumables-toggle no-print">
-          <input id="stmt-consumables-cb" type="checkbox" />
+          <input id="stmt-consumables-cb" class="tech-switch-input" type="checkbox" />
           <span>+ 권장 예비 소모품 번들 추가 (여분 프로펠러 1세트 + 예비 배터리 1팩)</span>
         </label>
         <div id="quote-statement-content"></div>
@@ -569,7 +601,7 @@
       </div>
       <div class="hangar-tabs" role="tablist">
         <button class="hangar-tab active" data-htab="list" type="button" role="tab">⊞ 내 기체 목록</button>
-        <button class="hangar-tab" data-htab="retrofit" type="button" role="tab">🔄 AI 기체 용도 전환 (개조 매칭)</button>
+        <button class="hangar-tab" data-htab="retrofit" type="button" role="tab">↻ AI 기체 용도 전환 (개조 매칭)</button>
       </div>
       <div class="modal-body">
         <!-- 탭 1: 내 기체 목록 -->
@@ -696,7 +728,7 @@
           <button id="btn-download-purchase-csv" class="btn-outline-sm hidden" type="button">CSV 저장</button>
           <button id="btn-pdf-specsheet" class="btn-outline-sm" type="button" title="A4 규격 PDF 파일로 바로 저장">PDF 저장</button>
           <button id="btn-print-specsheet" class="btn-outline-sm" type="button">인쇄</button>
-          <button id="btn-close-specsheet" class="icon-btn" type="button" aria-label="닫기">✕</button>
+          <button id="btn-close-specsheet" class="modal-close" type="button" aria-label="닫기">✕</button>
         </div>
       </div>
       <div class="civil-tabs no-print" role="tablist" aria-label="민원서류 양식 선택">
@@ -712,10 +744,10 @@
   <div id="fleet-tco-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fleet-tco-title">
     <div class="modal-card modal-statement">
       <div class="modal-head no-print">
-        <h3 id="fleet-tco-title">🏢 여러 대 일괄 도입 견적 & 1·3년 유지비 계산</h3>
+        <h3 id="fleet-tco-title">여러 대 일괄 도입 견적 & 1·3년 유지비 계산</h3>
         <div class="modal-head-actions">
           <button id="btn-print-fleet-tco" class="btn-primary-sm" type="button">A4 인쇄 / PDF</button>
-          <button id="btn-close-fleet-tco" class="icon-btn" type="button" aria-label="닫기">✕</button>
+          <button id="btn-close-fleet-tco" class="modal-close" type="button" aria-label="닫기">✕</button>
         </div>
       </div>
       <div class="modal-body">
@@ -751,7 +783,7 @@
           <button id="btn-download-fc-param" class="btn-primary-sm" type="button">파라미터 다운로드</button>
           <button id="btn-copy-fc-checklist" class="btn-outline-sm" type="button">체크리스트 복사</button>
           <button id="btn-print-fc-setup" class="btn-outline-sm" type="button">인쇄</button>
-          <button id="btn-close-fc-setup" class="icon-btn" type="button" aria-label="닫기">✕</button>
+          <button id="btn-close-fc-setup" class="modal-close" type="button" aria-label="닫기">✕</button>
         </div>
       </div>
       <div id="fc-setup-body" class="modal-body"></div>
@@ -760,13 +792,13 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
-  <script src="data/parts.js?v=5.8"></script>
-  <script src="js/partThumbs.js?v=5.8"></script>
-  <script src="js/engine.js?v=5.8"></script>
-  <script src="js/aiAdvisor.js?v=5.8"></script>
-  <script src="js/svgViewer.js?v=5.8"></script>
-  <script src="js/viewer3d.js?v=5.8"></script>
-  <script src="js/docExporter.js?v=5.8"></script>
-  <script src="js/app.js?v=5.8"></script>
+  <script src="data/parts.js?v=5.8.1"></script>
+  <script src="js/partThumbs.js?v=5.8.1"></script>
+  <script src="js/engine.js?v=5.8.1"></script>
+  <script src="js/aiAdvisor.js?v=5.8.1"></script>
+  <script src="js/svgViewer.js?v=5.8.1"></script>
+  <script src="js/viewer3d.js?v=5.8.1"></script>
+  <script src="js/docExporter.js?v=5.8.1"></script>
+  <script src="js/app.js?v=5.8.1"></script>
 </body>
 </html>

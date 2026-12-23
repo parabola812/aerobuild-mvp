@@ -368,6 +368,9 @@
       dom.style.height = "100%";
       dom.style.borderRadius = "2px";
       dom.style.cursor = "grab";
+      dom.style.touchAction = "none";
+      dom.style.userSelect = "none";
+      dom.style.webkitUserSelect = "none";
 
       if (resizeObserver) {
         resizeObserver.disconnect();
@@ -399,40 +402,110 @@
         return null;
       }
 
+      const activePointers = new Map();
+      let lastPinchDist = 0;
+      let didPinch = false;
+
+      function getPinchDist() {
+        if (activePointers.size < 2) return 0;
+        const pts = Array.from(activePointers.values());
+        return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      }
+
       dom.addEventListener("pointerdown", (e) => {
-        camState.dragging = true;
-        camState.lastX = e.clientX;
-        camState.lastY = e.clientY;
-        camState.downX = e.clientX;
-        camState.downY = e.clientY;
-        dom.style.cursor = "grabbing";
-      });
-      dom.addEventListener("pointermove", (e) => {
-        if (camState.dragging) return;
-        const cat = pickPartCategory(e.clientX, e.clientY);
-        dom.style.cursor = cat ? "pointer" : "grab";
-      });
-      dom.addEventListener("pointerup", (e) => {
-        const moved = Math.hypot(e.clientX - camState.downX, e.clientY - camState.downY);
-        if (moved <= 5 && typeof onPartClickCallback === "function") {
-          const cat = pickPartCategory(e.clientX, e.clientY);
-          if (cat) onPartClickCallback(cat);
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try {
+          if (dom.setPointerCapture) dom.setPointerCapture(e.pointerId);
+        } catch (_) {}
+
+        if (activePointers.size === 1) {
+          camState.dragging = true;
+          didPinch = false;
+          lastPinchDist = 0;
+          camState.lastX = e.clientX;
+          camState.lastY = e.clientY;
+          camState.downX = e.clientX;
+          camState.downY = e.clientY;
+          dom.style.cursor = "grabbing";
+        } else {
+          camState.dragging = false;
+          didPinch = true;
+          lastPinchDist = getPinchDist();
         }
       });
-      window.addEventListener("pointerup", () => {
-        camState.dragging = false;
-        if (dom) dom.style.cursor = "grab";
+
+      dom.addEventListener("pointermove", (e) => {
+        if (!activePointers.has(e.pointerId)) {
+          if (e.pointerType === "mouse" && activePointers.size === 0) {
+            const cat = pickPartCategory(e.clientX, e.clientY);
+            dom.style.cursor = cat ? "pointer" : "grab";
+          }
+          return;
+        }
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size >= 2) {
+          const dist = getPinchDist();
+          if (lastPinchDist > 0 && dist > 0) {
+            camState.radius = Math.max(4.5, Math.min(14, camState.radius * (lastPinchDist / dist)));
+            updateCameraTransform();
+          }
+          lastPinchDist = dist;
+        } else if (camState.dragging) {
+          const dx = e.clientX - camState.lastX;
+          const dy = e.clientY - camState.lastY;
+          camState.lastX = e.clientX;
+          camState.lastY = e.clientY;
+          const rotSpeed = e.pointerType === "touch" ? 0.012 : 0.01;
+          camState.theta -= dx * rotSpeed;
+          camState.phi = Math.max(0.12, Math.min(1.52, camState.phi - dy * rotSpeed));
+          updateCameraTransform();
+        }
       });
-      window.addEventListener("pointermove", (e) => {
-        if (!camState.dragging) return;
-        const dx = e.clientX - camState.lastX;
-        const dy = e.clientY - camState.lastY;
-        camState.lastX = e.clientX;
-        camState.lastY = e.clientY;
-        camState.theta -= dx * 0.01;
-        camState.phi = Math.max(0.12, Math.min(1.52, camState.phi - dy * 0.01));
-        updateCameraTransform();
-      });
+
+      function endPointer(e, isUp) {
+        if (!activePointers.has(e.pointerId)) return;
+        if (isUp && !didPinch && activePointers.size === 1) {
+          const moved = Math.hypot(e.clientX - camState.downX, e.clientY - camState.downY);
+          if (moved <= 6 && typeof onPartClickCallback === "function") {
+            const cat = pickPartCategory(e.clientX, e.clientY);
+            if (cat) onPartClickCallback(cat);
+          }
+        }
+        activePointers.delete(e.pointerId);
+        try {
+          if (dom.hasPointerCapture && dom.hasPointerCapture(e.pointerId)) {
+            dom.releasePointerCapture(e.pointerId);
+          }
+        } catch (_) {}
+
+        if (activePointers.size === 1) {
+          const rem = activePointers.values().next().value;
+          camState.lastX = rem.x;
+          camState.lastY = rem.y;
+          camState.dragging = true;
+          lastPinchDist = 0;
+        } else if (activePointers.size >= 2) {
+          lastPinchDist = getPinchDist();
+        } else {
+          camState.dragging = false;
+          lastPinchDist = 0;
+          didPinch = false;
+          dom.style.cursor = "grab";
+        }
+      }
+
+      dom.addEventListener("pointerup", (e) => endPointer(e, true));
+      dom.addEventListener("pointercancel", (e) => endPointer(e, false));
+      dom.addEventListener("lostpointercapture", (e) => endPointer(e, false));
+
+      const blockTouchDefault = (e) => {
+        if (e.cancelable) e.preventDefault();
+      };
+      dom.addEventListener("touchstart", blockTouchDefault, { passive: false });
+      dom.addEventListener("touchmove", blockTouchDefault, { passive: false });
+
       dom.addEventListener(
         "wheel",
         (e) => {
@@ -1383,6 +1456,7 @@
     applyTheme,
     setHighlightCategory,
     setOnPartClick,
-    setOverlayOptions
+    setOverlayOptions,
+    getCameraState: () => ({ theta: camState.theta, phi: camState.phi, radius: camState.radius })
   };
 })(typeof window !== "undefined" ? window : globalThis);

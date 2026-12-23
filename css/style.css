@@ -563,9 +563,11 @@ button, input, select { font-family: inherit; }
   box-shadow: var(--shadow-sm);
 }
 
-.chat-input-row { display: flex; gap: 8px; margin-top: 12px; }
+.chat-input-row { display: flex; align-items: stretch; gap: 8px; width: 100%; margin-top: 12px; }
 .chat-input-row input {
   flex: 1;
+  min-width: 0;
+  width: 0;
   padding: 11px 14px;
   border-radius: var(--r);
   border: 1.5px solid var(--line-strong);
@@ -575,6 +577,8 @@ button, input, select { font-family: inherit; }
 }
 .chat-input-row input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .btn-ai-send {
+  flex-shrink: 0;
+  white-space: nowrap;
   border: 1.5px solid var(--line-strong);
   background: var(--accent);
   color: var(--accent-ink);
@@ -958,10 +962,24 @@ button, input, select { font-family: inherit; }
   overflow: hidden;
   background: var(--viewer-bg);
   border: 1px solid var(--line);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .viewer-stage {
   width: 100%;
   height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.viewer-stage canvas {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .drone-svg { width: 100%; height: auto; display: block; }
 
@@ -2187,7 +2205,9 @@ button, input, select { font-family: inherit; }
   border-color: var(--accent);
   color: var(--accent-ink);
 }
-.retrofit-input-row { display: flex; gap: 8px; }
+.retrofit-input-row { display: flex; gap: 8px; width: 100%; }
+.retrofit-input-row input { flex: 1; min-width: 0; width: 0; }
+.retrofit-input-row button { flex-shrink: 0; white-space: nowrap; }
 .retrofit-result-wrap {
   margin-top: 14px;
   padding-top: 14px;
@@ -3427,6 +3447,41 @@ button, input, select { font-family: inherit; }
   .hdr-icon-btn {
     width: 28px;
     padding: 0;
+  }
+  .interview-stage {
+    margin: 14px auto 28px;
+    padding: 0 10px;
+  }
+  .interview-card {
+    padding: 16px 14px;
+    box-shadow: 3px 3px 0 var(--shadow-c);
+  }
+  .interview-intro h1 {
+    font-size: 21px;
+  }
+  .step-progress {
+    gap: 4px;
+    width: 100%;
+  }
+  .step-pill {
+    font-size: 11px;
+    padding: 4px 7px;
+    text-align: center;
+  }
+  .step-line {
+    width: 10px;
+    flex-shrink: 0;
+  }
+  .chat-input-row {
+    gap: 6px;
+  }
+  .chat-input-row input {
+    padding: 10px 11px;
+    font-size: 16px;
+  }
+  .btn-ai-send {
+    padding: 0 14px;
+    font-size: 13px;
   }
   .builder-wrap {
     padding: 0 10px 28px;
